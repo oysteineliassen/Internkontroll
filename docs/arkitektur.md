@@ -1,7 +1,21 @@
 # Arkitektur – Internkontroll
 
-> **Status: UTKAST til godkjenning (trinn 1).** Ingen kode er skrevet ennå.
-> Punkter merket **❓** er åpne spørsmål om forretningsregler.
+> **Status: godkjent og implementert (trinn 1).** Beslutninger om forretningsregler står i §0.
+
+## 0. Beslutninger (avklart 2026-11-27)
+
+| # | Spørsmål | Beslutning |
+|---|---|---|
+| 1 | Elektro: ett fag eller FEK/FBE | **Ett fag `elektro`**. Malen viser til FEL (forskrift om elektriske lavspenningsanlegg) og FSE (forskrift om sikkerhet ved arbeid i og drift av elektriske anlegg). Flere elektromaler kan legges til ved behov. |
+| 2 | Alvorlighetsgrad | **1 = lav, 2 = middels, 3 = høy** (mest alvorlig) |
+| 3 | Tekniker og kunder/bygg/anlegg | Kan opprette og endre, ikke slette |
+| 4 | Lukke avvik | Tekniker kan sette status *lukket* |
+| 5 | Gjenåpne fullført kontroll | Både admin og tekniker |
+| 6 | Neste forfall i årshjul | **Forrige forfall + intervall** (fast rytme), via server-trigger |
+| 7 | Tekniker og årshjul | Kan endre |
+| 8 | Bilder offline | Alle bilder i synkede data lastes ned til telefonen, slik at de følger med kontrollen og avviket |
+| 9 | Brukeroppsett | Admin oppretter brukere i dashboardet og setter org/rolle via SQL (README) |
+| 10 | Kamera | Systemkameraet (`TakePicture`). CameraX kan komme senere. |
 
 ## 1. Oversikt
 
@@ -51,7 +65,6 @@ Prinsipper:
 
 `discipline` er `text` + `CHECK`, ikke Postgres-enum. Det er enklere å utvide via migrasjon og mappe til Room/Kotlin:
 `elektro`, `brannalarm`, `nodlys`, `innbrudd`, `adgang`, `termografi`.
-❓ Skal elektro deles i `elektro_fek` / `elektro_fbe`, eller er det ett fag med to maler?
 
 **Sjekklister**
 - `checklist_templates`: `discipline`, `name`, `description`, `version` (int), `is_active`.
@@ -75,7 +88,7 @@ Prinsipper:
 
 **Årshjul**
 - `schedule_tasks`: `installation_id`, `title`, `description`, `template_id null`, `interval_months`, `next_due`, `last_done_at`, `assigned_to null`, `active`.
-  ❓ Når en kontroll knyttet til oppgaven fullføres: skal `next_due` = forrige forfall + intervall (fast rytme), eller = utført dato + intervall?
+  - Når en kontroll med `schedule_task_id` fullføres, settes `next_due` til forrige forfall + intervall (trigger `ik_advance_schedule`). `last_inspection_id` hindrer at forfallet skrives fram to ganger hvis kontrollen gjenåpnes.
 
 **Fagspesifikke lister (plass i modellen nå, UI senere)**
 - `asset_items`: `installation_id`, `kind` (`nodlys` | `detektor` | `dor` | `termopunkt` | …), `sort_order`, `label` (Nr/adresse), `data jsonb`, `status`.
@@ -120,12 +133,12 @@ Hjelpefunksjoner (`security definer`, `stable`): `auth_org_id()`, `auth_role()`,
 |---|---|---|---|
 | organizations | les/endre egen | les | – |
 | profiles | alt i org | les alle, endre egen (ikke rolle) | – |
-| customers, buildings, installations | alt | les, opprett, endre ❓ · **ikke slette** | (senere: les egne via `customer_id`) |
+| customers, buildings, installations | alt | les, opprett, endre · **ikke slette** | (senere: les egne via `customer_id`) |
 | checklist_templates / items | alt | **kun les** | – |
 | inspections, inspection_results | alt | les, opprett, endre | (senere: les fullførte) |
-| deviations, deviation_actions | alt | les, opprett, endre ❓ | (senere: les egne) |
+| deviations, deviation_actions | alt | les, opprett, endre (inkl. lukke) | (senere: les egne) |
 | attachments | alt | les, opprett, endre | (senere) |
-| schedule_tasks | alt | les ❓ | – |
+| schedule_tasks | alt | les, opprett, endre | – |
 | asset_items | alt | les, opprett, endre | – |
 
 - Alle policyer krever `org_id = auth_org_id()` i både `USING` og `WITH CHECK`.
@@ -175,21 +188,20 @@ Alle skrivinger går gjennom repositories som i én Room-transaksjon setter `dir
 2. Opplasting går til deterministisk sti med `upsert = true`, så den er idempotent og trygg å gjenta etter kræsj.
 3. **Fil før metadata**: `attachments`-raden pushes først når filen er bekreftet lastet opp. Andre klienter ser derfor aldri et vedlegg uten fil.
 4. Retry med eksponentiell backoff (30 s → maks 1 t). Etter 10 forsøk settes `FAILED`, som vises i Synkstatus med «Prøv igjen».
-5. Bilder fra andre brukere lastes ned ved visning (signert URL) og caches lokalt.
-   ❓ Skal appen forhåndslaste bilder på *åpne avvik*, så de kan ses offline i felt?
+5. Bilder fra andre enheter (`fileState = REMOTE_ONLY`) lastes ned automatisk på slutten av hver synkrunde, slik at de kan ses offline. Nedlastingen har samme backoff som opplastingen.
 
 ### 4.5 Kjøring og robusthet
 - WorkManager:
   - `PeriodicWorkRequest` hvert 15. min, med krav om nett.
-  - `OneTimeWorkRequest` (expedited) ca. 5 s etter lokal endring, debounced.
+  - `OneTimeWorkRequest` ca. 5 s etter lokal endring (unik jobb med `KEEP`, som virker som debounce). Motoren pusher på nytt i samme runde hvis noe ble endret underveis.
   - Manuell «Synkroniser».
   - Alt kjører som **unik arbeid** (`ExistingWorkPolicy.KEEP`), og en `Mutex` i `SyncEngine` hindrer parallelle runder.
 - **Appen kan drepes når som helst.** Ingenting markeres ferdig før serveren har bekreftet det. Cursor og rader lagres atomisk. Push er idempotent (upsert på klient-UUID) og opplasting er idempotent (fast sti). Verste fall er at noe sendes én gang til.
-- Auth offline: sesjonen lagres kryptert. Feiler token-refresh på grunn av manglende nett, kan appen fortsatt brukes lokalt og synk venter. Ved 401 etter refresh vises «Logg inn på nytt», og lokale data beholdes.
+- Auth offline: sesjonen lagres av supabase-kt i appens private lagring (SharedPreferences). Kryptering med Android Keystore er et mulig senere tiltak. Feiler token-refresh på grunn av manglende nett, kan appen fortsatt brukes lokalt og synk venter. Ved 401 etter refresh vises «Logg inn på nytt», og lokale data beholdes.
 - Utlogging: advarsel hvis det finnes ventende endringer. Lokal database tømmes ved bytte av bruker.
 
 ### 4.6 Testbarhet
-`SyncEngine` er ren Kotlin mot grensesnittene `RemoteSource` og `LocalStore`, så den kan testes med fakes uten Android eller nett. Enhetstester skal dekke:
+`SyncEngine` ligger i modulen `android/sync-core`. Den er ren Kotlin mot grensesnittene `RemoteSource` og `LocalStore`, så den kan testes med fakes uten Android eller nett. Fake-serveren oppfører seg som Postgres-triggerne. Enhetstestene (`SyncEngineTest`, `AttachmentTransferTest`) dekker:
 - endring under push
 - server nyere eller eldre (konflikt)
 - avbrudd midt i batch og gjenopptak
@@ -198,6 +210,10 @@ Alle skrivinger går gjennom repositories som i én Room-transaksjon setter `dir
 - tombstones
 - bildekø med backoff og maks forsøk
 - metadata pushes ikke før filen er lastet opp
+- avviste rader (RLS/FK) isoleres én og én, slik at resten av batchen går gjennom
+- bekreftelse som går tapt etter commit gir en idempotent ny push uten konflikt
+
+Server-siden testes i `supabase/tests/rls_and_sync_test.sql`. Testene dekker RLS per rolle og org, LWW-triggeren, klemming av klokke, løpenummer, årshjul og storage-policyer.
 
 ## 5. Android-struktur (plan)
 

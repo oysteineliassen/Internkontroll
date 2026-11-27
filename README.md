@@ -1,0 +1,114 @@
+# Internkontroll
+
+Eget internkontrollsystem for elektro, brannalarm, nødlys, innbruddsalarm, adgangskontroll og termografering.
+Systemet skal erstatte Norik Web og Norik Mobil.
+
+**Trinn 1** består av en Supabase-backend (Postgres, Auth, Storage og RLS) og en Android-app med offline-synk.
+Arkitektur, datamodell og synkstrategi er beskrevet i [`docs/arkitektur.md`](docs/arkitektur.md).
+
+```
+supabase/
+  migrations/      SQL-migrasjoner: skjema, triggere, RLS, storage
+  seed.sql         Organisasjon + én sjekklistemal per fag (MÅ KVALITETSSIKRES)
+  tests/           Lokale databasetester (RLS, last-write-wins, løpenummer, årshjul)
+android/
+  sync-core/       Synkmotor og bildekø i ren Kotlin, med enhetstester
+  app/             Android-appen (Compose, Room, Hilt, WorkManager, supabase-kt)
+docs/arkitektur.md
+```
+
+> ⚠️ **Sjekklistene i `supabase/seed.sql` er et utgangspunkt.** Du må selv kvalitetssikre forskriftshenvisninger,
+> grenseverdier og standardtekster før malene brukes i reelle kontroller.
+
+---
+
+## 1. Opprett Supabase-prosjekt (EU)
+
+1. Opprett et nytt prosjekt på <https://supabase.com/dashboard>. Velg region **Central EU (Frankfurt)** eller **North EU (Stockholm)**.
+2. Gå til **Project Settings → API** og noter:
+   - **Project URL**, f.eks. `https://abcdefgh.supabase.co`
+   - **anon public key**
+   - **Project ref**, altså `abcdefgh`
+3. Gå til **Authentication → Providers → Email**. For interne brukere anbefales det å slå av «Allow new users to sign up», så bare admin kan opprette brukere.
+
+## 2. Kjør migrasjoner og seed
+
+Du trenger [Supabase CLI](https://supabase.com/docs/guides/cli).
+
+Endre først navnet på organisasjonen øverst i `supabase/seed.sql` (`'Mitt Elektrofirma AS'`). Kjør deretter:
+
+```bash
+supabase login
+supabase link --project-ref <project-ref>
+supabase db push --include-seed
+```
+
+Uten CLI kan du i stedet lime inn filene i `supabase/migrations/`, i rekkefølge, i **SQL Editor** i dashboardet,
+og deretter `supabase/seed.sql`.
+
+## 3. Opprett brukere
+
+I trinn 1 oppretter admin brukerne i dashboardet. En invitasjonsflyt kommer med webdelen.
+
+1. Gå til **Authentication → Users → Add user** og legg inn e-post og passord. Huk av for «Auto confirm user».
+2. En profil opprettes automatisk. Knytt den til organisasjonen og sett rolle i **SQL Editor**:
+
+```sql
+-- Første admin
+update public.profiles
+   set org_id = '00000000-0000-4000-8000-000000000001',  -- org-id fra seed.sql
+       role = 'admin',
+       full_name = 'Øystein ...'
+ where email = 'deg@firma.no';
+
+-- Tekniker
+update public.profiles
+   set org_id = '00000000-0000-4000-8000-000000000001', role = 'tekniker', full_name = 'Navn Navnesen'
+ where email = 'tekniker@firma.no';
+```
+
+Roller:
+- `admin` har full tilgang.
+- `tekniker` kan lese alt og opprette og endre kunder, bygg, anlegg, kontroller, avvik, bilder og årshjul. Tekniker kan ikke slette kunder, bygg eller anlegg, og kan ikke endre maler.
+- `kunde` er forberedt for kundeportalen, men har foreløpig ingen tilgang.
+
+## 4. Bygg Android-appen
+
+Krav: Android Studio (Ladybug eller nyere) eller JDK 17+ og Android SDK 35.
+
+1. Opprett eller rediger `android/local.properties`. Filen er i `.gitignore` og skal **ikke** sjekkes inn:
+
+   ```properties
+   sdk.dir=/sti/til/Android/Sdk
+   supabase.url=https://abcdefgh.supabase.co
+   supabase.anonKey=eyJhbGciOi...
+   ```
+
+2. Åpne mappen `android/` i Android Studio og kjør `app`. Fra kommandolinjen:
+
+   ```bash
+   cd android
+   ./gradlew assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
+   ./gradlew :sync-core:test :app:testDebugUnitTest
+   ```
+
+Første innlogging krever nett, fordi profilen, organisasjonen og malene må hentes. Etter det fungerer appen offline.
+Endringer synkes automatisk når nett er tilgjengelig, og ellers med «Synkroniser nå» på synkstatus-skjermen (sky-ikonet).
+
+## 5. Test databasen lokalt (valgfritt)
+
+`supabase/tests/run_local.sh` starter en midlertidig Postgres (15+). Skriptet etterligner Supabase-delene migrasjonene bruker,
+og kjører migrasjoner, seed og testene i `rls_and_sync_test.sql`:
+
+```bash
+supabase/tests/run_local.sh
+```
+
+Har du Docker, kan du alternativt bruke `supabase start` og `supabase db reset`.
+
+## Kjente begrensninger i trinn 1
+
+- Webdel, PDF-rapport, årshjul-varsler, fagspesifikke lister (nødlysliste osv.), Norik-import og kundeportal kommer i senere trinn. Datamodellen har plass til dem.
+- Årshjulet vises på anlegget. Oppgaver opprettes foreløpig via SQL, og web kommer senere.
+- Kontroller knyttes ikke automatisk til en årshjuloppgave fra appen ennå. Serverlogikken for å skrive fram neste forfall er klar.
+- Teksten i appen ligger direkte i koden på norsk. Den kan flyttes til `strings.xml` ved behov.
