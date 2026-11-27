@@ -1,0 +1,13 @@
+# Android
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+# Supabase
+supabase/.temp/
+supabase/.branches/
+.env

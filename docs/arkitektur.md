@@ -1,0 +1,223 @@
+# Arkitektur – Internkontroll
+
+> **Status: UTKAST til godkjenning (trinn 1).** Ingen kode er skrevet ennå.
+> Punkter merket **❓** er åpne spørsmål om forretningsregler.
+
+## 1. Oversikt
+
+```
+┌──────────────────────┐        HTTPS (PostgREST / Storage / Auth)      ┌──────────────────────────┐
+│ Android (Kotlin)     │ ─────────────────────────────────────────────▶ │ Supabase (EU)            │
+│  Compose UI          │                                                │  Postgres + RLS          │
+│   ▲ leser kun Room   │ ◀───────────── pull: updated_at > cursor ───── │  Auth (e-post/passord)   │
+│  Room (sannhet)      │                                                │  Storage: attachments/   │
+│  SyncEngine          │ ── push: upsert dirty rader + bildekø ───────▶ │                          │
+│  WorkManager         │                                                └──────────────────────────┘
+└──────────────────────┘                     ▲
+                                             │ samme skjema + RLS
+                              Web (React, trinn 2) · Kundeportal (senere)
+```
+
+Prinsipper:
+- **Klienten genererer alle UUID-er** (v4), så rader kan opprettes offline og pushes idempotent (upsert).
+- **Én sannhet per klient**: Room i appen. UI observerer Room via Flow, og nettverket skriver kun til Room.
+- **Serveren eier `updated_at`**, som brukes som synk-cursor. Konfliktløsning bruker en egen `client_updated_at` (se §4).
+- **Ingen hard delete fra klienter.** Alt slettes med `deleted_at` (tombstone), slik at slettinger også synkes.
+
+## 2. Datamodell
+
+### 2.1 Felles kolonner (alle synkbare tabeller)
+
+| Kolonne | Type | Merknad |
+|---|---|---|
+| `id` | `uuid` PK | Generert på klient. Ingen `default` brukt av appen (server-default `gen_random_uuid()` finnes for web/SQL). |
+| `org_id` | `uuid` FK → organizations | RLS-nøkkel. Settes av klient, valideres av RLS (`= auth_org_id()`). |
+| `created_at` | `timestamptz` | Server-default `now()`. |
+| `updated_at` | `timestamptz` | **Settes alltid av trigger** (`clock_timestamp()`). Pull-cursor. |
+| `client_updated_at` | `timestamptz` | Tidspunkt for siste endring på enheten. Brukes til last-write-wins. |
+| `updated_by` | `uuid` | Settes av trigger til `auth.uid()`. |
+| `deleted_at` | `timestamptz null` | Soft delete / tombstone. |
+
+### 2.2 Tabeller
+
+**Organisasjon og brukere**
+- `organizations`: `name`, `org_no`, `logo_path` (til rapport senere). Forberedt for flere firma.
+- `profiles`: `id` = `auth.users.id`, `org_id`, `full_name`, `email`, `phone`, `role` (`admin` | `tekniker` | `kunde`), `customer_id null` (kun for `kunde`, til kundeportal), `active`.
+
+**Kunde → Bygg → Anlegg**
+- `customers`: `name`, `org_no`, `contact_name`, `contact_email`, `contact_phone`, `invoice_address`, `notes`, `external_ref` (til Norik-import).
+- `buildings`: `customer_id`, `name`, `address`, `postal_code`, `city`, `gnr_bnr` (valgfri), `notes`, `external_ref`.
+- `installations`: `building_id`, `discipline`, `name` (f.eks. «Brannalarm, AutroSafe»), `manufacturer`, `model`, `serial_no`, `location`, `installed_year`, `description`, `external_ref`.
+
+`discipline` er `text` + `CHECK`, ikke Postgres-enum. Det er enklere å utvide via migrasjon og mappe til Room/Kotlin:
+`elektro`, `brannalarm`, `nodlys`, `innbrudd`, `adgang`, `termografi`.
+❓ Skal elektro deles i `elektro_fek` / `elektro_fbe`, eller er det ett fag med to maler?
+
+**Sjekklister**
+- `checklist_templates`: `discipline`, `name`, `description`, `version` (int), `is_active`.
+- `checklist_items`: `template_id`, `sort_order`, `section` (overskrift/gruppe), `text`, `regulation_ref` (f.eks. «FEL § 19», «NEK 405-2»), `guidance` (veiledning), `default_deviation_title`, `default_deviation_action` (standard tiltak), `default_severity`, `measurement_type` (`none` | `number` | `text`), `measurement_unit` (MΩ, Ω, lux, °C, s …), `limit_min`, `limit_max` (valgfritt, gir automatisk forslag om avvik).
+
+**Kontroll**
+- `inspections`: `installation_id`, `template_id`, `schedule_task_id null`, `title`, `performed_by` (profile), `started_at`, `completed_at`, `status` (`utkast` | `fullfort`), `summary`.
+- `inspection_results`: `inspection_id`, `checklist_item_id`, **snapshot** av `item_text`, `regulation_ref`, `section`, `sort_order`, `measurement_unit` (så historiske kontroller ikke endres når malen redigeres), `result` (`null` = ubesvart | `ok` | `avvik` | `ia`), `measured_value numeric`, `measured_text`, `comment`.
+  - `UNIQUE (inspection_id, checklist_item_id)`. **Alle resultatrader opprettes samtidig når kontrollen startes**, på enheten som starter den. Da kan ikke to enheter lage hver sin rad for samme punkt.
+
+**Avvik**
+- `deviations`: `installation_id` (påkrevd), `inspection_id null`, `inspection_result_id null` (null = frittstående avvik), `number` (løpenummer per org, **tildeles av server-trigger ved insert**, vises som «Ny» til synket), `title`, `description`, `location`, `severity` (1–3), `cost_estimate numeric(12,2)` (NOK), `responsible_profile_id null`, `responsible_text` (f.eks. kundens driftsleder), `due_date`, `status` (`apen` | `utbedret` | `lukket`), `closed_at`, `closed_by`.
+- `deviation_actions`: `deviation_id`, `performed_by`, `performed_at`, `comment`, `new_status null` (statusendring knyttet til handlingen). Dette blir historikken på avviket.
+
+**Vedlegg**
+- `attachments`: `kind` (`foto` | `ir` | `dokument`), `storage_path`, `mime_type`, `width`, `height`, `size_bytes`, `caption`, `taken_at`, `sort_order`, `pair_id null` (kobler IR-bilde og vanlig foto i termografi)
+  + **eksplisitte, nullbare FK-er** i stedet for ren polymorfi: `inspection_result_id`, `deviation_id`, `deviation_action_id`, `installation_id`, `asset_item_id`, med `CHECK (num_nonnulls(...) = 1)`.
+  - *Forbedring:* gir ekte referanseintegritet og enkle joins for web og rapport. Polymorf (`owner_table`, `owner_id`) kan ikke ha FK.
+  - «Før»-bilder ligger på `deviation_id`, «etter»-bilder på `deviation_action_id` (utbedringen).
+  - Storage-sti: `{org_id}/{tabell}/{eier_id}/{attachment_id}.jpg`, f.eks. `…/deviations/<uuid>/<uuid>.jpg`.
+
+**Årshjul**
+- `schedule_tasks`: `installation_id`, `title`, `description`, `template_id null`, `interval_months`, `next_due`, `last_done_at`, `assigned_to null`, `active`.
+  ❓ Når en kontroll knyttet til oppgaven fullføres: skal `next_due` = forrige forfall + intervall (fast rytme), eller = utført dato + intervall?
+
+**Fagspesifikke lister (plass i modellen nå, UI senere)**
+- `asset_items`: `installation_id`, `kind` (`nodlys` | `detektor` | `dor` | `termopunkt` | …), `sort_order`, `label` (Nr/adresse), `data jsonb`, `status`.
+  - Eksempel nødlys: `{"etg":"2","plassering":"Trapp A","lystype":"ledelys","armatur":"…","spenning":"230V","fordeling":"U1","kurs":"12","batteri":"NiMH 2025"}`.
+  - JSON-skjema per `kind` valideres i appen/web, ikke i DB (i trinn 1).
+  - Senere: `inspection_asset_results` (status per armatur/detektor per kontroll). Kommer i et senere trinn.
+
+### 2.3 ER-diagram
+
+```mermaid
+erDiagram
+    organizations ||--o{ profiles : har
+    organizations ||--o{ customers : har
+    customers ||--o{ buildings : eier
+    customers |o--o{ profiles : "kunde-bruker (senere)"
+    buildings ||--o{ installations : har
+    checklist_templates ||--o{ checklist_items : inneholder
+    installations ||--o{ inspections : kontrolleres
+    checklist_templates ||--o{ inspections : brukes_i
+    inspections ||--o{ inspection_results : har
+    checklist_items ||--o{ inspection_results : besvares
+    installations ||--o{ deviations : har
+    inspections |o--o{ deviations : avdekker
+    inspection_results |o--o{ deviations : fra_punkt
+    deviations ||--o{ deviation_actions : utbedres
+    profiles |o--o{ deviations : ansvarlig
+    installations ||--o{ schedule_tasks : arshjul
+    schedule_tasks |o--o{ inspections : utfores_som
+    installations ||--o{ asset_items : fagliste
+    inspection_results |o--o{ attachments : bilder
+    deviations |o--o{ attachments : "bilder før"
+    deviation_actions |o--o{ attachments : "bilder etter"
+    installations |o--o{ attachments : dokumenter
+    asset_items |o--o{ attachments : "IR/foto"
+```
+
+## 3. Tilgang (RLS)
+
+Hjelpefunksjoner (`security definer`, `stable`): `auth_org_id()`, `auth_role()`, `auth_customer_id()`.
+
+| Tabell | admin | tekniker | kunde (forberedt, deaktivert) |
+|---|---|---|---|
+| organizations | les/endre egen | les | – |
+| profiles | alt i org | les alle, endre egen (ikke rolle) | – |
+| customers, buildings, installations | alt | les, opprett, endre ❓ · **ikke slette** | (senere: les egne via `customer_id`) |
+| checklist_templates / items | alt | **kun les** | – |
+| inspections, inspection_results | alt | les, opprett, endre | (senere: les fullførte) |
+| deviations, deviation_actions | alt | les, opprett, endre ❓ | (senere: les egne) |
+| attachments | alt | les, opprett, endre | (senere) |
+| schedule_tasks | alt | les ❓ | – |
+| asset_items | alt | les, opprett, endre | – |
+
+- Alle policyer krever `org_id = auth_org_id()` i både `USING` og `WITH CHECK`.
+- «Slett» betyr i praksis å sette `deleted_at`. RLS kan ikke sammenligne gammel og ny verdi, så en `BEFORE UPDATE`-trigger stopper tekniker fra å sette `deleted_at` på kunder, bygg, anlegg og maler.
+- Kunde-policyer legges inn som kommenterte maler, så strukturen er klar.
+- **Storage**: bucket `attachments` (privat). Policyer krever `(storage.foldername(name))[1] = auth_org_id()::text` og rolle `admin`/`tekniker`. Ingen sletting for tekniker.
+- **Brukeroppsett trinn 1**: Admin oppretter brukere i Supabase-dashboardet. En trigger på `auth.users` lager profil, og org og rolle settes via SQL eller dashboard (beskrives i README). Invitasjonsflyt kommer med webdelen.
+
+## 4. Offline-synk
+
+### 4.1 Lokalt (Room)
+Hver synkbar entitet speiler servertabellen og har i tillegg:
+- `dirty: Boolean`: lokal endring som ikke er bekreftet av server.
+- `localVersion: Long`: økes ved hver lokal endring.
+- `serverUpdatedAt: Instant?`: siste kjente `updated_at` fra server.
+
+Egne tabeller:
+- `sync_state(table_name, last_pulled_at)`: pull-cursor per tabell (servertid, ikke enhetstid).
+- `sync_conflicts(id, table_name, row_id, local_json, server_json, resolution, at)`: konfliktlogg (vises i Synkstatus).
+- `sync_log(…)`: siste kjøringer og feil.
+- `attachment_uploads(attachment_id, local_path, state, attempts, next_attempt_at, last_error)`: bildekø.
+
+Alle skrivinger går gjennom repositories som i én Room-transaksjon setter `dirty = true`, `localVersion++` og `clientUpdatedAt = now()`.
+
+### 4.2 Push
+1. Tabeller pushes i FK-rekkefølge: customers → buildings → installations → templates → items → inspections → inspection_results → deviations → deviation_actions → schedule_tasks → asset_items → attachments (metadata).
+2. Per tabell hentes dirty rader i batcher (f.eks. 200), og versjonen de har (`localVersion`) huskes.
+3. Batchen sendes som `upsert` (`on conflict (id) do update`) med `Prefer: return=representation`.
+4. **LWW på server**: en `BEFORE UPDATE`-trigger hopper over oppdateringen (`RETURN NULL`) hvis `NEW.client_updated_at < OLD.client_updated_at`. Raden mangler da i svaret.
+5. For hver rad i svaret: hvis lokal `localVersion` fortsatt er lik den sendte, settes `dirty = false` og `serverUpdatedAt` oppdateres. Hvis brukeren har endret raden mens push pågikk, forblir den dirty og pushes på nytt neste runde. *Dette håndterer kappløpet mellom redigering og synk.*
+6. Rader som mangler i svaret er avvist som eldre. Klienten henter serverraden, overskriver lokalt og logger konflikten («server vant»).
+7. Feiler en forelder (f.eks. FK- eller RLS-feil), stoppes push for avhengige tabeller i denne runden. Raden logges med feilmelding og forsøkes igjen senere.
+
+### 4.3 Pull
+1. Per tabell: `select * where updated_at >= cursor − 2 min order by updated_at, id limit 500`, med sidevis henting.
+   - Overlappen på 2 min dekker transaksjoner som committes «bakover i tid» (`updated_at` settes ved skriving, ikke ved commit). Upsert er idempotent, så duplikater er ufarlige.
+2. For hver rad:
+   - Lokal rad finnes ikke eller er ikke dirty: skriv serverversjonen.
+   - Lokal rad er dirty: sammenlign `client_updated_at`. Er serveren nyere, vinner server og konflikten logges. Ellers beholdes den lokale raden, som pushes senere. Konflikten logges i begge tilfeller.
+3. Cursor (= høyeste `updated_at` i batchen) lagres **i samme Room-transaksjon** som radene.
+4. Rekkefølge per runde: **push først, så pull**, slik at egne endringer er på server før vi henter.
+5. Rader med `deleted_at` lagres som tombstones lokalt og filtreres bort i UI-spørringer.
+6. Trinn 1 synker hele organisasjonens data. Det er få kunder, så det er OK. Begrensning per tekniker kan komme senere.
+
+### 4.4 Bilder
+1. Fra kamera går bildet til `filesDir/attachments/{id}.jpg`. Det komprimeres med en gang: lengste side ≤ 2000 px, JPEG 80 %, EXIF-rotasjon brukes og GPS fjernes. Deretter opprettes `attachments`-rad og kø-rad (`state = PENDING`) i samme transaksjon.
+2. Opplasting går til deterministisk sti med `upsert = true`, så den er idempotent og trygg å gjenta etter kræsj.
+3. **Fil før metadata**: `attachments`-raden pushes først når filen er bekreftet lastet opp. Andre klienter ser derfor aldri et vedlegg uten fil.
+4. Retry med eksponentiell backoff (30 s → maks 1 t). Etter 10 forsøk settes `FAILED`, som vises i Synkstatus med «Prøv igjen».
+5. Bilder fra andre brukere lastes ned ved visning (signert URL) og caches lokalt.
+   ❓ Skal appen forhåndslaste bilder på *åpne avvik*, så de kan ses offline i felt?
+
+### 4.5 Kjøring og robusthet
+- WorkManager:
+  - `PeriodicWorkRequest` hvert 15. min, med krav om nett.
+  - `OneTimeWorkRequest` (expedited) ca. 5 s etter lokal endring, debounced.
+  - Manuell «Synkroniser».
+  - Alt kjører som **unik arbeid** (`ExistingWorkPolicy.KEEP`), og en `Mutex` i `SyncEngine` hindrer parallelle runder.
+- **Appen kan drepes når som helst.** Ingenting markeres ferdig før serveren har bekreftet det. Cursor og rader lagres atomisk. Push er idempotent (upsert på klient-UUID) og opplasting er idempotent (fast sti). Verste fall er at noe sendes én gang til.
+- Auth offline: sesjonen lagres kryptert. Feiler token-refresh på grunn av manglende nett, kan appen fortsatt brukes lokalt og synk venter. Ved 401 etter refresh vises «Logg inn på nytt», og lokale data beholdes.
+- Utlogging: advarsel hvis det finnes ventende endringer. Lokal database tømmes ved bytte av bruker.
+
+### 4.6 Testbarhet
+`SyncEngine` er ren Kotlin mot grensesnittene `RemoteSource` og `LocalStore`, så den kan testes med fakes uten Android eller nett. Enhetstester skal dekke:
+- endring under push
+- server nyere eller eldre (konflikt)
+- avbrudd midt i batch og gjenopptak
+- cursor-overlapp og duplikater
+- FK-rekkefølge og stopp ved feil i forelder
+- tombstones
+- bildekø med backoff og maks forsøk
+- metadata pushes ikke før filen er lastet opp
+
+## 5. Android-struktur (plan)
+
+```
+android/app/src/main/java/no/oystein/internkontroll/
+  data/local/      Room: entities, DAO-er, Database, migrations
+  data/remote/     supabase-kt: DTO-er, RemoteSource-impl
+  data/repo/       Repositories (eneste skrivevei → dirty-merking)
+  sync/            SyncEngine (ren Kotlin), SyncWorker, AttachmentUploader, ImageCompressor
+  domain/          modeller, enums (Discipline, ResultValue, DeviationStatus …)
+  ui/              login, customers, buildings, installations, inspection, deviation, syncstatus
+  di/              Hilt-moduler
+```
+- Kamera: system-kamera via `ActivityResultContracts.TakePicture` i trinn 1, som er enklest og robust. CameraX kan komme senere ved behov.
+- Supabase URL og anon key leses fra `local.properties` til `BuildConfig`. De sjekkes ikke inn i git.
+
+## 6. Videre trinn
+1. **Web (React + supabase-js)**: administrasjon av kunder, maler, brukere og årshjul, og visning av kontroller og avvik. Bruker samme RLS.
+2. **Rapport-PDF** med logo: Edge Function eller generering i web. Lagres som `attachments(kind=dokument)` på kontrollen.
+3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
+4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
+5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.
+6. **Kundeportal**: `kunde`-rolle med policyer på `auth_customer_id()`, med lesetilgang til egne anlegg, fullførte kontroller og avvik.
