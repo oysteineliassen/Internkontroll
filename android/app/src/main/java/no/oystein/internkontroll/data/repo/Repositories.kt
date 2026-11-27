@@ -16,6 +16,8 @@ import no.oystein.internkontroll.data.local.InspectionEntity
 import no.oystein.internkontroll.data.local.InspectionResultEntity
 import no.oystein.internkontroll.data.local.InspectionStatus
 import no.oystein.internkontroll.data.local.InstallationEntity
+import no.oystein.internkontroll.data.local.isLockedInApp
+import no.oystein.internkontroll.data.local.isSynced
 import no.oystein.internkontroll.data.local.ProfileEntity
 import no.oystein.internkontroll.data.local.ResultValue
 import no.oystein.internkontroll.data.local.RoomLocalStore
@@ -23,7 +25,6 @@ import no.oystein.internkontroll.data.local.ScheduleTaskEntity
 import no.oystein.internkontroll.sync.AttachmentFiles
 import no.oystein.internkontroll.sync.FileState
 import no.oystein.internkontroll.sync.ImageCompressor
-import no.oystein.internkontroll.sync.SyncScheduler
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -35,19 +36,15 @@ fun nowIso(): String = Instant.now().toString()
 
 /**
  * Felles skrivevei: alle lokale endringer skjer i en Room-transaksjon som setter
- * dirty/localVersion/clientUpdatedAt, og etterpå bes det om synk.
+ * dirty/localVersion/clientUpdatedAt. Synk skjer KUN når brukeren trykker «Synkroniser».
  */
 @Singleton
 class LocalWriter @Inject constructor(
     val db: AppDatabase,
     val store: RoomLocalStore,
-    private val scheduler: SyncScheduler,
 ) {
-    suspend fun <R> write(block: suspend RoomLocalStore.(now: String) -> R): R {
-        val result = db.withTransaction { store.block(nowIso()) }
-        scheduler.requestSync()
-        return result
-    }
+    suspend fun <R> write(block: suspend RoomLocalStore.(now: String) -> R): R =
+        db.withTransaction { store.block(nowIso()) }
 }
 
 // =============================================================================== kunder/bygg/anlegg
@@ -209,7 +206,12 @@ class DeviationRepository @Inject constructor(
         return id
     }
 
-    suspend fun save(deviation: DeviationEntity) = writer.write { now -> deviations.save(withStatusFields(deviation, now), now) }
+    /** Lagre avviksfelt. Ikke tillatt etter første synk (endres da på web). */
+    suspend fun save(deviation: DeviationEntity) {
+        val stored = db.deviations().byId(deviation.id)
+        if (stored != null && stored.isLockedInApp) throw IllegalStateException(LOCKED_MESSAGE)
+        writer.write { now -> deviations.save(withStatusFields(deviation, now), now) }
+    }
 
     /**
      * Registrer utbedring/handling. Eventuell statusendring settes på avviket i samme
@@ -219,6 +221,8 @@ class DeviationRepository @Inject constructor(
         val actionId = newId()
         val userId = user.requireUserId()
         writer.write { now ->
+            // Les lagret versjon: for låste avvik endres kun status (øvrige felt er serverens).
+            val current = deviations.entity(deviation.id) ?: deviation
             deviationActions.save(
                 DeviationActionEntity(
                     id = actionId, orgId = deviation.orgId, deviationId = deviation.id,
@@ -227,8 +231,8 @@ class DeviationRepository @Inject constructor(
                 ),
                 now,
             )
-            if (newStatus != null && newStatus != deviation.status) {
-                deviations.save(withStatusFields(deviation.copy(status = newStatus), now), now)
+            if (newStatus != null && newStatus != current.status) {
+                deviations.save(withStatusFields(current.copy(status = newStatus), now), now)
             }
         }
         for (photo in photos) attachments.addPhoto(AttachmentOwner.DeviationAction(actionId), photo)
@@ -240,6 +244,8 @@ class DeviationRepository @Inject constructor(
         else -> d
     }
 }
+
+const val LOCKED_MESSAGE = "Avviket er synket og kan kun endres på web. Du kan fortsatt registrere utbedring."
 
 // =============================================================================== vedlegg
 
@@ -300,7 +306,8 @@ class AttachmentRepository @Inject constructor(
         return id
     }
 
-    suspend fun delete(attachment: AttachmentEntity) = writer.write { now ->
-        attachments.save(attachment.copy(deletedAt = now), now)
+    suspend fun delete(attachment: AttachmentEntity) {
+        if (attachment.isSynced) throw IllegalStateException("Bildet er synket og kan kun slettes på web.")
+        writer.write { now -> attachments.save(attachment.copy(deletedAt = now), now) }
     }
 }

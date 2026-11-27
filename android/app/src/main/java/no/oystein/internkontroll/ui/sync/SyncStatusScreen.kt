@@ -35,7 +35,6 @@ class SyncStatusViewModel @Inject constructor(private val repo: SyncStatusReposi
     val conflicts = repo.conflicts.state(emptyList())
     val rowErrors = repo.rowErrors.state(emptyList())
     val failedUploads = repo.failedUploads.state(emptyList())
-    val waiting = repo.waitingForNetwork.state(false)
     val authProblem = repo.authProblem
 
     fun syncNow() = repo.syncNow()
@@ -57,7 +56,6 @@ fun SyncStatusScreen(onBack: () -> Unit, vm: SyncStatusViewModel = hiltViewModel
     val conflicts by vm.conflicts.collectAsState()
     val errors by vm.rowErrors.collectAsState()
     val failed by vm.failedUploads.collectAsState()
-    val waiting by vm.waiting.collectAsState()
     val authProblem by vm.authProblem.collectAsState()
 
     AppScaffold(title = "Synkstatus", onBack = onBack, message = vm.message) { padding ->
@@ -70,7 +68,10 @@ fun SyncStatusScreen(onBack: () -> Unit, vm: SyncStatusViewModel = hiltViewModel
                         Text("Bilder som venter på nedlasting: ${s.pendingDownloads}")
                         Text("Siste vellykkede synk: ${formatDateTime(s.lastSuccess?.finishedAt)}")
                         if (authProblem) Text("Innloggingen er utløpt – logg ut og inn igjen.", color = MaterialTheme.colorScheme.error)
-                        if (waiting && !s.running) Text("Venter på nettforbindelse …", color = MaterialTheme.colorScheme.tertiary)
+                        Text("Synkronisering skjer kun når du trykker på knappen.", style = MaterialTheme.typography.bodySmall)
+                        runs.firstOrNull()?.takeIf { it.outcome == "NETWORK_ERROR" }?.let {
+                            Text("Siste forsøk feilet: ingen nett. Prøv igjen når du har dekning.", color = MaterialTheme.colorScheme.error)
+                        }
                         Button(onClick = vm::syncNow, enabled = !s.running, modifier = Modifier.padding(top = 12.dp)) {
                             if (s.running) CircularProgressIndicator(Modifier.padding(2.dp)) else Text("Synkroniser nå")
                         }

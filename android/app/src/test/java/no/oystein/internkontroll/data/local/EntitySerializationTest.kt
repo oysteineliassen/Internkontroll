@@ -41,3 +41,24 @@ class EntitySerializationTest {
         assertEquals(1250.5, d.costEstimate!!, 0.001)
     }
 }
+
+class DeviationLockTest {
+    private val base = DeviationEntity(id = "d1", orgId = "o1", installationId = "i1", title = "T")
+
+    @Test
+    fun `nytt avvik som ikke er synket kan endres`() {
+        assertFalse(base.isLockedInApp)
+        // Lokale endringer setter ikke updatedAt
+        assertFalse(base.touched("2026-11-27T12:00:00Z", 2).isLockedInApp)
+    }
+
+    @Test
+    fun `avvik som er bekreftet av server er låst`() {
+        val fromServer = SyncJson.decodeFromString(
+            DeviationEntity.serializer(),
+            """{"id":"d1","org_id":"o1","installation_id":"i1","title":"T","updated_at":"2026-11-27T12:00:00+00:00"}""",
+        )
+        assertTrue(fromServer.isLockedInApp)
+        assertTrue(fromServer.touched("2026-11-27T13:00:00Z", 1).isLockedInApp)
+    }
+}

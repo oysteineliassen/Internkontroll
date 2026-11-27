@@ -143,7 +143,7 @@ fun CustomerListScreen(
                 CenteredText(
                     when {
                         query.isNotBlank() -> "Ingen treff"
-                        lastSync == null -> "Henter data … (krever nett første gang)"
+                        lastSync == null -> "Ingen data ennå. Trykk på synk-ikonet øverst og «Synkroniser nå» for å hente data (krever nett)."
                         else -> "Ingen kunder ennå"
                     },
                 )

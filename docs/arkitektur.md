@@ -16,6 +16,8 @@
 | 8 | Bilder offline | Alle bilder i synkede data lastes ned til telefonen, slik at de følger med kontrollen og avviket |
 | 9 | Brukeroppsett | Admin oppretter brukere i dashboardet og setter org/rolle via SQL (README) |
 | 10 | Kamera | Systemkameraet (`TakePicture`). CameraX kan komme senere. |
+| 11 | Låsing av avvik | Et avvik kan endres fritt i appen til det er synket. Etter første synk er det **låst i appen**, og feltene kan kun endres på web. I appen kan man fortsatt registrere utbedring med kommentar, etterbilder og **statusendring**. Synkede bilder kan ikke slettes fra appen. Se §4.6. |
+| 12 | Når synkes det | **Kun manuelt** med «Synkroniser nå». Ingen periodisk synk, ingen synk etter endringer, ingen synk ved innlogging og ingen automatiske nye forsøk. |
 
 ## 1. Oversikt
 
@@ -191,16 +193,29 @@ Alle skrivinger går gjennom repositories som i én Room-transaksjon setter `dir
 5. Bilder fra andre enheter (`fileState = REMOTE_ONLY`) lastes ned automatisk på slutten av hver synkrunde, slik at de kan ses offline. Nedlastingen har samme backoff som opplastingen.
 
 ### 4.5 Kjøring og robusthet
-- WorkManager:
-  - `PeriodicWorkRequest` hvert 15. min, med krav om nett.
-  - `OneTimeWorkRequest` ca. 5 s etter lokal endring (unik jobb med `KEEP`, som virker som debounce). Motoren pusher på nytt i samme runde hvis noe ble endret underveis.
-  - Manuell «Synkroniser».
-  - Alt kjører som **unik arbeid** (`ExistingWorkPolicy.KEEP`), og en `Mutex` i `SyncEngine` hindrer parallelle runder.
+- **Synk skjer kun manuelt** («Synkroniser nå» på Synkstatus).
+  - Knappen legger én unik `OneTimeWorkRequest` i WorkManager (`KEEP`), slik at runden fullføres selv om brukeren forlater skjermen.
+  - Jobben har ingen nettkrav og ingen automatiske nye forsøk. Uten nett feiler runden straks, Synkstatus viser «ingen nett», og brukeren må trykke igjen.
+  - Det finnes ingen periodisk synk og ingen synk etter lokale endringer. Ved oppstart fjernes eventuelle automatiske jobber fra eldre versjoner.
+  - En `Mutex` i `SyncEngine` hindrer parallelle runder. Motoren pusher på nytt i samme runde hvis noe ble endret underveis.
 - **Appen kan drepes når som helst.** Ingenting markeres ferdig før serveren har bekreftet det. Cursor og rader lagres atomisk. Push er idempotent (upsert på klient-UUID) og opplasting er idempotent (fast sti). Verste fall er at noe sendes én gang til.
-- Auth offline: sesjonen lagres av supabase-kt i appens private lagring (SharedPreferences). Kryptering med Android Keystore er et mulig senere tiltak. Feiler token-refresh på grunn av manglende nett, kan appen fortsatt brukes lokalt og synk venter. Ved 401 etter refresh vises «Logg inn på nytt», og lokale data beholdes.
+- Auth offline: sesjonen lagres av supabase-kt i appens private lagring (SharedPreferences). Kryptering med Android Keystore er et mulig senere tiltak. Feiler token-refresh på grunn av manglende nett, kan appen fortsatt brukes lokalt. Ved 401 etter refresh vises «Logg inn på nytt», og lokale data beholdes.
 - Utlogging: advarsel hvis det finnes ventende endringer. Lokal database tømmes ved bytte av bruker.
 
-### 4.6 Testbarhet
+### 4.6 Låsing av avvik etter synk
+
+Målet er at et avvik ikke skal kunne endres i appen og på web samtidig.
+
+- **I appen:** Et avvik er låst når `updatedAt != null`, altså når serveren har bekreftet raden. `updatedAt` settes bare fra serveren, aldri ved lokale endringer.
+  - Før første synk kan alle felt og bilder endres fritt.
+  - Etter første synk er skjemaet skrivebeskyttet, og «Lagre» og «Ta bilde (før)» skjules. `DeviationRepository.save` avviser også endringen.
+  - «Registrer utbedring» er fortsatt tilgjengelig. Den lager en ny `deviation_actions`-rad med kommentar og etterbilder, og kan endre status. Statusendringen bygger på lagret versjon av avviket, så øvrige felt sendes uendret.
+  - Synkede vedlegg kan ikke slettes fra appen.
+- **På serveren (forsvar i dybden):** Appen sender headeren `x-ik-client: android`. Triggeren `ik_15_deviation_lock_from_app` gjør at en oppdatering av et *eksisterende* avvik fra appen bare kan endre `status`, `closed_at` og `closed_by`. Alle andre felt beholder lagret verdi. Nye avvik fra appen opprettes som normalt.
+- **Konflikt på status:** Raden har last-write-wins. Endrer appen status offline kl. 10, og web endrer avviket kl. 10:30, forkastes appens statusendring ved synk kl. 11 og logges som konflikt («serverens versjon beholdt»). Utbedringsraden med kommentar og bilder lagres likevel.
+- **Begrensning:** Headeren kan i prinsipp utelates av en klient som bruker API-et direkte. Låsen er en arbeidsflytregel, ikke en sikkerhetsgrense, og tilgang styres fortsatt av RLS.
+
+### 4.7 Testbarhet
 `SyncEngine` ligger i modulen `android/sync-core`. Den er ren Kotlin mot grensesnittene `RemoteSource` og `LocalStore`, så den kan testes med fakes uten Android eller nett. Fake-serveren oppfører seg som Postgres-triggerne. Enhetstestene (`SyncEngineTest`, `AttachmentTransferTest`) dekker:
 - endring under push
 - server nyere eller eldre (konflikt)

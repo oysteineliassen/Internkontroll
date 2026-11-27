@@ -8,10 +8,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
 import no.oystein.internkontroll.BuildConfig
 import no.oystein.internkontroll.data.local.AppDatabase
 import no.oystein.internkontroll.data.local.RoomLocalStore
@@ -28,6 +31,8 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
+    // httpConfig er merket intern i supabase-kt; sjekk ved oppgradering av biblioteket.
+    @OptIn(SupabaseInternal::class)
     @Provides
     @Singleton
     fun supabase(): SupabaseClient = createSupabaseClient(
@@ -43,6 +48,10 @@ object AppModule {
         }
         install(Postgrest)
         install(Storage)
+        // Serveren bruker denne til å låse synkede avvik for endring fra appen.
+        httpConfig {
+            defaultRequest { header("x-ik-client", "android") }
+        }
     }
 
     @Provides

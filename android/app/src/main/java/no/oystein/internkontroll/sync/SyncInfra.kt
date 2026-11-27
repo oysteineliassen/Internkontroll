@@ -7,15 +7,9 @@ import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import androidx.hilt.work.HiltWorker
 import androidx.room.withTransaction
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
@@ -35,60 +29,37 @@ import no.oystein.internkontroll.data.local.SyncRunEntity
 import no.oystein.internkontroll.data.repo.SessionPrefs
 import java.io.File
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 // ============================================================================ planlegging
 
+/**
+ * Synk skjer KUN manuelt («Synkroniser»-knappen). Jobben kjøres via WorkManager slik at
+ * den fullføres selv om brukeren forlater skjermen, men den prøves ikke automatisk på
+ * nytt – feiler den (f.eks. uten nett), må brukeren trykke igjen.
+ */
 @Singleton
 class SyncScheduler @Inject constructor(@ApplicationContext private val context: Context) {
     private val wm get() = WorkManager.getInstance(context)
-    private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Periodisk synk hvert 15. minutt når nett finnes. */
-    fun schedulePeriodic() {
-        val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(network)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
-    }
-
-    /**
-     * Etter lokal endring: synk om ca. 5 sekunder (debounce). Står det allerede en
-     * forespørsel i kø, gjøres ingenting – den vil ta med endringen.
-     */
-    fun requestSync() {
-        val req = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInitialDelay(5, TimeUnit.SECONDS)
-            .setConstraints(network)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        wm.enqueueUniqueWork(AUTO, ExistingWorkPolicy.KEEP, req)
-    }
-
-    /** «Synkroniser»-knappen. */
     fun syncNow() {
-        val req = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setConstraints(network)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        wm.enqueueUniqueWork(MANUAL, ExistingWorkPolicy.REPLACE, req)
+        wm.enqueueUniqueWork(MANUAL, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<SyncWorker>().build())
+    }
+
+    /** Fjerner periodisk/automatisk synk fra tidligere app-versjoner. */
+    fun cancelAutomatic() {
+        LEGACY.forEach { wm.cancelUniqueWork(it) }
     }
 
     fun cancelAll() {
-        listOf(PERIODIC, AUTO, MANUAL).forEach { wm.cancelUniqueWork(it) }
+        cancelAutomatic()
+        wm.cancelUniqueWork(MANUAL)
     }
 
-    /** true når en manuell synk venter på nett. */
-    val waitingForNetwork: Flow<Boolean> = wm.getWorkInfosForUniqueWorkFlow(MANUAL)
-        .map { infos -> infos.any { it.state == WorkInfo.State.ENQUEUED } }
-
     private companion object {
-        const val PERIODIC = "sync-periodic"
-        const val AUTO = "sync-auto"
         const val MANUAL = "sync-manual"
+        val LEGACY = listOf("sync-periodic", "sync-auto")
     }
 }
 
@@ -103,11 +74,10 @@ class SyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val report = runner.run() ?: return Result.success() // ikke innlogget
+        // Ingen automatiske nye forsøk: synk skjer kun når brukeren ber om det.
         return when (report.outcome) {
             SyncOutcome.OK, SyncOutcome.PARTIAL -> Result.success()
-            SyncOutcome.NETWORK_ERROR -> if (runAttemptCount < 20) Result.retry() else Result.failure()
-            SyncOutcome.AUTH_ERROR -> Result.failure() // brukeren må logge inn på nytt
-            SyncOutcome.FAILED -> if (runAttemptCount < 5) Result.retry() else Result.failure()
+            else -> Result.failure()
         }
     }
 }
@@ -308,7 +278,6 @@ class SyncStatusRepository @Inject constructor(
     val rowErrors = db.syncMeta().observeRowErrors()
     val failedUploads = db.attachments().observeFailedUploads()
     val authProblem = runner.authProblem
-    val waitingForNetwork = scheduler.waitingForNetwork
 
     fun syncNow() = scheduler.syncNow()
 

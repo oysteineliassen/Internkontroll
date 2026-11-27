@@ -502,6 +502,16 @@ object InspectionStatus {
     const val FULLFORT = "fullfort"
 }
 
+/**
+ * Et avvik er låst i appen når det finnes på serveren (synket minst én gang).
+ * Da kan appen bare registrere utbedring/endre status; øvrige felt endres på web.
+ * updatedAt settes kun fra serveren, aldri ved lokale endringer.
+ */
+val DeviationEntity.isLockedInApp: Boolean get() = updatedAt != null
+
+/** Vedlegg som er synket kan ikke slettes fra appen. */
+val AttachmentEntity.isSynced: Boolean get() = updatedAt != null
+
 object DeviationStatus {
     const val APEN = "apen"
     const val UTBEDRET = "utbedret"

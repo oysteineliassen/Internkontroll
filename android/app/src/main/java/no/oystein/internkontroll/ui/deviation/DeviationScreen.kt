@@ -34,6 +34,8 @@ import no.oystein.internkontroll.data.local.DeviationEntity
 import no.oystein.internkontroll.data.local.DeviationStatus
 import no.oystein.internkontroll.data.local.ProfileEntity
 import no.oystein.internkontroll.data.local.Severity
+import no.oystein.internkontroll.data.local.isLockedInApp
+import no.oystein.internkontroll.data.local.isSynced
 import no.oystein.internkontroll.data.repo.AttachmentOwner
 import no.oystein.internkontroll.data.repo.AttachmentRepository
 import no.oystein.internkontroll.data.repo.DeviationRepository
@@ -87,8 +89,10 @@ class DeviationViewModel @Inject constructor(
 
     fun registerAction(comment: String, newStatus: String?, photos: List<File>) = launchSafe {
         val current = stored.value ?: return@launchSafe
-        // Lagre eventuelle ulagrede feltendringer først
-        draft.value?.let { if (it != current) repo.save(it.copy(status = current.status, closedAt = current.closedAt, closedBy = current.closedBy, number = current.number)) }
+        // Lagre eventuelle ulagrede feltendringer først (kun mulig før første synk)
+        if (!current.isLockedInApp) {
+            draft.value?.let { if (it != current) repo.save(it.copy(status = current.status, closedAt = current.closedAt, closedBy = current.closedBy, number = current.number)) }
+        }
         repo.registerAction(repo.deviation(id).first() ?: current, comment, newStatus, photos)
         draft.value = repo.deviation(id).first()
         message.value = "Utbedring registrert"
@@ -122,43 +126,55 @@ fun DeviationScreen(onBack: () -> Unit, onSync: () -> Unit, vm: DeviationViewMod
         message = vm.message,
         actions = { SyncAction(onSync) },
     ) { padding ->
-        val d = draft
+        // Etter første synk vises serverens versjon, og feltene er låst.
+        val locked = stored?.isLockedInApp == true
+        val d = if (locked) stored else draft
         if (d == null) {
             CenteredText("Laster …", padding)
             return@AppScaffold
+        }
+        val canDelete: (AttachmentEntity) -> Unit = { a ->
+            if (a.isSynced) vm.message.value = "Bildet er synket og kan kun slettes på web." else vm.deletePhoto(a)
         }
         Column(Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Status: ${DeviationStatus.label(stored?.status ?: d.status)}", style = MaterialTheme.typography.titleMedium)
                     stored?.closedAt?.let { Text("Lukket ${formatDateTime(it)}") }
+                    if (locked) {
+                        Text("🔒 Synket – avviket kan kun endres på web. Du kan registrere utbedring og endre status her.",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    } else {
+                        Text("Ikke synket – kan endres fritt til du synkroniserer.",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    }
                     Button(onClick = { actionDialog = true }, modifier = Modifier.padding(top = 8.dp)) {
                         Text("Registrer utbedring / endre status")
                     }
                 }
             }
 
-            TextFieldRow("Tittel *", d.title, { v -> vm.update { it.copy(title = v) } })
-            TextFieldRow("Beskrivelse", d.description, { v -> vm.update { it.copy(description = v.ifBlank { null }) } }, singleLine = false)
-            TextFieldRow("Foreslått tiltak", d.actionText, { v -> vm.update { it.copy(actionText = v.ifBlank { null }) } }, singleLine = false)
-            TextFieldRow("Lokasjon", d.location, { v -> vm.update { it.copy(location = v.ifBlank { null }) } })
+            TextFieldRow("Tittel *", d.title, { v -> vm.update { it.copy(title = v) } }, enabled = !locked)
+            TextFieldRow("Beskrivelse", d.description, { v -> vm.update { it.copy(description = v.ifBlank { null }) } }, singleLine = false, enabled = !locked)
+            TextFieldRow("Foreslått tiltak", d.actionText, { v -> vm.update { it.copy(actionText = v.ifBlank { null }) } }, singleLine = false, enabled = !locked)
+            TextFieldRow("Lokasjon", d.location, { v -> vm.update { it.copy(location = v.ifBlank { null }) } }, enabled = !locked)
             DropdownField("Alvorlighetsgrad", listOf(1, 2, 3), d.severity, { Severity.label(it) },
-                { s -> vm.update { it.copy(severity = s) } }, modifier = Modifier.fillMaxWidth())
+                { s -> vm.update { it.copy(severity = s) } }, modifier = Modifier.fillMaxWidth(), enabled = !locked)
             TextFieldRow("Kostnadsestimat (kr)", d.costEstimate?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() },
                 { v -> vm.update { it.copy(costEstimate = v.replace(',', '.').replace(" ", "").toDoubleOrNull()) } },
-                keyboardType = KeyboardType.Decimal)
+                keyboardType = KeyboardType.Decimal, enabled = !locked)
             DropdownField<ProfileEntity?>(
                 "Ansvarlig (bruker)", listOf<ProfileEntity?>(null) + staff, profiles[d.responsibleProfileId],
                 { it?.displayName ?: "– ingen –" }, { p -> vm.update { it.copy(responsibleProfileId = p?.id) } },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(), enabled = !locked,
             )
             TextFieldRow("Ansvarlig (fritekst, f.eks. kundens driftsleder)", d.responsibleText,
-                { v -> vm.update { it.copy(responsibleText = v.ifBlank { null }) } })
-            DateField("Frist", d.dueDate, { v -> vm.update { it.copy(dueDate = v) } })
-            Button(onClick = vm::save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Lagre") }
+                { v -> vm.update { it.copy(responsibleText = v.ifBlank { null }) } }, enabled = !locked)
+            DateField("Frist", d.dueDate, { v -> vm.update { it.copy(dueDate = v) } }, enabled = !locked)
+            if (!locked) Button(onClick = vm::save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Lagre") }
 
             SectionTitle("Bilder (før)")
-            PhotoStrip(before, onTakePhoto = { captureBefore("before") }, onDelete = vm::deletePhoto)
+            PhotoStrip(before, onTakePhoto = if (locked) null else ({ captureBefore("before") }), onDelete = if (locked) null else canDelete)
 
             SectionTitle("Utbedringer og historikk")
             if (actions.isEmpty()) EmptyText("Ingen registrerte utbedringer")
@@ -170,7 +186,7 @@ fun DeviationScreen(onBack: () -> Unit, onSync: () -> Unit, vm: DeviationViewMod
                         a.newStatus?.let { Text("Status → ${DeviationStatus.label(it)}", style = MaterialTheme.typography.labelLarge) }
                         a.comment?.let { Text(it) }
                         val photos = after[a.id].orEmpty()
-                        if (photos.isNotEmpty()) PhotoStrip(photos, onTakePhoto = null, onDelete = vm::deletePhoto)
+                        if (photos.isNotEmpty()) PhotoStrip(photos, onTakePhoto = null, onDelete = canDelete)
                     }
                 }
             }

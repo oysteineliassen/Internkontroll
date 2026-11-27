@@ -92,8 +92,12 @@ Krav: Android Studio (Ladybug eller nyere) eller JDK 17+ og Android SDK 35.
    ./gradlew :sync-core:test :app:testDebugUnitTest
    ```
 
-Første innlogging krever nett, fordi profilen, organisasjonen og malene må hentes. Etter det fungerer appen offline.
-Endringer synkes automatisk når nett er tilgjengelig, og ellers med «Synkroniser nå» på synkstatus-skjermen (sky-ikonet).
+**Synkronisering skjer kun manuelt.** Trykk på sky-ikonet øverst, deretter **«Synkroniser nå»**. Appen synker aldri av seg selv,
+heller ikke ved innlogging. Etter første innlogging må du derfor synkronisere én gang (med nett) for å hente profil, organisasjon,
+maler og kunder. Etter det fungerer appen offline.
+
+**Avvik låses etter synk:** Et avvik kan endres fritt i appen til det er synket. Etter det kan bare utbedring registreres
+(kommentar, etterbilder og statusendring). Alle andre felt endres på web.
 
 ## 5. Test databasen lokalt (valgfritt)
 

@@ -87,8 +87,7 @@ class AuthRepository @Inject constructor(
                 }
             }
             prefs.setLoggedIn(user.id)
-            scheduler.schedulePeriodic()
-            scheduler.syncNow()
+            // Ingen automatisk synk – brukeren trykker «Synkroniser» selv.
             null
         } catch (e: AuthRestException) {
             if (e.error == "invalid_credentials" || e.statusCode == 400) "Feil e-post eller passord" else e.message

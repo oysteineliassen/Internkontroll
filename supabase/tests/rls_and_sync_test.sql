@@ -148,6 +148,32 @@ update public.deviations set status = 'lukket', closed_at = now(), client_update
  where id = 'aaaaaaaa-0000-4000-8000-00000000d002';
 select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d002') = 'lukket', 'tekniker kan lukke avvik');
 
+-- ============================================================================
+-- Låst avvik: fra appen kan bare status endres
+-- ============================================================================
+select set_config('request.headers', '{"x-ik-client":"android"}', false);
+insert into public.deviations (id, org_id, installation_id, title, description, client_updated_at)
+values ('aaaaaaaa-0000-4000-8000-00000000d001', 'aaaaaaaa-0000-4000-8000-000000000000',
+        'aaaaaaaa-0000-4000-8000-00000000a001', 'App-tittel', 'App-beskrivelse', now() + interval '10 seconds')
+on conflict (id) do update set title = excluded.title, description = excluded.description,
+  status = 'utbedret', client_updated_at = excluded.client_updated_at;
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Avvik 1 endret',
+                      'låst avvik: appen kan ikke endre tittel');
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'utbedret',
+                      'låst avvik: appen kan endre status');
+select pg_temp.assert((select number from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 1,
+                      'låst avvik: løpenummer uendret');
+insert into public.deviations (id, org_id, installation_id, title)
+values ('aaaaaaaa-0000-4000-8000-00000000d009', 'aaaaaaaa-0000-4000-8000-000000000000',
+        'aaaaaaaa-0000-4000-8000-00000000a001', 'Nytt fra app');
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d009') = 'Nytt fra app',
+                      'nytt avvik fra appen opprettes med appens felt');
+select set_config('request.headers', '', false);
+update public.deviations set title = 'Endret på web', status = 'apen', client_updated_at = now() + interval '20 seconds'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d001';
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Endret på web',
+                      'web kan endre alle felt på avvik');
+
 -- Vedlegg må ha nøyaktig én eier
 do $$ begin
   insert into public.attachments (org_id, storage_path, deviation_id, installation_id)
