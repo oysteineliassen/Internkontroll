@@ -1,0 +1,18 @@
+package no.oystein.internkontroll
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
+import no.oystein.internkontroll.ui.AppNav
+import no.oystein.internkontroll.ui.theme.InternkontrollTheme
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { InternkontrollTheme { AppNav() } }
+    }
+}
