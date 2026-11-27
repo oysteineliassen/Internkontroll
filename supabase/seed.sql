@@ -1,0 +1,342 @@
+-- =============================================================================
+-- SEED – organisasjon + én sjekklistemal per fag
+--
+-- !!! VIKTIG: INNHOLDET I SJEKKLISTENE ER ET UTGANGSPUNKT OG MÅ KVALITETSSIKRES !!!
+-- !!! av fagansvarlig (Øystein) før bruk i reelle kontroller. Forskrifts-      !!!
+-- !!! henvisninger, grenseverdier og standardtekster er IKKE verifisert mot    !!!
+-- !!! gjeldende utgaver av forskrifter/normer.                                 !!!
+--
+-- Seed er idempotent: malene opprettes bare hvis de ikke finnes fra før.
+-- Endre navnet på organisasjonen under før første kjøring.
+-- =============================================================================
+
+insert into public.organizations (id, name)
+values ('00000000-0000-4000-8000-000000000001', 'Mitt Elektrofirma AS')
+on conflict (id) do nothing;
+
+create or replace function pg_temp.tpl(p_id uuid, p_disc text, p_name text, p_desc text)
+returns boolean language plpgsql as $$
+begin
+  if exists (select 1 from public.checklist_templates where id = p_id) then
+    return false;
+  end if;
+  insert into public.checklist_templates (id, org_id, discipline, name, description)
+  values (p_id, '00000000-0000-4000-8000-000000000001', p_disc, p_name, p_desc);
+  return true;
+end $$;
+
+create or replace function pg_temp.item(
+  p_tpl uuid, p_ord int, p_section text, p_text text, p_ref text,
+  p_dev_title text, p_dev_action text, p_sev smallint,
+  p_mtype text default 'none', p_unit text default null,
+  p_min numeric default null, p_max numeric default null, p_guidance text default null)
+returns void language sql as $$
+  insert into public.checklist_items (org_id, template_id, sort_order, section, text, regulation_ref,
+    default_deviation_title, default_deviation_action, default_severity,
+    measurement_type, measurement_unit, limit_min, limit_max, guidance)
+  values ('00000000-0000-4000-8000-000000000001', p_tpl, p_ord, p_section, p_text, p_ref,
+    p_dev_title, p_dev_action, p_sev, p_mtype, p_unit, p_min, p_max, p_guidance);
+$$;
+
+do $$
+declare
+  t uuid;
+begin
+  ------------------------------------------------------------------------------
+  -- ELEKTRO – periodisk kontroll av elektrisk lavspenningsanlegg
+  -- KVALITETSSIKRES: henvisninger til FEL/FSE/NEK 400 og grenseverdier.
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000101';
+  if pg_temp.tpl(t, 'elektro', 'Periodisk kontroll – elektrisk anlegg',
+       'Kontroll av lavspenningsanlegg (FEL/FSE, NEK 400). MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Dokumentasjon',
+      'Dokumentasjon av anlegget (samsvarserklæring, risikovurdering, kursfortegnelse) foreligger',
+      'FEL § 12 / NEK 400-5-514',
+      'Mangelfull dokumentasjon av elektrisk anlegg',
+      'Utarbeide/oppdatere dokumentasjon av anlegget', 2::smallint);
+    perform pg_temp.item(t, 20, 'Dokumentasjon',
+      'Kursfortegnelse er oppdatert og samsvarer med anlegget',
+      'NEK 400-5-514.5',
+      'Kursfortegnelse ikke oppdatert',
+      'Oppdatere kursfortegnelse', 1::smallint);
+    perform pg_temp.item(t, 30, 'Fordeling',
+      'Fordelingstavle: tilstand, merking og berøringsbeskyttelse (dekklokk/blindlokk)',
+      'FEL § 10 / NEK 400-4-41',
+      'Manglende berøringsbeskyttelse i fordeling',
+      'Montere blindlokk/dekklokk og utbedre skader', 3::smallint);
+    perform pg_temp.item(t, 40, 'Fordeling',
+      'Vern og ledertverrsnitt er riktig dimensjonert (overbelastning/kortslutning)',
+      'NEK 400-4-43 / NEK 400-5-52',
+      'Feil dimensjonering av vern/ledere',
+      'Skifte vern eller ledere slik at vern og tverrsnitt samsvarer', 3::smallint);
+    perform pg_temp.item(t, 50, 'Fordeling',
+      'Ingen tegn til varmgang, misfarging eller løse forbindelser',
+      'FEL § 10',
+      'Tegn til varmgang i anlegg',
+      'Ettertrekke/skifte koblinger og utstyr; vurdere termografering', 3::smallint);
+    perform pg_temp.item(t, 60, 'Målinger',
+      'Jordfeilbryter: utløsetid ved IΔn',
+      'NEK 400-6-61',
+      'Jordfeilbryter løser ikke ut innen krav',
+      'Skifte jordfeilbryter', 3::smallint,
+      'number', 'ms', null, 300,
+      'Grenseverdi 300 ms gjelder generell RCD type AC/A ved IΔn. Kvalitetssikres.');
+    perform pg_temp.item(t, 70, 'Målinger',
+      'Isolasjonsresistans hovedkurs',
+      'NEK 400-6-61 (tabell 6A)',
+      'For lav isolasjonsresistans',
+      'Feilsøke og utbedre isolasjonsfeil', 3::smallint,
+      'number', 'MΩ', 1.0, null,
+      'Grense 1,0 MΩ ved 500 V prøvespenning for anlegg ≤ 500 V. Kvalitetssikres.');
+    perform pg_temp.item(t, 80, 'Målinger',
+      'Kontinuitet i beskyttelsesleder og utjevningsforbindelser',
+      'NEK 400-6-61',
+      'Brudd/høy resistans i beskyttelsesleder',
+      'Utbedre jording/utjevning', 3::smallint,
+      'number', 'Ω');
+    perform pg_temp.item(t, 90, 'Utstyr',
+      'Stikkontakter, brytere, armaturer og kabler er uten synlige skader',
+      'FEL § 10',
+      'Skadet elektrisk utstyr',
+      'Skifte skadet utstyr', 2::smallint);
+    perform pg_temp.item(t, 100, 'Drift',
+      'Eier har rutiner for drift og vedlikehold av el-anlegget (internkontroll)',
+      'FSE § 7 / Internkontrollforskriften § 5',
+      'Mangler rutiner for drift/vedlikehold av el-anlegg',
+      'Etablere rutiner og utpeke ansvarlig for el-anlegget', 1::smallint);
+  end if;
+
+  ------------------------------------------------------------------------------
+  -- BRANNALARM – periodisk kontroll (NS 3960)
+  -- KVALITETSSIKRES: henvisninger og grenseverdier.
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000102';
+  if pg_temp.tpl(t, 'brannalarm', 'Periodisk kontroll – brannalarmanlegg',
+       'Kontroll iht. NS 3960 og forskrift om brannforebygging. MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Sentral',
+      'Brannalarmsentral uten feil eller utkoblinger; hendelseslogg gjennomgått',
+      'NS 3960',
+      'Feil/utkoblinger på brannalarmsentral',
+      'Feilsøke og utbedre; avklare utkoblinger med eier', 3::smallint);
+    perform pg_temp.item(t, 20, 'Dokumentasjon',
+      'Kontrolljournal/driftsjournal er ført og tilgjengelig',
+      'NS 3960 / Forskrift om brannforebygging',
+      'Kontrolljournal ikke ført',
+      'Eier må føre kontrolljournal iht. NS 3960', 2::smallint);
+    perform pg_temp.item(t, 30, 'Dokumentasjon',
+      'Orienteringsplaner/branntegninger ved sentral er oppdaterte',
+      'NS 3960',
+      'Orienteringsplaner ikke oppdatert',
+      'Oppdatere orienteringsplaner', 1::smallint);
+    perform pg_temp.item(t, 40, 'Detektorer',
+      'Utvalg av detektorer funksjonstestet (røyk/varme/multi)',
+      'NS 3960',
+      'Detektor(er) feilet ved funksjonstest',
+      'Skifte defekte detektorer', 3::smallint,
+      'number', 'stk testet', null, null,
+      'Registrer antall testede. Defekte detektorer registreres som avvik.');
+    perform pg_temp.item(t, 50, 'Detektorer',
+      'Detektorer er ikke tildekket, skadet eller feilplassert etter bygningsendringer',
+      'NS 3960',
+      'Detektor tildekket/feilplassert',
+      'Fjerne tildekking / flytte detektor', 2::smallint);
+    perform pg_temp.item(t, 60, 'Manuelle meldere',
+      'Manuelle brannmeldere funksjonstestet og godt synlige',
+      'NS 3960',
+      'Manuell melder defekt eller tildekket',
+      'Utbedre/skifte manuell melder', 3::smallint);
+    perform pg_temp.item(t, 70, 'Alarmorganer',
+      'Alarmorganer (sirener/blitz) gir tilstrekkelig lydnivå',
+      'NS 3960',
+      'For lavt lydnivå fra alarmorganer',
+      'Supplere/flytte alarmorganer', 3::smallint,
+      'number', 'dB(A)', 65, null,
+      'Typisk krav ≥ 65 dB(A) eller 5 dB over bakgrunnsstøy. Kvalitetssikres.');
+    perform pg_temp.item(t, 80, 'Overføring',
+      'Overføring til alarmmottak/110-sentral testet og bekreftet',
+      'NS 3960',
+      'Alarmoverføring fungerer ikke',
+      'Feilsøke overføring; kontakte alarmmottak', 3::smallint);
+    perform pg_temp.item(t, 90, 'Styringer',
+      'Styringer ved alarm fungerer (branndører, ventilasjon, heis, adgang)',
+      'NS 3960',
+      'Styringer ved brannalarm fungerer ikke',
+      'Feilsøke og utbedre styringer', 3::smallint);
+    perform pg_temp.item(t, 100, 'Nødstrøm',
+      'Batteri/nødstrøm: spenning og alder kontrollert',
+      'NS 3960',
+      'Batteri for brannalarmsentral svekket/for gammelt',
+      'Skifte batterier', 2::smallint,
+      'number', 'V');
+  end if;
+
+  ------------------------------------------------------------------------------
+  -- NØDLYS – periodisk kontroll (NS-EN 50172, NS-EN 1838, NEK EN 50171)
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000103';
+  if pg_temp.tpl(t, 'nodlys', 'Periodisk kontroll – nødlys',
+       'Kontroll av ledelys og nødbelysning. MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Dokumentasjon',
+      'Nødlysliste og logg for funksjonstester er oppdatert',
+      'NS-EN 50172',
+      'Nødlysliste/logg mangler eller er ikke oppdatert',
+      'Oppdatere nødlysliste og testlogg', 1::smallint);
+    perform pg_temp.item(t, 20, 'Test',
+      'Funksjonstest av alle armaturer utført',
+      'NS-EN 50172',
+      'Nødlysarmatur(er) feilet ved funksjonstest',
+      'Skifte defekte armaturer/batterier', 3::smallint);
+    perform pg_temp.item(t, 30, 'Test',
+      'Fullvarighetstest – oppnådd brenntid',
+      'NS-EN 50172 / NS-EN 1838',
+      'For kort brenntid på nødlys',
+      'Skifte batterier', 3::smallint,
+      'number', 'min', 60, null,
+      'Krav til varighet avhenger av bygg/risikoklasse (ofte 60 min). Kvalitetssikres.');
+    perform pg_temp.item(t, 40, 'Ledelys',
+      'Ledelys er synlige, riktig plassert og viser riktig retning',
+      'NS-EN 1838 / TEK17 § 11-12',
+      'Ledelys mangler eller viser feil retning',
+      'Montere/snu ledelys', 2::smallint);
+    perform pg_temp.item(t, 50, 'Belysning',
+      'Belysningsstyrke på senterlinje i rømningsvei',
+      'NS-EN 1838',
+      'For lav belysningsstyrke i rømningsvei',
+      'Supplere med flere nødlysarmaturer', 2::smallint,
+      'number', 'lux', 1, null,
+      'NS-EN 1838: min. 1 lux på senterlinje i rømningsvei. Kvalitetssikres.');
+    perform pg_temp.item(t, 60, 'Armaturer',
+      'Armaturer er hele, rene og merket med nummer',
+      'NS-EN 50172',
+      'Skadede eller umerkede armaturer',
+      'Rengjøre/skifte/merke armaturer', 1::smallint);
+    perform pg_temp.item(t, 70, 'Sentral',
+      'Sentralt batterisystem/nødlyssentral uten alarmer; batteridato kontrollert',
+      'NEK EN 50171',
+      'Feil på nødlyssentral/sentralbatteri',
+      'Feilsøke sentral; skifte batteri', 3::smallint);
+  end if;
+
+  ------------------------------------------------------------------------------
+  -- INNBRUDDSALARM (NS-EN 50131, FG-regler)
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000104';
+  if pg_temp.tpl(t, 'innbrudd', 'Periodisk kontroll – innbruddsalarm',
+       'Vedlikeholdskontroll av innbruddsalarmanlegg. MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Sentral',
+      'Sentral uten feil; sabotasjekontakter og hendelseslogg kontrollert',
+      'NS-EN 50131-1',
+      'Feil på innbruddssentral',
+      'Feilsøke og utbedre sentral', 3::smallint);
+    perform pg_temp.item(t, 20, 'Detektorer',
+      'Gangtest av alle bevegelsesdetektorer',
+      'NS-EN 50131-1',
+      'Detektor(er) feilet ved gangtest',
+      'Justere/skifte detektorer', 3::smallint);
+    perform pg_temp.item(t, 30, 'Detektorer',
+      'Magnetkontakter på dører/vinduer funksjonstestet',
+      'NS-EN 50131-1',
+      'Magnetkontakt fungerer ikke',
+      'Justere/skifte magnetkontakt', 2::smallint);
+    perform pg_temp.item(t, 40, 'Sirener',
+      'Innvendige og utvendige sirener testet',
+      'NS-EN 50131-4',
+      'Sirene fungerer ikke',
+      'Skifte sirene/batteri', 2::smallint);
+    perform pg_temp.item(t, 50, 'Overføring',
+      'Overføring til alarmstasjon testet og bekreftet',
+      'NS-EN 50136',
+      'Alarmoverføring fungerer ikke',
+      'Feilsøke overføring; kontakte alarmstasjon', 3::smallint);
+    perform pg_temp.item(t, 60, 'Nødstrøm',
+      'Batteri i sentral og sirener kontrollert',
+      'NS-EN 50131-6',
+      'Svekket batteri',
+      'Skifte batteri', 2::smallint,
+      'number', 'V');
+    perform pg_temp.item(t, 70, 'Brukere',
+      'Brukerkoder og brukerliste gjennomgått med kunde',
+      null,
+      'Utdaterte brukerkoder',
+      'Slette ubrukte koder i samråd med kunde', 1::smallint);
+  end if;
+
+  ------------------------------------------------------------------------------
+  -- ADGANGSKONTROLL (NS-EN 60839-11-1)
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000105';
+  if pg_temp.tpl(t, 'adgang', 'Periodisk kontroll – adgangskontroll',
+       'Vedlikeholdskontroll av adgangskontrollanlegg. MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Dører',
+      'Kortlesere/kodelesere fungerer på alle dører',
+      'NS-EN 60839-11-1',
+      'Kortleser fungerer ikke',
+      'Feilsøke/skifte kortleser', 2::smallint);
+    perform pg_temp.item(t, 20, 'Dører',
+      'Elektrisk lås/sluttstykke og dørlukker lukker og låser døren',
+      'NS-EN 60839-11-1',
+      'Dør lukker/låser ikke',
+      'Justere dørlukker, lås eller sluttstykke', 2::smallint);
+    perform pg_temp.item(t, 30, 'Rømning',
+      'Dører i rømningsvei åpner ved brannalarm og strømbrudd',
+      'TEK17 § 11-14 / NS-EN 13637',
+      'Dør i rømningsvei åpner ikke ved brannalarm/strømbrudd',
+      'Utbedre styring/lås – kritisk for rømning', 3::smallint);
+    perform pg_temp.item(t, 40, 'Nødstrøm',
+      'Nødstrøm/UPS for sentral og låser kontrollert',
+      'NS-EN 60839-11-1',
+      'Svekket nødstrøm',
+      'Skifte batteri/UPS', 2::smallint);
+    perform pg_temp.item(t, 50, 'System',
+      'Brukerliste og tilgangsnivåer gjennomgått med kunde',
+      null,
+      'Utdaterte brukere/tilganger',
+      'Rydde brukerliste i samråd med kunde', 1::smallint);
+    perform pg_temp.item(t, 60, 'System',
+      'Hendelseslogg fungerer og klokke er synkronisert',
+      'NS-EN 60839-11-1',
+      'Feil i logg/tidssynk',
+      'Stille klokke / sette opp tidssynk', 1::smallint);
+  end if;
+
+  ------------------------------------------------------------------------------
+  -- TERMOGRAFERING (NEK 405-1)
+  ------------------------------------------------------------------------------
+  t := '00000000-0000-4000-8000-000000000106';
+  if pg_temp.tpl(t, 'termografi', 'Termografering – elektrisk anlegg',
+       'Termografering iht. NEK 405-1. Funn registreres som avvik med IR-bilde + foto. MÅ KVALITETSSIKRES.') then
+    perform pg_temp.item(t, 10, 'Forutsetninger',
+      'Belastning på anlegget under måling',
+      'NEK 405-1',
+      'For lav belastning under termografering',
+      'Gjenta termografering ved høyere belastning', 1::smallint,
+      'number', '%', 40, null,
+      'Anbefalt belastning ofte ≥ 40 % av merkelast. Kvalitetssikres.');
+    perform pg_temp.item(t, 20, 'Forutsetninger',
+      'Omgivelsestemperatur registrert',
+      'NEK 405-1', null, null, 1::smallint,
+      'number', '°C');
+    perform pg_temp.item(t, 30, 'Forutsetninger',
+      'Emissivitet og kamerainnstillinger dokumentert',
+      'NEK 405-1', null, null, 1::smallint,
+      'text');
+    perform pg_temp.item(t, 40, 'Måling',
+      'Alle fordelinger, vern og koblingspunkter er termografert',
+      'NEK 405-1',
+      'Ikke alle fordelinger termografert',
+      'Termografere gjenstående fordelinger', 1::smallint);
+    perform pg_temp.item(t, 50, 'Måling',
+      'Største temperaturdifferanse (ΔT) funnet',
+      'NEK 405-1',
+      'Unormal temperaturøkning (ΔT)',
+      'Ettertrekke/skifte komponent; ny termografering etter utbedring', 3::smallint,
+      'number', '°C', null, null,
+      'Alvorlighetsgrad etter ΔT-klasser i NEK 405-1. Kvalitetssikres.');
+    perform pg_temp.item(t, 60, 'Dokumentasjon',
+      'Hvert funn er dokumentert med IR-bilde og vanlig foto',
+      'NEK 405-1',
+      'Mangler bildedokumentasjon av funn',
+      'Ta IR-bilde og foto av alle funn', 1::smallint);
+  end if;
+end;
+$$;

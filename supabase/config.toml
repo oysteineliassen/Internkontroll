@@ -1,0 +1,13 @@
+# Minimal konfigurasjon for Supabase CLI (`supabase link`, `supabase db push`).
+# Kjør `supabase init --force` om du vil ha full lokal utviklingskonfig.
+project_id = "internkontroll"
+
+[db]
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[storage]
+enabled = true

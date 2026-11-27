@@ -1,0 +1,222 @@
+-- =============================================================================
+-- Databasetester: RLS, last-write-wins, løpenummer, årshjul, storage.
+-- Kjøres av tests/run_local.sh (lokal Postgres med shim).
+-- =============================================================================
+\set ON_ERROR_STOP 1
+
+-- Hjelpere ---------------------------------------------------------------------
+create or replace function pg_temp.assert(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if cond is not true then raise exception 'TEST FEILET: %', msg; end if;
+  raise notice 'ok: %', msg;
+end $$;
+
+create or replace function pg_temp.login(p_uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(p_uid::text, ''), false);
+end $$;
+
+-- Testdata (som superbruker) ---------------------------------------------------
+insert into public.organizations (id, name) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'Org A'),
+  ('bbbbbbbb-0000-4000-8000-000000000000', 'Org B');
+
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('aaaaaaaa-0000-4000-8000-0000000000ad', 'admin@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"admin"}'),
+  ('aaaaaaaa-0000-4000-8000-0000000000ee', 'tek@a.no',   '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"tekniker"}'),
+  ('bbbbbbbb-0000-4000-8000-0000000000ee', 'tek@b.no',   '{"org_id":"bbbbbbbb-0000-4000-8000-000000000000","role":"tekniker"}'),
+  ('cccccccc-0000-4000-8000-0000000000ff', 'ny@a.no',    '{}');
+
+insert into public.customers (id, org_id, name) values
+  ('aaaaaaaa-0000-4000-8000-00000000c001', 'aaaaaaaa-0000-4000-8000-000000000000', 'Kunde A1'),
+  ('bbbbbbbb-0000-4000-8000-00000000c001', 'bbbbbbbb-0000-4000-8000-000000000000', 'Kunde B1');
+insert into public.buildings (id, org_id, customer_id, name) values
+  ('aaaaaaaa-0000-4000-8000-00000000b001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000c001', 'Bygg A1');
+insert into public.installations (id, org_id, building_id, discipline, name) values
+  ('aaaaaaaa-0000-4000-8000-00000000a001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Brannalarm, AutroSafe');
+
+select pg_temp.assert((select count(*) from public.checklist_templates) = 6, 'seed: 6 maler (idempotent)');
+select pg_temp.assert((select count(*) from public.checklist_items) between 30 and 60, 'seed: sjekkpunkter opprettet');
+select pg_temp.assert((select role from public.profiles where email = 'admin@a.no') = 'admin', 'profil opprettet fra app_metadata');
+select pg_temp.assert((select org_id from public.profiles where email = 'ny@a.no') is null, 'ny bruker uten org får ingen org');
+
+-- ============================================================================
+-- Tekniker org A
+-- ============================================================================
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+
+select pg_temp.assert((select count(*) from public.customers) = 1, 'tekniker ser kun egen orgs kunder');
+select pg_temp.assert((select count(*) from public.organizations) = 1, 'tekniker ser kun egen org');
+select pg_temp.assert((select count(*) from public.checklist_templates) = 0, 'seed-maler tilhører annen org og er usynlige');
+
+insert into public.customers (id, org_id, name, client_updated_at)
+values ('aaaaaaaa-0000-4000-8000-00000000c002', 'aaaaaaaa-0000-4000-8000-000000000000', 'Ny kunde', '2026-01-01T10:00:00Z');
+select pg_temp.assert(true, 'tekniker kan opprette kunde i egen org');
+
+do $$ begin
+  insert into public.customers (org_id, name) values ('bbbbbbbb-0000-4000-8000-000000000000', 'Inntrenger');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke skrive til annen org';
+end $$;
+
+do $$ begin
+  insert into public.checklist_templates (org_id, discipline, name)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'elektro', 'Tekniker-mal');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke opprette maler';
+end $$;
+
+do $$ begin
+  update public.customers set deleted_at = now(), client_updated_at = now()
+   where id = 'aaaaaaaa-0000-4000-8000-00000000c002';
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke slette kunde';
+end $$;
+
+do $$ begin
+  update public.profiles set role = 'admin' where id = 'aaaaaaaa-0000-4000-8000-0000000000ee';
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke endre egen rolle';
+end $$;
+
+update public.profiles set phone = '99999999' where id = 'aaaaaaaa-0000-4000-8000-0000000000ee';
+select pg_temp.assert((select phone from public.profiles where id = 'aaaaaaaa-0000-4000-8000-0000000000ee') = '99999999',
+                      'tekniker kan endre egne kontaktdata');
+
+-- Hard delete er ikke mulig (ingen DELETE-policy) --------------------------------
+delete from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c002';
+select pg_temp.assert((select count(*) from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c002') = 1,
+                      'hard delete fra klient har ingen effekt');
+
+-- ============================================================================
+-- Last-write-wins via upsert (slik PostgREST gjør det)
+-- ============================================================================
+create temp table r (n int);
+grant all on r to authenticated;
+
+with up as (
+  insert into public.customers (id, org_id, name, client_updated_at)
+  values ('aaaaaaaa-0000-4000-8000-00000000c002', 'aaaaaaaa-0000-4000-8000-000000000000', 'ELDRE', '2025-12-31T10:00:00Z')
+  on conflict (id) do update set name = excluded.name, client_updated_at = excluded.client_updated_at
+  returning 1)
+insert into r select count(*) from up;
+select pg_temp.assert((select n from r) = 0, 'LWW: eldre endring returneres ikke');
+select pg_temp.assert((select name from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c002') = 'Ny kunde',
+                      'LWW: eldre endring forkastet');
+truncate r;
+
+with up as (
+  insert into public.customers (id, org_id, name, client_updated_at)
+  values ('aaaaaaaa-0000-4000-8000-00000000c002', 'aaaaaaaa-0000-4000-8000-000000000000', 'Ny kunde', '2026-01-01T10:00:00Z')
+  on conflict (id) do update set name = excluded.name, client_updated_at = excluded.client_updated_at
+  returning 1)
+insert into r select count(*) from up;
+select pg_temp.assert((select n from r) = 1, 'LWW: lik tid (re-push etter avbrudd) aksepteres – idempotent');
+truncate r;
+
+select pg_temp.assert(
+  (select updated_at from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c002') > now() - interval '1 minute',
+  'updated_at settes av server');
+
+insert into public.customers (id, org_id, name, client_updated_at)
+values ('aaaaaaaa-0000-4000-8000-00000000c003', 'aaaaaaaa-0000-4000-8000-000000000000', 'Fremtidsklokke', now() + interval '2 days');
+select pg_temp.assert(
+  (select client_updated_at from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c003') < now() + interval '1 hour',
+  'klokke langt fram i tid klemmes til servertid');
+
+-- ============================================================================
+-- Avvik: løpenummer
+-- ============================================================================
+insert into public.deviations (id, org_id, installation_id, title)
+values ('aaaaaaaa-0000-4000-8000-00000000d001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Avvik 1'),
+       ('aaaaaaaa-0000-4000-8000-00000000d002', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Avvik 2');
+-- re-push (upsert) av eksisterende avvik med number = null fra klient
+insert into public.deviations (id, org_id, installation_id, title, number, client_updated_at)
+values ('aaaaaaaa-0000-4000-8000-00000000d001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Avvik 1 endret', null, now())
+on conflict (id) do update set title = excluded.title, number = excluded.number, client_updated_at = excluded.client_updated_at;
+insert into public.deviations (id, org_id, installation_id, title)
+values ('aaaaaaaa-0000-4000-8000-00000000d003', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Avvik 3');
+
+select pg_temp.assert((select number from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 1, 'avvik 1 får nr 1 og beholder det ved upsert');
+select pg_temp.assert((select number from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d002') = 2, 'avvik 2 får nr 2');
+select pg_temp.assert((select number from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d003') = 3, 'upsert brenner ikke løpenummer');
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Avvik 1 endret', 'avvik oppdatert');
+
+-- tekniker kan lukke avvik
+update public.deviations set status = 'lukket', closed_at = now(), client_updated_at = now()
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d002';
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d002') = 'lukket', 'tekniker kan lukke avvik');
+
+-- Vedlegg må ha nøyaktig én eier
+do $$ begin
+  insert into public.attachments (org_id, storage_path, deviation_id, installation_id)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'x', 'aaaaaaaa-0000-4000-8000-00000000d001', 'aaaaaaaa-0000-4000-8000-00000000a001');
+  raise exception 'skulle feilet';
+exception when check_violation then raise notice 'ok: vedlegg med to eiere avvises';
+end $$;
+
+-- ============================================================================
+-- Årshjul: framskriving fra forrige forfall
+-- ============================================================================
+insert into public.schedule_tasks (id, org_id, installation_id, title, interval_months, next_due)
+values ('aaaaaaaa-0000-4000-8000-00000000e001', 'aaaaaaaa-0000-4000-8000-000000000000',
+        'aaaaaaaa-0000-4000-8000-00000000a001', 'Årlig kontroll brannalarm', 12, '2026-03-01');
+update public.schedule_tasks set title = 'Årlig kontroll brannalarm (endret av tekniker)', client_updated_at = now()
+ where id = 'aaaaaaaa-0000-4000-8000-00000000e001';
+select pg_temp.assert(true, 'tekniker kan endre årshjul');
+
+insert into public.inspections (id, org_id, installation_id, schedule_task_id, status)
+values ('aaaaaaaa-0000-4000-8000-00000000f001', 'aaaaaaaa-0000-4000-8000-000000000000',
+        'aaaaaaaa-0000-4000-8000-00000000a001', 'aaaaaaaa-0000-4000-8000-00000000e001', 'utkast');
+update public.inspections set status = 'fullfort', completed_at = '2026-05-15T12:00:00Z', client_updated_at = now() + interval '1 second'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f001';
+select pg_temp.assert((select next_due from public.schedule_tasks where id = 'aaaaaaaa-0000-4000-8000-00000000e001') = '2027-03-01',
+                      'årshjul: neste forfall = forrige forfall + 12 mnd');
+
+-- gjenåpne (tekniker har lov) og fullføre igjen → ingen dobbel framskriving
+update public.inspections set status = 'utkast', client_updated_at = now() + interval '2 seconds'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f001';
+update public.inspections set status = 'fullfort', client_updated_at = now() + interval '3 seconds'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f001';
+select pg_temp.assert((select next_due from public.schedule_tasks where id = 'aaaaaaaa-0000-4000-8000-00000000e001') = '2027-03-01',
+                      'årshjul: gjenåpnet kontroll skriver ikke fram to ganger');
+
+-- ============================================================================
+-- Storage
+-- ============================================================================
+insert into storage.objects (bucket_id, name)
+values ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviations/x/y.jpg');
+select pg_temp.assert(true, 'tekniker kan laste opp til egen org-mappe');
+do $$ begin
+  insert into storage.objects (bucket_id, name)
+  values ('attachments', 'bbbbbbbb-0000-4000-8000-000000000000/deviations/x/y.jpg');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke laste opp til annen org';
+end $$;
+
+-- ============================================================================
+-- Tekniker org B ser ingenting av org A
+-- ============================================================================
+select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.customers) = 1, 'org B ser kun sin kunde');
+select pg_temp.assert((select count(*) from public.deviations) = 0, 'org B ser ingen avvik fra org A');
+select pg_temp.assert((select count(*) from storage.objects) = 0, 'org B ser ingen filer fra org A');
+
+-- Bruker uten org ser ingenting
+select pg_temp.login('cccccccc-0000-4000-8000-0000000000ff');
+select pg_temp.assert((select count(*) from public.customers) = 0, 'bruker uten org ser ingenting');
+
+-- ============================================================================
+-- Admin org A
+-- ============================================================================
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
+update public.customers set deleted_at = now(), client_updated_at = now() + interval '1 minute'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000c002';
+select pg_temp.assert((select deleted_at is not null from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c002'),
+                      'admin kan slette (soft delete) kunde');
+insert into public.checklist_templates (org_id, discipline, name)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'elektro', 'Admin-mal');
+select pg_temp.assert(true, 'admin kan opprette mal');
+
+reset role;
