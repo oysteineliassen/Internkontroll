@@ -2,7 +2,8 @@ import { Anchor, Badge, Button, Card, Grid, Group, Loader, Stack, Table, Text, T
 import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { PageHeader, SeverityBadge, StatusBadge, confirmDelete } from '../components/Ui';
 import { useMe } from '../lib/auth';
@@ -60,6 +61,9 @@ export function CustomersPage() {
   const customers = useCustomers();
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // «+ Ny → Ny kunde» fra toppmenyen
+  useEffect(() => { if (params.get('ny') === '1') { setCreating(true); setParams({}, { replace: true }); } }, [params, setParams]);
   const list = useMemo(() => {
     const s = search.trim().toLowerCase();
     return (customers.data ?? []).filter((c) => !s || [c.name, c.contact_name, c.org_no].some((x) => x?.toLowerCase().includes(s)));

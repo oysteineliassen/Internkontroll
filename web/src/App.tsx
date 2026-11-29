@@ -1,7 +1,10 @@
-import { Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Text, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title, UnstyledButton } from '@mantine/core';
+import { spotlight } from '@mantine/spotlight';
+import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBar';
+import { useUi } from './lib/theme';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconLogout, IconUsers,
+  IconAlertTriangle, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconSearch, IconUsers,
 } from '@tabler/icons-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
@@ -33,6 +36,7 @@ const NAV = [
 
 export function App() {
   const { session, profile, loading, isAdmin } = useAuth();
+  const { style } = useUi();
   const [opened, { toggle, close }] = useDisclosure();
   const location = useLocation();
 
@@ -53,36 +57,52 @@ export function App() {
 
   const isActive = (to: string, exact?: boolean) => (exact ? location.pathname === to : location.pathname.startsWith(to));
   const tabs = NAV.filter((n) => !n.adminOnly || isAdmin);
+  const dark = style === 'kompakt';
+  const headerBg = dark ? 'var(--mantine-color-dark-8)' : 'var(--mantine-color-body)';
 
   return (
-    <AppShell header={{ height: 100 }} navbar={{ width: 300, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+    <AppShell header={{ height: 56 }} navbar={{ width: dark ? 270 : 290, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding={dark ? 'sm' : 'lg'}
+      styles={{
+        main: { background: dark ? 'var(--mantine-color-body)' : 'var(--mantine-color-gray-0)' },
+        header: { background: headerBg, borderBottom: dark ? 'none' : undefined },
+        navbar: { background: dark ? 'var(--mantine-color-gray-0)' : 'var(--mantine-color-body)' },
+      }}>
       <AppShell.Header>
-        <Group h={52} px="md" justify="space-between" wrap="nowrap">
-          <Group wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Vis kundeliste" />
-            <Title order={4}>Internkontroll</Title>
-          </Group>
-          <Group gap="xs" wrap="nowrap">
-            <Text size="sm" c="dimmed" visibleFrom="xs">{profile.full_name || profile.email} · {profile.role}</Text>
-            <Button variant="subtle" size="xs" leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut()}>Logg ut</Button>
+        <Group h="100%" px="md" gap="md" wrap="nowrap">
+          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color={dark ? 'white' : undefined} aria-label="Vis kundeliste" />
+          <Title order={4} c={dark ? 'white' : 'brand.8'} style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
+          <ScrollArea type="never" style={{ flex: 1 }}>
+            <Group gap={dark ? 0 : 2} wrap="nowrap" h={56}>
+              {tabs.map((n) => {
+                const active = isActive(n.to, n.exact);
+                return (
+                  <UnstyledButton key={n.to} component={Link} to={n.to} px={dark ? 'sm' : 12}
+                    style={dark ? {
+                      height: 56, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 14,
+                      color: active ? 'white' : 'rgba(255,255,255,.7)', fontWeight: active ? 600 : 500,
+                      borderBottom: `3px solid ${active ? 'var(--mantine-primary-color-4)' : 'transparent'}`,
+                    } : {
+                      height: 36, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 14, borderRadius: 999,
+                      background: active ? 'var(--mantine-primary-color-light)' : 'transparent',
+                      color: active ? 'var(--mantine-primary-color-light-color)' : 'var(--mantine-color-dimmed)', fontWeight: active ? 600 : 500,
+                    }}>
+                    <n.icon size={17} />{n.label}
+                  </UnstyledButton>
+                );
+              })}
+            </Group>
+          </ScrollArea>
+          <Group gap="sm" wrap="nowrap">
+            <SearchButton dark={dark} />
+            <ActionIcon variant={dark ? 'subtle' : 'default'} color={dark ? 'gray' : undefined} hiddenFrom="sm" onClick={() => spotlight.open()} aria-label="Søk">
+              <IconSearch size={18} color={dark ? 'white' : undefined} />
+            </ActionIcon>
+            <NewMenu />
+            <UserMenu dark={dark} />
           </Group>
         </Group>
-        <ScrollArea type="never">
-          <Group gap={0} px="sm" h={48} wrap="nowrap">
-            {tabs.map((n) => {
-              const active = isActive(n.to, n.exact);
-              return (
-                <UnstyledButton key={n.to} component={Link} to={n.to} px="md" h={48}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
-                    borderBottom: `3px solid ${active ? 'var(--mantine-primary-color-filled)' : 'transparent'}`,
-                    fontWeight: active ? 600 : 400 }}>
-                  <n.icon size={18} />{n.label}
-                </UnstyledButton>
-              );
-            })}
-          </Group>
-        </ScrollArea>
       </AppShell.Header>
+      <QuickSearch />
       <AppShell.Navbar p="sm">
         <ClientTree onNavigate={close} />
       </AppShell.Navbar>

@@ -1,7 +1,9 @@
 import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
-import { MantineProvider, createTheme } from '@mantine/core';
+import '@fontsource-variable/inter';
+import '@mantine/spotlight/styles.css';
+import { MantineProvider } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
@@ -17,6 +19,7 @@ import { ScopeProvider } from './lib/scope';
 import { isPasswordLink, passwordLinkError } from './lib/passwordEmail';
 import { SetPasswordPage } from './pages/SetPassword';
 import './index.css';
+import { UiProvider } from './lib/theme';
 
 dayjs.locale('nb');
 
@@ -24,13 +27,7 @@ dayjs.locale('nb');
 const linkError = passwordLinkError();
 const passwordMode = isPasswordLink() || linkError != null;
 
-const theme = createTheme({
-  primaryColor: 'blue',
-  defaultRadius: 'md',
-  colors: {
-    blue: ['#e8f1f8', '#cfe0ee', '#a0c0dd', '#6c9ecb', '#4482bc', '#2b70b3', '#1b4f72', '#174566', '#123a56', '#0c2c42'],
-  },
-});
+
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 } },
@@ -38,7 +35,8 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="auto">
+    <UiProvider render={(theme) => (
+    <MantineProvider theme={theme} defaultColorScheme="light">
       <DatesProvider settings={{ locale: 'nb', firstDayOfWeek: 1 }}>
         <ModalsProvider>
           <Notifications position="top-right" />
@@ -55,5 +53,6 @@ createRoot(document.getElementById('root')!).render(
         </ModalsProvider>
       </DatesProvider>
     </MantineProvider>
+    )} />
   </StrictMode>,
 );

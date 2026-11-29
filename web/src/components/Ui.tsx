@@ -28,11 +28,14 @@ export function PageHeader({ title, crumbs, actions, subtitle }: {
   );
 }
 
-export const StatusBadge = ({ status }: { status: string }) => <Badge color={statusColor(status)} variant="light">{statusLabel(status)}</Badge>;
+/** Merker skal aldri avkortes i tabeller. */
+const NO_TRUNCATE = { root: { maxWidth: 'none', flexShrink: 0, overflow: 'visible' }, label: { overflow: 'visible' } };
+
+export const StatusBadge = ({ status }: { status: string }) => <Badge color={statusColor(status)} variant="light" styles={NO_TRUNCATE}>{statusLabel(status)}</Badge>;
 /** Kategori/grad for avvik: 3/2/1, Annet, Observasjon, Anbefaling. */
 export const SeverityBadge = ({ d }: { d: { kind?: string | null; severity: number | null } }) => {
   const c = categoryInfo(d);
-  return <Badge color={c.color} variant="dot">{c.label}</Badge>;
+  return <Badge color={c.color} variant="dot" styles={NO_TRUNCATE}>{c.label}</Badge>;
 };
 
 export function notifyError(e: unknown) {
