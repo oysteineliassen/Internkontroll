@@ -30,9 +30,11 @@ val SYNC_TABLES = listOf(
     SyncTableSpec("installations"),
     SyncTableSpec("checklist_templates"),
     SyncTableSpec("checklist_items"),
+    SyncTableSpec("form_templates", push = false), // vedleggsmaler endres bare på nettsiden
     SyncTableSpec("schedule_tasks"),
     SyncTableSpec("inspections"),
     SyncTableSpec("inspection_results"),
+    SyncTableSpec("inspection_forms"),  // før avvik (avvik kan peke på rad i vedlegg)
     SyncTableSpec("deviations"),
     SyncTableSpec("deviation_actions"),
     SyncTableSpec("asset_items"),
@@ -116,7 +118,7 @@ private fun mergeAttachment(existing: AttachmentEntity?, incoming: AttachmentEnt
         )
     }
 
-class RoomLocalStore(private val db: AppDatabase) : LocalStore {
+class RoomLocalStore(val db: AppDatabase) : LocalStore {
 
     val organizations = RoomLocalTable("organizations", db, db.organizations().asSyncDao(), OrganizationEntity.serializer())
     val profiles = RoomLocalTable("profiles", db, db.profiles().asSyncDao(), ProfileEntity.serializer())
@@ -132,10 +134,13 @@ class RoomLocalStore(private val db: AppDatabase) : LocalStore {
     val deviationActions = RoomLocalTable("deviation_actions", db, db.deviationActions().asSyncDao(), DeviationActionEntity.serializer())
     val assetItems = RoomLocalTable("asset_items", db, db.assetItems().asSyncDao(), AssetItemEntity.serializer())
     val attachments = RoomLocalTable("attachments", db, db.attachments().asSyncDao(), AttachmentEntity.serializer(), ::mergeAttachment)
+    val formTemplates = RoomLocalTable("form_templates", db, db.formTemplates().asSyncDao(), FormTemplateEntity.serializer())
+    val inspectionForms = RoomLocalTable("inspection_forms", db, db.inspectionForms().asSyncDao(), InspectionFormEntity.serializer())
 
     private val all: Map<String, RoomLocalTable<*>> = listOf(
         organizations, profiles, customers, buildings, installations, templates, templateItems,
         scheduleTasks, inspections, results, deviations, deviationActions, assetItems, attachments,
+        formTemplates, inspectionForms,
     ).associateBy { it.name }
 
     init {

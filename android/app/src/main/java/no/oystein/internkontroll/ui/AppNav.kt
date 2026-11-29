@@ -15,6 +15,7 @@ import androidx.navigation.navArgument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import no.oystein.internkontroll.data.repo.AuthRepository
 import no.oystein.internkontroll.ui.deviation.DeviationScreen
+import no.oystein.internkontroll.ui.forms.FormScreen
 import no.oystein.internkontroll.ui.inspection.InspectionScreen
 import no.oystein.internkontroll.ui.inspection.InstallationDetailScreen
 import no.oystein.internkontroll.ui.login.LoginScreen
@@ -100,6 +101,7 @@ fun AppNav(root: RootViewModel = hiltViewModel()) {
             InspectionScreen(onBack = back, onNavigate = { nav.navigate(it) }, onSync = sync)
         }
         composable("deviation/{id}") { DeviationScreen(onBack = back, onSync = sync) }
+        composable("form/{id}") { FormScreen(onBack = back, onNavigate = { nav.navigate(it) }) }
         composable("sync") { SyncStatusScreen(onBack = back) }
     }
 }

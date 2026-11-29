@@ -238,8 +238,30 @@ class InspectionViewModel @Inject constructor(
     handle: SavedStateHandle,
     private val repo: InspectionRepository,
     private val attachmentRepo: AttachmentRepository,
+    private val formRepo: no.oystein.internkontroll.data.repo.FormRepository,
+    private val db: no.oystein.internkontroll.data.local.AppDatabase,
 ) : BaseViewModel() {
     val id: String = checkNotNull(handle["id"])
+    val forms = formRepo.forInspection(id).state(emptyList())
+    val formTemplates = MutableStateFlow<List<no.oystein.internkontroll.data.local.FormTemplateEntity>?>(null)
+
+    fun showAddForm() = launchSafe {
+        val insp = inspection.value ?: return@launchSafe
+        val discipline = db.installations().byId(insp.installationId)?.discipline.orEmpty()
+        formTemplates.value = formRepo.templatesFor(discipline)
+    }
+
+    fun addForm(t: no.oystein.internkontroll.data.local.FormTemplateEntity) = launchSafe {
+        formTemplates.value = null
+        val insp = inspection.value ?: return@launchSafe
+        navigateTo.value = "form/" + formRepo.add(insp, t)
+    }
+
+    fun copyPreviousForms() = launchSafe {
+        formTemplates.value = null
+        val insp = inspection.value ?: return@launchSafe
+        message.value = if (formRepo.copyPrevious(insp)) "Vedlegg kopiert fra forrige kontroll" else "Fant ingen tidligere kontroll med vedlegg"
+    }
     val inspection = repo.inspection(id).state(null)
     val results = repo.results(id).state(emptyList())
     val photosByResult = attachmentRepo.forInspection(id)
@@ -294,6 +316,8 @@ fun InspectionScreen(
     val photos by vm.photosByResult.collectAsState()
     val deviations by vm.deviationsByResult.collectAsState()
     val nav by vm.navigateTo.collectAsState()
+    val forms by vm.forms.collectAsState()
+    val formTemplates by vm.formTemplates.collectAsState()
     var completing by remember { mutableStateOf(false) }
     LaunchedEffect(nav) { nav?.let { vm.navigateTo.value = null; onNavigate(it) } }
 
@@ -350,6 +374,24 @@ fun InspectionScreen(
                     inspection?.summary?.let { Text("Oppsummering: $it") }
                 }
             }
+            // Vedlegg (skjema/tabell/sjekkliste)
+            item(key = "forms-header") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Vedlegg", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    if (!locked) TextButton(onClick = vm::showAddForm) { Text("Legg til") }
+                }
+                if (forms.isEmpty()) Text("Ingen vedlegg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(forms, key = { "form-${it.id}" }) { f ->
+                val def = no.oystein.internkontroll.data.forms.Forms.definition(f.kind, f.definition)
+                ListItem(
+                    headlineContent = { Text(f.title) },
+                    supportingContent = { Text("${no.oystein.internkontroll.data.forms.Forms.kindLabel(f.kind)} · ${no.oystein.internkontroll.data.forms.Forms.summary(f.kind, def, f.data)}") },
+                    modifier = Modifier.clickable { onNavigate("form/${f.id}") },
+                )
+                HorizontalDivider()
+            }
+            item(key = "results-header") { SectionTitle("Sjekkliste") }
             var lastSection: String? = null
             results.forEach { r ->
                 if (r.section != null && r.section != lastSection) {
@@ -374,6 +416,26 @@ fun InspectionScreen(
             }
             item { Spacer(Modifier.padding(32.dp)) }
         }
+    }
+
+    formTemplates?.let { list ->
+        AlertDialog(
+            onDismissRequest = { vm.formTemplates.value = null },
+            title = { Text("Legg til vedlegg") },
+            text = {
+                LazyColumn {
+                    item { TextButton(onClick = vm::copyPreviousForms, modifier = Modifier.fillMaxWidth()) { Text("Kopier fra forrige kontroll") } }
+                    items(list, key = { it.id }) { t ->
+                        TextButton(onClick = { vm.addForm(t) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("${t.name} · ${no.oystein.internkontroll.data.forms.Forms.kindLabel(t.kind)}")
+                        }
+                    }
+                    if (list.isEmpty()) item { Text("Ingen vedleggsmaler for faget. Synkroniser, eller be admin opprette en.") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { vm.formTemplates.value = null }) { Text("Avbryt") } },
+        )
     }
 
     if (completing) {

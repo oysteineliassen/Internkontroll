@@ -316,12 +316,17 @@ Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en k
   - Rapporttabellen viser «Avvik <id>» i statuskolonnen.
 - **Last opp fil:** PDF-er og bilder lagres som `attachments` (`kind = dokument`, `inspection_id`). Bilder vises på siden «Dokumenter» i rapporten, og PDF-er flettes inn bakerst med `pdf-lib`.
 - **I rapporten:** Vedleggene kommer etter sjekklisten. Tomme vedlegg utelates, og tabeller med mer enn 6 kolonner skrives ut liggende.
-- **Appen** synker ikke vedlegg ennå (trinn C). Vedlegg fylles ut på nettsiden.
+- **Appen (trinn C)** synker `form_templates` (kun lesing) og `inspection_forms`, og vedlegg fylles ut i felt.
+  - **Tabeller** vises som kort med raske OK/Avvik/IA-knapper, søk og filteret «kun ikke kontrollert».
+  - **Rader** kan få bilder: foto og **IR-bilde**, med kamera eller fra galleriet (f.eks. fra termografikamera). Rader kan også få avvik.
+  - **Kontroller som startes i appen** får vedlegg etter samme regel som på nettsiden. Det er kopi fra forrige kontroll, ellers malene merket «automatisk».
+  - **Bilder per rad** lagres som `attachments.inspection_form_id/form_row_id` (`kind = foto | ir`). Rapporten viser dem under tabellen, med IR først.
+  - **Samtidig utfylling:** Vedlegget lagres som én rad med last-write-wins. Fyller noen ut samme vedlegg i appen og på nettsiden samtidig, vinner den siste endringen, og den andre logges som konflikt.
 
 ## 7. Videre trinn
 1. ~~**Web**~~ – levert i trinn 2 (se §6).
 2. ~~**Rapport-PDF**~~ – levert (se §6.1–6.3).
-3. ~~**Trinn B – vedlegg**~~ – levert (§6.4). **Trinn C** – vedlegg i appen (utfylling i felt, f.eks. nødlystest per armatur; IR-bilde + foto per termografipunkt).
+3. ~~**Trinn B og C – vedlegg på nettside og i app**~~ – levert (§6.4).
 3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
 5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.

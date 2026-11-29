@@ -194,6 +194,9 @@ export interface Attachment extends Common {
   installation_id: string | null;
   asset_item_id: string | null;
   building_id: string | null;
+  /** Bilde på en rad i et tabellvedlegg. */
+  inspection_form_id: string | null;
+  form_row_id: string | null;
   kind: 'foto' | 'ir' | 'dokument' | 'forside';
   storage_path: string;
   mime_type: string;

@@ -358,6 +358,9 @@ data class DeviationEntity(
     @SerialName("status") val status: String = DeviationStatus.APEN,
     @SerialName("closed_at") val closedAt: String? = null,
     @SerialName("closed_by") val closedBy: String? = null,
+    /** Avvik fra en rad i et tabellvedlegg. */
+    @SerialName("form_id") val formId: String? = null,
+    @SerialName("form_row_id") val formRowId: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") override val updatedAt: String? = null,
     @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
@@ -442,6 +445,9 @@ data class AttachmentEntity(
     @SerialName("installation_id") val installationId: String? = null,
     @SerialName("asset_item_id") val assetItemId: String? = null,
     @SerialName("building_id") val buildingId: String? = null,
+    /** Bilde på en rad i et tabellvedlegg (f.eks. IR-bilde/foto per termografipunkt). */
+    @SerialName("inspection_form_id") val inspectionFormId: String? = null,
+    @SerialName("form_row_id") val formRowId: String? = null,
     @SerialName("kind") val kind: String = "foto",
     @SerialName("storage_path") val storagePath: String,
     @SerialName("mime_type") val mimeType: String = "image/jpeg",
@@ -468,6 +474,61 @@ data class AttachmentEntity(
     @Transient val nextAttemptAt: Long = 0,
     @Transient val transferError: String? = null,
 ) : SyncEntity<AttachmentEntity> {
+    override fun withSync(dirty: Boolean, localVersion: Long, syncError: String?) =
+        copy(dirty = dirty, localVersion = localVersion, syncError = syncError)
+    override fun touched(clientUpdatedAt: String, localVersion: Long) =
+        copy(clientUpdatedAt = clientUpdatedAt, dirty = true, localVersion = localVersion, syncError = null)
+}
+
+@Serializable
+@Entity(tableName = "form_templates")
+data class FormTemplateEntity(
+    @PrimaryKey @SerialName("id") override val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("name") val name: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("disciplines") val disciplines: List<String> = emptyList(),
+    @SerialName("auto_add") val autoAdd: Boolean = false,
+    @SerialName("definition") val definition: JsonObject = JsonObject(emptyMap()),
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") override val updatedAt: String? = null,
+    @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
+    @SerialName("updated_by") val updatedBy: String? = null,
+    @SerialName("deleted_at") override val deletedAt: String? = null,
+    @Transient override val dirty: Boolean = false,
+    @Transient override val localVersion: Long = 0,
+    @Transient override val syncError: String? = null,
+) : SyncEntity<FormTemplateEntity> {
+    override fun withSync(dirty: Boolean, localVersion: Long, syncError: String?) =
+        copy(dirty = dirty, localVersion = localVersion, syncError = syncError)
+    override fun touched(clientUpdatedAt: String, localVersion: Long) =
+        copy(clientUpdatedAt = clientUpdatedAt, dirty = true, localVersion = localVersion, syncError = null)
+}
+
+/** Utfylt vedlegg på en kontroll. definition = kopi av malen, data = utfylling (se data/forms/FormModel.kt). */
+@Serializable
+@Entity(tableName = "inspection_forms", indices = [Index("inspectionId")])
+data class InspectionFormEntity(
+    @PrimaryKey @SerialName("id") override val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("inspection_id") val inspectionId: String,
+    @SerialName("template_id") val templateId: String? = null,
+    @SerialName("title") val title: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("definition") val definition: JsonObject = JsonObject(emptyMap()),
+    @SerialName("data") val data: JsonObject = JsonObject(emptyMap()),
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") override val updatedAt: String? = null,
+    @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
+    @SerialName("updated_by") val updatedBy: String? = null,
+    @SerialName("deleted_at") override val deletedAt: String? = null,
+    @Transient override val dirty: Boolean = false,
+    @Transient override val localVersion: Long = 0,
+    @Transient override val syncError: String? = null,
+) : SyncEntity<InspectionFormEntity> {
     override fun withSync(dirty: Boolean, localVersion: Long, syncError: String?) =
         copy(dirty = dirty, localVersion = localVersion, syncError = syncError)
     override fun touched(clientUpdatedAt: String, localVersion: Long) =

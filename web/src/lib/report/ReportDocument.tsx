@@ -411,6 +411,24 @@ function FormPage({ data, form }: { data: ReportData; form: ReportForm }) {
         );
       })}
       <Text style={[s.small, { marginTop: 6 }]}>{rows.length} rader · status med tall viser til avvikets id</Text>
+      {rows.some((r) => form.rowPhotos[r.id]?.length) && <Text style={s.section} minPresenceAhead={120}>Bilder</Text>}
+      {rows.map((r, i) => {
+        const photos = form.rowPhotos[r.id];
+        if (!photos?.length) return null;
+        return (
+          <View key={`p-${r.id}`} style={{ marginBottom: 10 }} wrap={false}>
+            <Text style={{ fontWeight: 'bold' }}>{i + 1}. {fields.map((f) => displayValue(f, r.values[f.key])).filter(Boolean).slice(0, 4).join(' · ')}</Text>
+            <View style={s.photos}>
+              {photos.map((p, j) => (
+                <View key={j}>
+                  <Image src={p.src} style={landscape ? [s.photo, { width: 300, height: 225 }] : s.photo} />
+                  {p.caption && <Text style={s.small}>{p.caption}</Text>}
+                </View>
+              ))}
+            </View>
+          </View>
+        );
+      })}
     </ContentPage>
   );
 }

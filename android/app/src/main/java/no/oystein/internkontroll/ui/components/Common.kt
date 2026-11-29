@@ -400,3 +400,28 @@ fun PhotoStrip(
             onConfirm = { onDelete?.invoke(photo) }, onDismiss = { deleting = null })
     }
 }
+
+/**
+ * Velg bilde fra galleriet (f.eks. IR-bilde overført fra termografikamera).
+ * Bildet kopieres til en midlertidig fil og går deretter samme vei som kamerabilder.
+ */
+@Composable
+fun rememberGalleryPick(newFile: () -> File, onPicked: (tag: String, file: File) -> Unit): (tag: String) -> Unit {
+    val context = LocalContext.current
+    var pendingTag by rememberSaveable { mutableStateOf<String?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val tag = pendingTag
+        pendingTag = null
+        if (uri != null && tag != null) {
+            val file = newFile()
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+            }
+            if (file.length() > 0) onPicked(tag, file) else file.delete()
+        }
+    }
+    return { tag ->
+        pendingTag = tag
+        launcher.launch("image/*")
+    }
+}

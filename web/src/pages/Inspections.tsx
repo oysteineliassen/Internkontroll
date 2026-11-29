@@ -10,7 +10,8 @@ import { PageHeader, notifyError, notifyOk } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
-import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { DISCIPLINES, INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { insertRow } from '../lib/db';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -107,14 +108,29 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
   });
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (opened) setV(initial()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
+  const [showAll, setShowAll] = useState(false);
+  const [newInst, setNewInst] = useState({ discipline: 'brannalarm', name: '' });
+  useEffect(() => { if (opened) { setV(initial()); setShowAll(false); setNewInst({ discipline: 'brannalarm', name: '' }); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
   const set = <K extends keyof ReturnType<typeof initial>>(k: K, val: ReturnType<typeof initial>[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const inst = installation ?? (installations.data ?? []).find((i) => i.id === v.installation_id);
   const instOptions = useMemo(() => (installations.data ?? [])
-    .filter((i) => inScope(scope, i) || i.id === v.installation_id)
+    .filter((i) => showAll || inScope(scope, i) || i.id === v.installation_id)
     .map((i) => ({ value: i.id, label: `${placeLabel(i)} (${disciplineLabel(i.discipline)})` }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'nb')), [installations.data, scope, v.installation_id]);
+    .sort((a, b) => a.label.localeCompare(b.label, 'nb')), [installations.data, scope, v.installation_id, showAll]);
+
+  /** Opprett anlegg direkte fra vinduet når valgt bygg ikke har anlegg. */
+  async function createInstallation() {
+    if (scope.kind !== 'building' || !newInst.name.trim()) return;
+    try {
+      const created = await insertRow<InstallationWithPlace>('installations', orgId, {
+        building_id: scope.id, discipline: newInst.discipline, name: newInst.name.trim(),
+      });
+      await qc.invalidateQueries({ queryKey: ['installations'] });
+      setV((s) => ({ ...s, installation_id: created.id, template_id: null }));
+      notifyOk('Anlegget er opprettet');
+    } catch (e) { notifyError(e); }
+  }
   const tplOptions = (templates.data ?? []).filter((t) => t.is_active && (!inst || t.discipline === inst.discipline))
     .map((t) => ({ value: t.id, label: t.name }));
   const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
@@ -152,9 +168,31 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
       <Stack gap="sm">
         {installation
           ? <Text size="sm"><b>Anlegg:</b> {placeLabel(installation)}</Text>
-          : <Select label="Anlegg" required searchable data={instOptions} value={v.installation_id}
-              onChange={(x) => setV((s) => ({ ...s, installation_id: x, template_id: null, schedule_task_id: null }))}
-              description={scope.kind !== 'all' ? 'Viser anlegg i valgt kunde/bygg (fjern utvalget for å se alle)' : undefined} />}
+          : <>
+              <Select label="Anlegg" required searchable data={instOptions} value={v.installation_id}
+                nothingFoundMessage="Ingen anlegg"
+                placeholder={instOptions.length === 0 ? 'Ingen anlegg her – se under' : 'Velg anlegg'}
+                onChange={(x) => setV((s) => ({ ...s, installation_id: x, template_id: null, schedule_task_id: null }))}
+                description={scope.kind !== 'all' && !showAll ? `Viser anlegg i «${scope.label}»` : undefined} />
+              {scope.kind !== 'all' && (
+                <Checkbox size="xs" label="Vis anlegg for alle kunder" checked={showAll} onChange={(e) => setShowAll(e.currentTarget.checked)} />
+              )}
+              {instOptions.length === 0 && scope.kind === 'building' && !showAll && (
+                <Card withBorder bg="var(--mantine-color-default-hover)">
+                  <Text size="sm" mb="xs">Bygget har ingen anlegg ennå. En kontroll gjelder et anlegg (f.eks. «Brannalarm, AutroSafe») – opprett det her:</Text>
+                  <Group align="flex-end" grow>
+                    <Select label="Fag" data={DISCIPLINES} value={newInst.discipline} allowDeselect={false}
+                      onChange={(x) => setNewInst((s) => ({ ...s, discipline: x ?? 'brannalarm' }))} comboboxProps={{ withinPortal: true }} />
+                    <TextInput label="Navn på anlegg" placeholder="F.eks. Brannalarm, Autronica" value={newInst.name}
+                      onChange={(e) => { const val = e.currentTarget.value; setNewInst((s) => ({ ...s, name: val })); }} />
+                    <Button onClick={createInstallation} disabled={!newInst.name.trim()}>Opprett anlegg</Button>
+                  </Group>
+                </Card>
+              )}
+              {instOptions.length === 0 && scope.kind !== 'building' && (
+                <Text size="sm" c="dimmed">Ingen anlegg funnet. Opprett anlegg under bygget (Kunder → kunde → bygg → «Nytt anlegg»), eller velg et bygg i kundelisten til venstre.</Text>
+              )}
+            </>}
         <Select label="Kontrollmal" required data={tplOptions} value={v.template_id} onChange={(x) => set('template_id', x)}
           disabled={!v.installation_id} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)}` : undefined} />
         <Grid>

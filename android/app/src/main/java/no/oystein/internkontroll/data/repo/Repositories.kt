@@ -106,6 +106,7 @@ class InspectionRepository @Inject constructor(
      */
     suspend fun start(installationId: String, templateId: String): String {
         val orgId = user.requireOrgId()
+        val discipline = db.installations().byId(installationId)?.discipline.orEmpty()
         val userId = user.requireUserId()
         val template = db.templates().byId(templateId) ?: error("Malen finnes ikke lokalt")
         val items = db.templateItems().forTemplate(templateId)
@@ -131,6 +132,8 @@ class InspectionRepository @Inject constructor(
                     now,
                 )
             }
+            // Vedlegg: kopi fra forrige kontroll på anlegget, ellers standardvedlegg for faget
+            addInitialForms(this, orgId, inspectionId, installationId, discipline, now)
         }
         return inspectionId
     }
@@ -268,6 +271,8 @@ sealed class AttachmentOwner(val table: String, val id: String) {
     class Installation(id: String) : AttachmentOwner("installations", id)
     /** Forsidebilde til kontrollrapporten. */
     class Building(id: String) : AttachmentOwner("buildings", id)
+    /** Bilde (foto/IR) på en rad i et tabellvedlegg. */
+    class FormRow(formId: String, val rowId: String) : AttachmentOwner("inspection_forms", formId)
 }
 
 @Singleton
@@ -288,6 +293,7 @@ class AttachmentRepository @Inject constructor(
      * opplastingskøen (fileState = LOCAL_PENDING). Metadata pushes når filen er oppe.
      */
     fun coversForBuilding(buildingId: String) = db.attachments().observeCoversForBuilding(buildingId)
+    fun forForm(formId: String) = db.attachments().observeForForm(formId)
 
     suspend fun addPhoto(owner: AttachmentOwner, captured: File, kind: String = "foto"): String {
         val orgId = user.requireOrgId()
@@ -306,6 +312,8 @@ class AttachmentRepository @Inject constructor(
                     deviationActionId = (owner as? AttachmentOwner.DeviationAction)?.id,
                     installationId = (owner as? AttachmentOwner.Installation)?.id,
                     buildingId = (owner as? AttachmentOwner.Building)?.id,
+                    inspectionFormId = (owner as? AttachmentOwner.FormRow)?.id,
+                    formRowId = (owner as? AttachmentOwner.FormRow)?.rowId,
                     kind = kind,
                     storagePath = "$orgId/${owner.table}/${owner.id}/$id.jpg",
                     mimeType = "image/jpeg",
@@ -326,5 +334,135 @@ class AttachmentRepository @Inject constructor(
     suspend fun delete(attachment: AttachmentEntity) {
         if (attachment.isSynced) throw IllegalStateException("Bildet er synket og kan kun slettes på web.")
         writer.write { now -> attachments.save(attachment.copy(deletedAt = now), now) }
+    }
+}
+
+// =============================================================================== vedlegg (trinn C)
+
+/**
+ * Vedlegg på en ny kontroll – samme regel som nettsiden: kopier fra siste tidligere kontroll
+ * på anlegget som har vedlegg (verdier/rader beholdes, status/svar nullstilles), ellers malene
+ * merket «legges til automatisk» for faget. Kalles inne i en skrivetransaksjon.
+ */
+internal suspend fun addInitialForms(
+    store: RoomLocalStore, orgId: String, inspectionId: String, installationId: String, discipline: String, now: String,
+) {
+    val db = store.db
+    val previous = db.inspections().forInstallation(installationId).filter { it.id != inspectionId && it.deletedAt == null }
+    for (p in previous) {
+        val forms = db.inspectionForms().forInspection(p.id)
+        if (forms.isNotEmpty()) {
+            forms.forEach { f ->
+                store.inspectionForms.save(
+                    f.copy(
+                        id = newId(), inspectionId = inspectionId, createdAt = now, updatedAt = null, updatedBy = null,
+                        data = no.oystein.internkontroll.data.forms.Forms.dataForNewInspection(f.kind, f.data),
+                        dirty = false, localVersion = 0, syncError = null,
+                    ),
+                    now,
+                )
+            }
+            return
+        }
+    }
+    db.formTemplates().active().filter { it.autoAdd && (it.disciplines.isEmpty() || discipline in it.disciplines) }.forEach { t ->
+        store.inspectionForms.save(
+            no.oystein.internkontroll.data.local.InspectionFormEntity(
+                id = newId(), orgId = orgId, inspectionId = inspectionId, templateId = t.id, title = t.name, kind = t.kind,
+                definition = t.definition, data = no.oystein.internkontroll.data.forms.Forms.emptyData(t.kind), sortOrder = t.sortOrder, createdAt = now,
+            ),
+            now,
+        )
+    }
+}
+
+@Singleton
+class FormRepository @Inject constructor(
+    private val db: AppDatabase,
+    private val writer: LocalWriter,
+    private val user: CurrentUser,
+) {
+    fun forInspection(inspectionId: String) = db.inspectionForms().observeForInspection(inspectionId)
+    fun form(id: String) = db.inspectionForms().observe(id)
+
+    /** Vedleggsmaler som passer faget (tom fagliste = alle). */
+    suspend fun templatesFor(discipline: String) =
+        db.formTemplates().active().filter { it.disciplines.isEmpty() || discipline in it.disciplines }
+
+    suspend fun add(inspection: InspectionEntity, template: no.oystein.internkontroll.data.local.FormTemplateEntity): String {
+        val id = newId()
+        val maxOrder = db.inspectionForms().forInspection(inspection.id).maxOfOrNull { it.sortOrder } ?: 0
+        writer.write { now ->
+            inspectionForms.save(
+                no.oystein.internkontroll.data.local.InspectionFormEntity(
+                    id = id, orgId = inspection.orgId, inspectionId = inspection.id, templateId = template.id, title = template.name,
+                    kind = template.kind, definition = template.definition,
+                    data = no.oystein.internkontroll.data.forms.Forms.emptyData(template.kind), sortOrder = maxOrder + 10, createdAt = now,
+                ),
+                now,
+            )
+        }
+        return id
+    }
+
+    /** «Kopier fra forrige kontroll». @return true hvis noe ble kopiert. */
+    suspend fun copyPrevious(inspection: InspectionEntity): Boolean {
+        val before = db.inspectionForms().forInspection(inspection.id).size
+        writer.write { now -> addInitialFormsCopyOnly(this, inspection, now) }
+        return db.inspectionForms().forInspection(inspection.id).size > before
+    }
+
+    private suspend fun addInitialFormsCopyOnly(store: RoomLocalStore, inspection: InspectionEntity, now: String) {
+        val previous = db.inspections().forInstallation(inspection.installationId).filter { it.id != inspection.id && it.deletedAt == null }
+        for (p in previous) {
+            val forms = db.inspectionForms().forInspection(p.id)
+            if (forms.isNotEmpty()) {
+                forms.forEach { f ->
+                    store.inspectionForms.save(
+                        f.copy(id = newId(), inspectionId = inspection.id, createdAt = now, updatedAt = null, updatedBy = null,
+                            data = no.oystein.internkontroll.data.forms.Forms.dataForNewInspection(f.kind, f.data),
+                            dirty = false, localVersion = 0, syncError = null),
+                        now,
+                    )
+                }
+                return
+            }
+        }
+    }
+
+    /** Lagre utfyllingen (hele data-objektet). */
+    suspend fun saveData(formId: String, data: kotlinx.serialization.json.JsonObject) = writer.write { now ->
+        val current = inspectionForms.entity(formId) ?: error("Vedlegget finnes ikke")
+        if (current.data != data) inspectionForms.save(current.copy(data = data), now)
+    }
+
+    suspend fun delete(form: no.oystein.internkontroll.data.local.InspectionFormEntity) =
+        writer.write { now -> inspectionForms.save(form.copy(deletedAt = now), now) }
+
+    /** Avvik fra en rad: raden settes til «avvik» og avviket kobles til raden. */
+    suspend fun createDeviationFromRow(formId: String, rowId: String): String {
+        val form = db.inspectionForms().byId(formId) ?: error("Vedlegget finnes ikke")
+        val inspection = db.inspections().byId(form.inspectionId) ?: error("Kontrollen finnes ikke")
+        val def = no.oystein.internkontroll.data.forms.Forms.definition(form.kind, form.definition)
+        val data = no.oystein.internkontroll.data.forms.Forms.data(form.data)
+        val row = data.rows.firstOrNull { it.id == rowId } ?: error("Raden finnes ikke")
+        val deviationId = newId()
+        writer.write { now ->
+            val rows = data.rows.map { if (it.id == rowId) it.copy(status = "avvik") else it }
+            inspectionForms.save(form.copy(data = no.oystein.internkontroll.data.forms.Forms.toJson(form.kind, data.copy(rows = rows))), now)
+            deviations.save(
+                DeviationEntity(
+                    id = deviationId, orgId = form.orgId, installationId = inspection.installationId, inspectionId = inspection.id,
+                    formId = formId, formRowId = rowId, kind = "avvik", severity = null,
+                    title = "${form.title}: ${no.oystein.internkontroll.data.forms.Forms.rowSummary(def.fields, row)}",
+                    description = def.fields.mapNotNull { f ->
+                        no.oystein.internkontroll.data.forms.Forms.displayValue(f, row.values[f.key]).takeIf { it.isNotBlank() }?.let { "${f.label}: $it" }
+                    }.joinToString("\n").ifBlank { null },
+                    createdAt = now,
+                ),
+                now,
+            )
+        }
+        return deviationId
     }
 }

@@ -293,6 +293,9 @@ do $$ begin
   raise exception 'skulle feilet';
 exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke lage vedleggsmaler';
 end $$;
+insert into public.attachments (org_id, inspection_form_id, form_row_id, kind, storage_path)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000f0f01', 'r1', 'ir', 'x/inspection_forms/f/ir.jpg');
+select pg_temp.assert(true, 'IR-bilde på rad i vedlegg');
 select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
 select pg_temp.assert((select count(*) from public.inspection_forms) = 0, 'annen org ser ikke vedlegg');
 

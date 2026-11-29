@@ -49,4 +49,6 @@ export interface ReportForm {
   definition: FormDefinition;
   data: FormData;
   rowDeviations: Record<string, number | null>;
+  /** Bilder per rad (rad-id → bilder; caption «IR» eller «Foto»). */
+  rowPhotos: Record<string, ReportPhoto[]>;
 }

@@ -97,6 +97,17 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     return { formTitle: f.title, values: fieldsOf(f.kind, f.definition).map((c): [string, string] => [c.label, displayValue(c, row.values[c.key])]).filter(([, v]) => v) };
   };
   const docs = await q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', inspectionId).eq('kind', 'dokument').is('deleted_at', null).order('created_at'));
+  const formAtt = forms.length ? await q<Attachment[]>(supabase.from('attachments').select('*').in('inspection_form_id', forms.map((f) => f.id)).is('deleted_at', null).order('created_at')) : [];
+  const formPhotos = await photosFor(formAtt);
+  const rowPhotosOf = (formId: string) => {
+    const out: Record<string, ReportPhoto[]> = {};
+    // IR-bilde først, så foto (som i Norik: IR-bilde + foto per termografipunkt)
+    for (const a of [...formAtt].filter((x) => x.inspection_form_id === formId).sort((x, y) => (x.kind === 'ir' ? 0 : 1) - (y.kind === 'ir' ? 0 : 1))) {
+      const p = formPhotos.get(a.id);
+      if (p && a.form_row_id) (out[a.form_row_id] ??= []).push({ ...p, caption: a.kind === 'ir' ? 'IR' : 'Foto' });
+    }
+    return out;
+  };
   const docPhotos = await photosFor(docs.filter((a) => a.mime_type.startsWith('image/')));
   const toReportDev = (x: Deviation): ReportDeviation => ({
     ...x,
@@ -154,6 +165,7 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({
       title: f.title, kind: f.kind, definition: f.definition, data: f.data,
       rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),
+      rowPhotos: rowPhotosOf(f.id),
     })),
     documents: docs.map((a) => docPhotos.get(a.id)).filter((p): p is ReportPhoto => !!p),
     generatedAt: new Date().toISOString(),

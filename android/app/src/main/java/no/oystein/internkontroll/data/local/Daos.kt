@@ -188,6 +188,9 @@ interface InspectionDao {
 
     @Query("SELECT * FROM inspections WHERE id = :id")
     fun observe(id: String): Flow<InspectionEntity?>
+
+    @Query("SELECT * FROM inspections WHERE installationId = :installationId AND deletedAt IS NULL ORDER BY createdAt DESC")
+    suspend fun forInstallation(installationId: String): List<InspectionEntity>
 }
 
 @Dao
@@ -230,6 +233,9 @@ interface DeviationDao {
 
     @Query("SELECT * FROM deviations WHERE id = :id")
     fun observe(id: String): Flow<DeviationEntity?>
+
+    @Query("SELECT * FROM deviations WHERE formId = :formId AND deletedAt IS NULL")
+    fun observeForForm(formId: String): Flow<List<DeviationEntity>>
 }
 
 @Dao
@@ -281,6 +287,9 @@ interface AttachmentDao {
 
     @Query("SELECT a.* FROM attachments a JOIN inspection_results r ON a.inspectionResultId = r.id WHERE r.inspectionId = :inspectionId AND a.deletedAt IS NULL ORDER BY a.createdAt")
     fun observeForInspection(inspectionId: String): Flow<List<AttachmentEntity>>
+
+    @Query("SELECT * FROM attachments WHERE inspectionFormId = :formId AND deletedAt IS NULL ORDER BY createdAt")
+    fun observeForForm(formId: String): Flow<List<AttachmentEntity>>
 
     @Query("SELECT * FROM attachments WHERE buildingId = :buildingId AND kind = 'forside' AND deletedAt IS NULL ORDER BY createdAt DESC")
     fun observeCoversForBuilding(buildingId: String): Flow<List<AttachmentEntity>>
@@ -346,10 +355,10 @@ interface SyncMetaDao {
     fun observeLastSuccessful(): Flow<SyncRunEntity?>
 
     /** Antall lokale endringer som venter på å bli sendt. */
-    @Query("SELECT (SELECT COUNT(*) FROM customers WHERE dirty = 1) + (SELECT COUNT(*) FROM buildings WHERE dirty = 1) + (SELECT COUNT(*) FROM installations WHERE dirty = 1) + (SELECT COUNT(*) FROM checklist_templates WHERE dirty = 1) + (SELECT COUNT(*) FROM checklist_items WHERE dirty = 1) + (SELECT COUNT(*) FROM schedule_tasks WHERE dirty = 1) + (SELECT COUNT(*) FROM inspections WHERE dirty = 1) + (SELECT COUNT(*) FROM inspection_results WHERE dirty = 1) + (SELECT COUNT(*) FROM deviations WHERE dirty = 1) + (SELECT COUNT(*) FROM deviation_actions WHERE dirty = 1) + (SELECT COUNT(*) FROM asset_items WHERE dirty = 1) + (SELECT COUNT(*) FROM attachments WHERE dirty = 1)")
+    @Query("SELECT (SELECT COUNT(*) FROM customers WHERE dirty = 1) + (SELECT COUNT(*) FROM buildings WHERE dirty = 1) + (SELECT COUNT(*) FROM installations WHERE dirty = 1) + (SELECT COUNT(*) FROM checklist_templates WHERE dirty = 1) + (SELECT COUNT(*) FROM checklist_items WHERE dirty = 1) + (SELECT COUNT(*) FROM schedule_tasks WHERE dirty = 1) + (SELECT COUNT(*) FROM inspections WHERE dirty = 1) + (SELECT COUNT(*) FROM inspection_results WHERE dirty = 1) + (SELECT COUNT(*) FROM deviations WHERE dirty = 1) + (SELECT COUNT(*) FROM deviation_actions WHERE dirty = 1) + (SELECT COUNT(*) FROM asset_items WHERE dirty = 1) + (SELECT COUNT(*) FROM attachments WHERE dirty = 1) + (SELECT COUNT(*) FROM inspection_forms WHERE dirty = 1)")
     fun observePendingChanges(): Flow<Int>
 
-    @Query("SELECT 'organizations' AS tableName, id AS rowId, syncError AS message FROM organizations WHERE syncError IS NOT NULL UNION ALL SELECT 'profiles' AS tableName, id AS rowId, syncError AS message FROM profiles WHERE syncError IS NOT NULL UNION ALL SELECT 'customers' AS tableName, id AS rowId, syncError AS message FROM customers WHERE syncError IS NOT NULL UNION ALL SELECT 'buildings' AS tableName, id AS rowId, syncError AS message FROM buildings WHERE syncError IS NOT NULL UNION ALL SELECT 'installations' AS tableName, id AS rowId, syncError AS message FROM installations WHERE syncError IS NOT NULL UNION ALL SELECT 'checklist_templates' AS tableName, id AS rowId, syncError AS message FROM checklist_templates WHERE syncError IS NOT NULL UNION ALL SELECT 'checklist_items' AS tableName, id AS rowId, syncError AS message FROM checklist_items WHERE syncError IS NOT NULL UNION ALL SELECT 'schedule_tasks' AS tableName, id AS rowId, syncError AS message FROM schedule_tasks WHERE syncError IS NOT NULL UNION ALL SELECT 'inspections' AS tableName, id AS rowId, syncError AS message FROM inspections WHERE syncError IS NOT NULL UNION ALL SELECT 'inspection_results' AS tableName, id AS rowId, syncError AS message FROM inspection_results WHERE syncError IS NOT NULL UNION ALL SELECT 'deviations' AS tableName, id AS rowId, syncError AS message FROM deviations WHERE syncError IS NOT NULL UNION ALL SELECT 'deviation_actions' AS tableName, id AS rowId, syncError AS message FROM deviation_actions WHERE syncError IS NOT NULL UNION ALL SELECT 'asset_items' AS tableName, id AS rowId, syncError AS message FROM asset_items WHERE syncError IS NOT NULL UNION ALL SELECT 'attachments' AS tableName, id AS rowId, syncError AS message FROM attachments WHERE syncError IS NOT NULL")
+    @Query("SELECT 'organizations' AS tableName, id AS rowId, syncError AS message FROM organizations WHERE syncError IS NOT NULL UNION ALL SELECT 'profiles' AS tableName, id AS rowId, syncError AS message FROM profiles WHERE syncError IS NOT NULL UNION ALL SELECT 'customers' AS tableName, id AS rowId, syncError AS message FROM customers WHERE syncError IS NOT NULL UNION ALL SELECT 'buildings' AS tableName, id AS rowId, syncError AS message FROM buildings WHERE syncError IS NOT NULL UNION ALL SELECT 'installations' AS tableName, id AS rowId, syncError AS message FROM installations WHERE syncError IS NOT NULL UNION ALL SELECT 'checklist_templates' AS tableName, id AS rowId, syncError AS message FROM checklist_templates WHERE syncError IS NOT NULL UNION ALL SELECT 'checklist_items' AS tableName, id AS rowId, syncError AS message FROM checklist_items WHERE syncError IS NOT NULL UNION ALL SELECT 'schedule_tasks' AS tableName, id AS rowId, syncError AS message FROM schedule_tasks WHERE syncError IS NOT NULL UNION ALL SELECT 'inspections' AS tableName, id AS rowId, syncError AS message FROM inspections WHERE syncError IS NOT NULL UNION ALL SELECT 'inspection_results' AS tableName, id AS rowId, syncError AS message FROM inspection_results WHERE syncError IS NOT NULL UNION ALL SELECT 'deviations' AS tableName, id AS rowId, syncError AS message FROM deviations WHERE syncError IS NOT NULL UNION ALL SELECT 'deviation_actions' AS tableName, id AS rowId, syncError AS message FROM deviation_actions WHERE syncError IS NOT NULL UNION ALL SELECT 'asset_items' AS tableName, id AS rowId, syncError AS message FROM asset_items WHERE syncError IS NOT NULL UNION ALL SELECT 'attachments' AS tableName, id AS rowId, syncError AS message FROM attachments WHERE syncError IS NOT NULL UNION ALL SELECT 'inspection_forms' AS tableName, id AS rowId, syncError AS message FROM inspection_forms WHERE syncError IS NOT NULL")
     fun observeRowErrors(): Flow<List<RowErrorView>>
 }
 
@@ -452,4 +461,62 @@ fun AttachmentDao.asSyncDao(): SyncDao<AttachmentEntity> = object : SyncDao<Atta
     override suspend fun dirty(limit: Int, exclude: List<String>) = this@asSyncDao.dirty(limit, exclude)
     override suspend fun countDirty() = this@asSyncDao.countDirty()
     override suspend fun upsert(entity: AttachmentEntity) = this@asSyncDao.upsert(entity)
+}
+
+// ---------------------------------------------------------------- vedlegg (trinn C)
+
+@Dao
+interface FormTemplateDao {
+    @Query("SELECT * FROM form_templates WHERE id = :id")
+    suspend fun byId(id: String): FormTemplateEntity?
+
+    @Query("SELECT * FROM form_templates WHERE dirty = 1 AND id NOT IN (:exclude) ORDER BY clientUpdatedAt LIMIT :limit")
+    suspend fun dirty(limit: Int, exclude: List<String>): List<FormTemplateEntity>
+
+    @Query("SELECT COUNT(*) FROM form_templates WHERE dirty = 1")
+    suspend fun countDirty(): Int
+
+    @Upsert
+    suspend fun upsert(entity: FormTemplateEntity)
+
+    @Query("SELECT * FROM form_templates WHERE deletedAt IS NULL AND isActive = 1 ORDER BY sortOrder, name")
+    suspend fun active(): List<FormTemplateEntity>
+}
+
+@Dao
+interface InspectionFormDao {
+    @Query("SELECT * FROM inspection_forms WHERE id = :id")
+    suspend fun byId(id: String): InspectionFormEntity?
+
+    @Query("SELECT * FROM inspection_forms WHERE dirty = 1 AND id NOT IN (:exclude) ORDER BY clientUpdatedAt LIMIT :limit")
+    suspend fun dirty(limit: Int, exclude: List<String>): List<InspectionFormEntity>
+
+    @Query("SELECT COUNT(*) FROM inspection_forms WHERE dirty = 1")
+    suspend fun countDirty(): Int
+
+    @Upsert
+    suspend fun upsert(entity: InspectionFormEntity)
+
+    @Query("SELECT * FROM inspection_forms WHERE inspectionId = :inspectionId AND deletedAt IS NULL ORDER BY sortOrder, createdAt")
+    fun observeForInspection(inspectionId: String): Flow<List<InspectionFormEntity>>
+
+    @Query("SELECT * FROM inspection_forms WHERE inspectionId = :inspectionId AND deletedAt IS NULL ORDER BY sortOrder, createdAt")
+    suspend fun forInspection(inspectionId: String): List<InspectionFormEntity>
+
+    @Query("SELECT * FROM inspection_forms WHERE id = :id")
+    fun observe(id: String): Flow<InspectionFormEntity?>
+}
+
+fun FormTemplateDao.asSyncDao(): SyncDao<FormTemplateEntity> = object : SyncDao<FormTemplateEntity> {
+    override suspend fun byId(id: String) = this@asSyncDao.byId(id)
+    override suspend fun dirty(limit: Int, exclude: List<String>) = this@asSyncDao.dirty(limit, exclude)
+    override suspend fun countDirty() = this@asSyncDao.countDirty()
+    override suspend fun upsert(entity: FormTemplateEntity) = this@asSyncDao.upsert(entity)
+}
+
+fun InspectionFormDao.asSyncDao(): SyncDao<InspectionFormEntity> = object : SyncDao<InspectionFormEntity> {
+    override suspend fun byId(id: String) = this@asSyncDao.byId(id)
+    override suspend fun dirty(limit: Int, exclude: List<String>) = this@asSyncDao.dirty(limit, exclude)
+    override suspend fun countDirty() = this@asSyncDao.countDirty()
+    override suspend fun upsert(entity: InspectionFormEntity) = this@asSyncDao.upsert(entity)
 }

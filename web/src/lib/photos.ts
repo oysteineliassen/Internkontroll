@@ -9,7 +9,8 @@ export type PhotoOwner =
   | { table: 'deviation_actions'; id: string }
   | { table: 'inspection_results'; id: string }
   | { table: 'installations'; id: string }
-  | { table: 'buildings'; id: string };
+  | { table: 'buildings'; id: string }
+  | { table: 'inspection_forms'; id: string; rowId: string };
 
 const ownerColumn: Record<PhotoOwner['table'], string> = {
   deviations: 'deviation_id',
@@ -17,6 +18,7 @@ const ownerColumn: Record<PhotoOwner['table'], string> = {
   inspection_results: 'inspection_result_id',
   installations: 'installation_id',
   buildings: 'building_id',
+  inspection_forms: 'inspection_form_id',
 };
 
 /** Signerte URL-er (privat bucket), gyldige i 1 time. */
@@ -46,6 +48,7 @@ export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File, 
   return insertRow<Attachment>('attachments', orgId, {
     id,
     [ownerColumn[owner.table]]: owner.id,
+    ...(owner.table === 'inspection_forms' ? { form_row_id: owner.rowId } : {}),
     kind,
     storage_path: path,
     mime_type: 'image/jpeg',

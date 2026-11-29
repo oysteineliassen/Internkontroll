@@ -11,13 +11,13 @@ import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
   addFormFromTemplate, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, rowSummary, templatesFor,
 } from '../lib/forms';
-import { uploadDocument, useSignedUrls } from '../lib/photos';
+import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type {
   Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, RowStatus,
 } from '../lib/types';
-import { confirmDelete, notifyError, notifyOk } from './Ui';
+import { PhotoGrid, confirmDelete, notifyError, notifyOk } from './Ui';
 
 // ============================================================================ felles
 
@@ -63,6 +63,12 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (form) setData(structuredClone(form.data ?? {})); }, [form]);
 
+  const rowPhotos = useQuery({
+    queryKey: ['form_photos', form?.id],
+    enabled: !!form && form.kind === 'table',
+    queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_form_id', form!.id).is('deleted_at', null).order('created_at')),
+  });
+  const [photoRow, setPhotoRow] = useState<FormRow | null>(null);
   const linked = useQuery({
     queryKey: ['deviations', 'form', form?.id],
     enabled: !!form && form.kind === 'table',
@@ -126,7 +132,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
                   <Table.Th w={36}>#</Table.Th>
                   {fields.map((f) => <Table.Th key={f.key} style={{ minWidth: f.type === 'textarea' ? 200 : 120 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Table.Th>)}
                   <Table.Th w={110}>Status</Table.Th>
-                  <Table.Th w={130} />
+                  <Table.Th w={200} />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -149,6 +155,11 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
                           {dev
                             ? <Anchor size="xs" onClick={() => { onClose(); nav(`/avvik/${dev.id}`); }}>Avvik {dev.number ?? 'ny'}</Anchor>
                             : <Button size="compact-xs" variant="light" color="red" onClick={() => deviationFromRow(r)}>Avvik</Button>}
+                          <Tooltip label="Bilder (foto/IR)">
+                            <Button size="compact-xs" variant="subtle" onClick={() => setPhotoRow(r)}>
+                              Bilder{(rowPhotos.data ?? []).filter((p) => p.form_row_id === r.id).length ? ` (${(rowPhotos.data ?? []).filter((p) => p.form_row_id === r.id).length})` : ''}
+                            </Button>
+                          </Tooltip>
                           <Tooltip label="Slett rad">
                             <ActionIcon size="sm" variant="subtle" color="red" disabled={!!dev}
                               onClick={() => setData((d) => ({ ...d, rows: (d.rows ?? []).filter((x) => x.id !== r.id) }))}><IconTrash size={14} /></ActionIcon>
@@ -190,6 +201,31 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
         </Table>
       )}
 
+      {photoRow && (
+        <Modal opened onClose={() => setPhotoRow(null)} title={`Bilder – ${rowSummary(fields, photoRow)}`} size="lg">
+          <Stack>
+            {(['ir', 'foto'] as const).map((kind) => {
+              const list = (rowPhotos.data ?? []).filter((p) => p.form_row_id === photoRow.id && p.kind === kind);
+              return (
+                <div key={kind}>
+                  <Group justify="space-between" mb={4}>
+                    <Text fw={600} size="sm">{kind === 'ir' ? 'IR-bilder' : 'Foto'}</Text>
+                    <FileButton accept="image/*" multiple onChange={async (files) => {
+                      try {
+                        for (const file of files) await uploadPhoto(orgId, { table: 'inspection_forms', id: form.id, rowId: photoRow.id }, file, kind);
+                        qc.invalidateQueries({ queryKey: ['form_photos', form.id] });
+                      } catch (e) { notifyError(e); }
+                    }}>
+                      {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconUpload size={14} />}>Last opp</Button>}
+                    </FileButton>
+                  </Group>
+                  <PhotoGrid photos={list} empty={kind === 'ir' ? 'Ingen IR-bilder' : 'Ingen foto'} />
+                </div>
+              );
+            })}
+          </Stack>
+        </Modal>
+      )}
       <Group justify="flex-end" mt="md">
         <Button variant="default" onClick={() => (dirty ? confirmLeave(onClose) : onClose())}>Lukk</Button>
         <Button loading={busy} disabled={!dirty} onClick={() => save().catch(() => undefined)}>Lagre</Button>
