@@ -1,0 +1,104 @@
+import { Badge, Checkbox, Group, Loader, MultiSelect, Paper, Select, Table, Text, TextInput } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { PageHeader, SeverityBadge, StatusBadge } from '../components/Ui';
+import { DISCIPLINES, STATUSES, SEVERITIES, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
+import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
+import { supabase } from '../lib/supabase';
+import type { DeviationWithPlace } from '../lib/types';
+
+export const DEVIATION_SELECT = `*, installations(${PLACE_SELECT})`;
+
+export function useDeviations() {
+  return useQuery({
+    queryKey: ['deviations'],
+    queryFn: () =>
+      q<DeviationWithPlace[]>(
+        supabase.from('deviations').select(DEVIATION_SELECT).is('deleted_at', null).order('created_at', { ascending: false }),
+      ),
+  });
+}
+
+export function DeviationsPage() {
+  const nav = useNavigate();
+  const { data, isLoading, error } = useDeviations();
+  const profiles = useProfiles();
+  const [search, setSearch] = useState('');
+  const [statuses, setStatuses] = useState<string[]>(['apen', 'utbedret']);
+  const [severity, setSeverity] = useState<string | null>(null);
+  const [discipline, setDiscipline] = useState<string | null>(null);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [sort, setSort] = useState<string>('severity');
+
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const list = (data ?? []).filter((d) =>
+      (statuses.length === 0 || statuses.includes(d.status)) &&
+      (!severity || String(d.severity) === severity) &&
+      (!discipline || d.installations?.discipline === discipline) &&
+      (!overdueOnly || isOverdue(d)) &&
+      (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text]
+        .filter(Boolean).some((x) => x!.toLowerCase().includes(s))),
+    );
+    const by: Record<string, (a: DeviationWithPlace, b: DeviationWithPlace) => number> = {
+      severity: (a, b) => b.severity - a.severity || (a.due_date ?? '9').localeCompare(b.due_date ?? '9'),
+      due: (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'),
+      number: (a, b) => (b.number ?? 1e9) - (a.number ?? 1e9),
+      place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
+    };
+    return [...list].sort(by[sort]);
+  }, [data, search, statuses, severity, discipline, overdueOnly, sort]);
+
+  return (
+    <>
+      <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} />
+      <Paper withBorder p="sm" mb="md">
+        <Group align="flex-end" wrap="wrap">
+          <TextInput label="Søk" leftSection={<IconSearch size={16} />} placeholder="Tittel, kunde, sted, nr …"
+            value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
+          <MultiSelect label="Status" data={STATUSES} value={statuses} onChange={setStatuses} w={260} clearable />
+          <Select label="Alvorlighetsgrad" data={SEVERITIES} value={severity} onChange={setSeverity} clearable w={150} />
+          <Select label="Fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={170} />
+          <Select label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
+            data={[{ value: 'severity', label: 'Alvorlighet' }, { value: 'due', label: 'Frist' }, { value: 'number', label: 'Nummer' }, { value: 'place', label: 'Kunde/sted' }]} />
+          <Checkbox label="Kun forfalte" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.currentTarget.checked)} mb={8} />
+        </Group>
+      </Paper>
+      {isLoading ? <Loader /> : error ? <Text c="red">{String(error)}</Text> : (
+        <Paper withBorder>
+          <Table.ScrollContainer minWidth={900}>
+            <Table highlightOnHover striped>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Nr</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th>
+                  <Table.Th>Fag</Table.Th><Table.Th>Alvorlighet</Table.Th><Table.Th>Status</Table.Th>
+                  <Table.Th>Frist</Table.Th><Table.Th>Ansvarlig</Table.Th><Table.Th ta="right">Kostnad</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {rows.map((d) => (
+                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
+                    <Table.Td>{devNumber(d)}</Table.Td>
+                    <Table.Td fw={500}>{d.title}</Table.Td>
+                    <Table.Td>{placeLabel(d.installations)}</Table.Td>
+                    <Table.Td>{d.installations ? disciplineLabel(d.installations.discipline) : '–'}</Table.Td>
+                    <Table.Td><SeverityBadge severity={d.severity} /></Table.Td>
+                    <Table.Td><StatusBadge status={d.status} /></Table.Td>
+                    <Table.Td>
+                      {fmtDate(d.due_date)} {isOverdue(d) && <Badge color="red" size="xs" ml={4}>Forfalt</Badge>}
+                    </Table.Td>
+                    <Table.Td>{d.responsible_profile_id ? profileName(profiles.data, d.responsible_profile_id) : d.responsible_text ?? '–'}</Table.Td>
+                    <Table.Td ta="right">{fmtMoney(d.cost_estimate)}</Table.Td>
+                  </Table.Tr>
+                ))}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Ingen avvik med valgte filtre</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </Paper>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,196 @@
+// Typer som speiler tabellene i supabase/migrations. Holdes i takt manuelt.
+
+export interface Common {
+  id: string;
+  org_id: string;
+  created_at: string | null;
+  updated_at: string | null;
+  client_updated_at: string;
+  updated_by: string | null;
+  deleted_at: string | null;
+}
+
+export type Role = 'admin' | 'tekniker' | 'kunde';
+export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi';
+export type DeviationStatus = 'apen' | 'utbedret' | 'lukket';
+export type ResultValue = 'ok' | 'avvik' | 'ia';
+export type MeasurementType = 'none' | 'number' | 'text';
+
+export interface Profile extends Omit<Common, 'org_id'> {
+  org_id: string | null;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  role: Role;
+  customer_id: string | null;
+  active: boolean;
+}
+
+export interface Organization extends Omit<Common, 'org_id'> {
+  name: string;
+  org_no: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  logo_path: string | null;
+}
+
+export interface Customer extends Common {
+  name: string;
+  org_no: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  invoice_address: string | null;
+  notes: string | null;
+  external_ref: string | null;
+}
+
+export interface Building extends Common {
+  customer_id: string;
+  name: string;
+  address: string | null;
+  postal_code: string | null;
+  city: string | null;
+  gnr_bnr: string | null;
+  notes: string | null;
+  external_ref: string | null;
+}
+
+export interface Installation extends Common {
+  building_id: string;
+  discipline: Discipline;
+  name: string;
+  manufacturer: string | null;
+  model: string | null;
+  serial_no: string | null;
+  location: string | null;
+  installed_year: number | null;
+  description: string | null;
+  external_ref: string | null;
+}
+
+export interface ChecklistTemplate extends Common {
+  discipline: Discipline;
+  name: string;
+  description: string | null;
+  version: number;
+  is_active: boolean;
+}
+
+export interface ChecklistItem extends Common {
+  template_id: string;
+  sort_order: number;
+  section: string | null;
+  text: string;
+  regulation_ref: string | null;
+  guidance: string | null;
+  default_deviation_title: string | null;
+  default_deviation_action: string | null;
+  default_severity: number | null;
+  measurement_type: MeasurementType;
+  measurement_unit: string | null;
+  limit_min: number | null;
+  limit_max: number | null;
+}
+
+export interface ScheduleTask extends Common {
+  installation_id: string;
+  template_id: string | null;
+  title: string;
+  description: string | null;
+  interval_months: number;
+  next_due: string | null;
+  last_done_at: string | null;
+  last_inspection_id: string | null;
+  assigned_to: string | null;
+  active: boolean;
+}
+
+export interface Inspection extends Common {
+  installation_id: string;
+  template_id: string | null;
+  schedule_task_id: string | null;
+  title: string | null;
+  performed_by: string | null;
+  started_at: string;
+  completed_at: string | null;
+  status: 'utkast' | 'fullfort';
+  summary: string | null;
+}
+
+export interface InspectionResult extends Common {
+  inspection_id: string;
+  checklist_item_id: string | null;
+  sort_order: number;
+  section: string | null;
+  item_text: string;
+  regulation_ref: string | null;
+  measurement_type: MeasurementType;
+  measurement_unit: string | null;
+  limit_min: number | null;
+  limit_max: number | null;
+  result: ResultValue | null;
+  measured_value: number | null;
+  measured_text: string | null;
+  comment: string | null;
+}
+
+export interface Deviation extends Common {
+  installation_id: string;
+  inspection_id: string | null;
+  inspection_result_id: string | null;
+  number: number | null;
+  title: string;
+  description: string | null;
+  action_text: string | null;
+  location: string | null;
+  severity: number;
+  cost_estimate: number | null;
+  responsible_profile_id: string | null;
+  responsible_text: string | null;
+  due_date: string | null;
+  status: DeviationStatus;
+  closed_at: string | null;
+  closed_by: string | null;
+}
+
+export interface DeviationAction extends Common {
+  deviation_id: string;
+  performed_by: string | null;
+  performed_at: string;
+  comment: string | null;
+  new_status: DeviationStatus | null;
+}
+
+export interface Attachment extends Common {
+  inspection_id: string | null;
+  inspection_result_id: string | null;
+  deviation_id: string | null;
+  deviation_action_id: string | null;
+  installation_id: string | null;
+  asset_item_id: string | null;
+  kind: 'foto' | 'ir' | 'dokument';
+  storage_path: string;
+  mime_type: string;
+  width: number | null;
+  height: number | null;
+  size_bytes: number | null;
+  caption: string | null;
+  taken_at: string | null;
+  sort_order: number;
+  pair_id: string | null;
+}
+
+/** Anlegg med bygg og kunde (embedded select). */
+export interface InstallationWithPlace extends Installation {
+  buildings: (Pick<Building, 'id' | 'name' | 'customer_id'> & { customers: Pick<Customer, 'id' | 'name'> | null }) | null;
+}
+
+export interface DeviationWithPlace extends Deviation {
+  installations: InstallationWithPlace | null;
+}
+
+export interface ScheduleTaskWithPlace extends ScheduleTask {
+  installations: InstallationWithPlace | null;
+}

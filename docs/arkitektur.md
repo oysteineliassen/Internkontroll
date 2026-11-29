@@ -245,8 +245,23 @@ android/app/src/main/java/no/oystein/internkontroll/
 - Kamera: system-kamera via `ActivityResultContracts.TakePicture` i trinn 1, som er enklest og robust. CameraX kan komme senere ved behov.
 - Supabase URL og anon key leses fra `local.properties` til `BuildConfig`. De sjekkes ikke inn i git.
 
-## 6. Videre trinn
-1. **Web (React + supabase-js)**: administrasjon av kunder, maler, brukere og årshjul, og visning av kontroller og avvik. Bruker samme RLS.
+## 6. Nettside (trinn 2)
+
+- **Teknologi:** React 18, Vite, TypeScript, Mantine 7, TanStack Query og supabase-js. Siden publiseres statisk på GitHub Pages (`HashRouter`, så den trenger ikke serveroppsett).
+- **Data:** Nettsiden snakker direkte med Supabase gjennom de samme RLS-reglene som appen. Den har ingen egen backend.
+  - Skriving følger samme regler som appen: id genereres i klienten, `client_updated_at` settes ved hver endring (LWW), og sletting skjer med `deleted_at`.
+  - Hvis en endring forkastes av LWW-triggeren, får brukeren beskjed om å laste siden på nytt.
+- **Avvik:** Nettsiden sender ikke `x-ik-client: android`, og kan derfor endre alle felt på låste avvik. Dette er stedet der avvik behandles etter synk.
+  - En utbedring lager en `deviation_actions`-rad med eventuell statusendring og etterbilder.
+  - Bilder lastes opp fra PC og komprimeres i nettleseren (≤ 2000 px, JPEG 80 %).
+- **Maler:** Admin kan opprette, kopiere, aktivere/deaktivere og slette maler, og redigere, sortere og slette punkter.
+  - Versjonsnummeret økes når punktene endres.
+  - Startede kontroller påvirkes ikke, fordi de har en kopi av punktene (`inspection_results`).
+- **Brukere:** Opprettelse av brukere og passordbytte går gjennom Edge Function `admin-users`. Den sjekker at kalleren er aktiv admin og bruker service role-nøkkelen på serveren. Brukeren opprettes i adminens organisasjon via `app_metadata`. Rolle, navn og aktiv-status endres direkte i `profiles` (RLS og `ik_guard_profile`).
+- **Bilder:** Bilder vises med signerte URL-er fra den private bucketen, gyldige i 1 time.
+
+## 7. Videre trinn
+1. ~~**Web**~~ – levert i trinn 2 (se §6).
 2. **Rapport-PDF** med logo: Edge Function eller generering i web. Lagres som `attachments(kind=dokument)` på kontrollen.
 3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.

@@ -1,0 +1,328 @@
+import { Anchor, Badge, Button, Card, Grid, Group, Loader, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FormModal, type Field } from '../components/FormModal';
+import { PageHeader, SeverityBadge, StatusBadge, confirmDelete } from '../components/Ui';
+import { useMe } from '../lib/auth';
+import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
+import { DISCIPLINES, devNumber, disciplineLabel, dueState, fmtDate, fmtDateTime } from '../lib/labels';
+import { PLACE_SELECT, profileName, q, useCustomers, useProfiles } from '../lib/queries';
+import { supabase } from '../lib/supabase';
+import type { Building, Customer, Deviation, Inspection, InstallationWithPlace, ScheduleTask } from '../lib/types';
+import { ScheduleTaskModal } from './Schedule';
+
+const customerFields: Field[] = [
+  { key: 'name', label: 'Navn', type: 'text', required: true },
+  { key: 'org_no', label: 'Org.nr', type: 'text' },
+  { key: 'contact_name', label: 'Kontaktperson', type: 'text' },
+  { key: 'contact_phone', label: 'Telefon', type: 'text' },
+  { key: 'contact_email', label: 'E-post', type: 'text' },
+  { key: 'invoice_address', label: 'Fakturaadresse', type: 'textarea' },
+  { key: 'notes', label: 'Notater', type: 'textarea' },
+];
+const buildingFields: Field[] = [
+  { key: 'name', label: 'Navn', type: 'text', required: true },
+  { key: 'address', label: 'Adresse', type: 'text' },
+  { key: 'postal_code', label: 'Postnr', type: 'text' },
+  { key: 'city', label: 'Poststed', type: 'text' },
+  { key: 'gnr_bnr', label: 'Gnr/bnr', type: 'text' },
+  { key: 'notes', label: 'Notater', type: 'textarea' },
+];
+const installationFields: Field[] = [
+  { key: 'discipline', label: 'Fag', type: 'select', options: DISCIPLINES, required: true },
+  { key: 'name', label: 'Navn', type: 'text', required: true, placeholder: 'F.eks. «Brannalarm, AutroSafe»' },
+  { key: 'manufacturer', label: 'Produsent', type: 'text' },
+  { key: 'model', label: 'Modell', type: 'text' },
+  { key: 'serial_no', label: 'Serienummer', type: 'text' },
+  { key: 'location', label: 'Plassering', type: 'text' },
+  { key: 'installed_year', label: 'Installasjonsår', type: 'number', min: 1900 },
+  { key: 'description', label: 'Beskrivelse', type: 'textarea' },
+];
+
+const pick = (row: object | null | undefined, fields: Field[]) =>
+  Object.fromEntries(fields.map((f) => [f.key, (row as Record<string, unknown> | null)?.[f.key] ?? (f.type === 'number' ? null : '')]));
+
+// ============================================================================ Kundeliste
+
+export function CustomersPage() {
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const customers = useCustomers();
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const list = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return (customers.data ?? []).filter((c) => !s || [c.name, c.contact_name, c.org_no].some((x) => x?.toLowerCase().includes(s)));
+  }, [customers.data, search]);
+
+  return (
+    <>
+      <PageHeader title="Kunder" subtitle={`${customers.data?.length ?? 0} kunder`}
+        actions={<Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kunde</Button>} />
+      <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk kunde" value={search} onChange={(e) => setSearch(e.currentTarget.value)} mb="md" maw={360} />
+      {customers.isLoading ? <Loader /> : (
+        <Card withBorder p={0}>
+          <Table highlightOnHover>
+            <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Org.nr</Table.Th><Table.Th>Kontakt</Table.Th><Table.Th>Telefon</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>
+              {list.map((c) => (
+                <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kunder/${c.id}`)}>
+                  <Table.Td fw={500}>{c.name}</Table.Td><Table.Td>{c.org_no ?? '–'}</Table.Td>
+                  <Table.Td>{c.contact_name ?? '–'}</Table.Td><Table.Td>{c.contact_phone ?? '–'}</Table.Td>
+                </Table.Tr>
+              ))}
+              {list.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" py="md">Ingen kunder</Text></Table.Td></Table.Tr>}
+            </Table.Tbody>
+          </Table>
+        </Card>
+      )}
+      <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny kunde" fields={customerFields} initial={pick(null, customerFields)}
+        onSubmit={async (v) => {
+          const c = await insertRow<Customer>('customers', orgId, blanksToNull(v));
+          qc.invalidateQueries({ queryKey: ['customers'] });
+          nav(`/kunder/${c.id}`);
+        }} />
+    </>
+  );
+}
+
+// ============================================================================ Kunde
+
+export function CustomerPage() {
+  const { id = '' } = useParams();
+  const { orgId, isAdmin } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const customer = useQuery({ queryKey: ['customer', id], queryFn: () => q<Customer>(supabase.from('customers').select('*').eq('id', id).single()) });
+  const buildings = useQuery({
+    queryKey: ['buildings', id],
+    queryFn: () => q<Building[]>(supabase.from('buildings').select('*').eq('customer_id', id).is('deleted_at', null).order('name')),
+  });
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const c = customer.data;
+  if (customer.isLoading) return <Loader />;
+  if (!c) return <Text c="red">Fant ikke kunden</Text>;
+
+  return (
+    <>
+      <PageHeader title={c.name} crumbs={[{ label: 'Kunder', to: '/kunder' }]}
+        actions={<>
+          <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
+          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('kunden', async () => { await softDelete('customers', id); qc.invalidateQueries({ queryKey: ['customers'] }); nav('/kunder'); })}>Slett</Button>}
+        </>} />
+      <Grid>
+        <Grid.Col span={{ base: 12, md: 4 }}>
+          <Card withBorder>
+            <Stack gap={4}>
+              {[['Org.nr', c.org_no], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Notater', c.notes]]
+                .map(([k, v]) => <Text key={k} size="sm"><b>{k}:</b> {v || '–'}</Text>)}
+            </Stack>
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 8 }}>
+          <Card withBorder>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Bygg</Title>
+              <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt bygg</Button>
+            </Group>
+            <Table highlightOnHover>
+              <Table.Tbody>
+                {(buildings.data ?? []).map((b) => (
+                  <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/bygg/${b.id}`)}>
+                    <Table.Td fw={500}>{b.name}</Table.Td>
+                    <Table.Td>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '–'}</Table.Td>
+                  </Table.Tr>
+                ))}
+                {(buildings.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen bygg</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </Card>
+        </Grid.Col>
+      </Grid>
+      <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger kunde" fields={customerFields} initial={pick(c, customerFields)}
+        onSubmit={async (v) => { await updateRow('customers', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['customer', id] }); qc.invalidateQueries({ queryKey: ['customers'] }); }} />
+      <FormModal opened={adding} onClose={() => setAdding(false)} title="Nytt bygg" fields={buildingFields} initial={pick(null, buildingFields)}
+        onSubmit={async (v) => { await insertRow('buildings', orgId, { ...blanksToNull(v), customer_id: id }); qc.invalidateQueries({ queryKey: ['buildings', id] }); }} />
+    </>
+  );
+}
+
+// ============================================================================ Bygg
+
+export function BuildingPage() {
+  const { id = '' } = useParams();
+  const { orgId, isAdmin } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const building = useQuery({
+    queryKey: ['building', id],
+    queryFn: () => q<Building & { customers: Customer }>(supabase.from('buildings').select('*, customers(*)').eq('id', id).single()),
+  });
+  const installations = useQuery({
+    queryKey: ['installations', 'building', id],
+    queryFn: () => q<InstallationWithPlace[]>(supabase.from('installations').select('*').eq('building_id', id).is('deleted_at', null).order('discipline')),
+  });
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const b = building.data;
+  if (building.isLoading) return <Loader />;
+  if (!b) return <Text c="red">Fant ikke bygget</Text>;
+
+  return (
+    <>
+      <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers.name, to: `/kunder/${b.customer_id}` }]}
+        subtitle={[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', ')}
+        actions={<>
+          <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
+          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}
+        </>} />
+      <Card withBorder>
+        <Group justify="space-between" mb="xs">
+          <Title order={4}>Anlegg</Title>
+          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt anlegg</Button>
+        </Group>
+        <Table highlightOnHover>
+          <Table.Thead><Table.Tr><Table.Th>Fag</Table.Th><Table.Th>Navn</Table.Th><Table.Th>Produsent/modell</Table.Th><Table.Th>Plassering</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {(installations.data ?? []).map((i) => (
+              <Table.Tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/anlegg/${i.id}`)}>
+                <Table.Td><Badge variant="light">{disciplineLabel(i.discipline)}</Badge></Table.Td>
+                <Table.Td fw={500}>{i.name}</Table.Td>
+                <Table.Td>{[i.manufacturer, i.model].filter(Boolean).join(' ') || '–'}</Table.Td>
+                <Table.Td>{i.location ?? '–'}</Table.Td>
+              </Table.Tr>
+            ))}
+            {(installations.data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen anlegg</Text></Table.Td></Table.Tr>}
+          </Table.Tbody>
+        </Table>
+      </Card>
+      <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger bygg" fields={buildingFields} initial={pick(b, buildingFields)}
+        onSubmit={async (v) => { await updateRow('buildings', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['building', id] }); }} />
+      <FormModal opened={adding} onClose={() => setAdding(false)} title="Nytt anlegg" fields={installationFields}
+        initial={{ ...pick(null, installationFields), discipline: 'brannalarm' }}
+        onSubmit={async (v) => {
+          await insertRow('installations', orgId, { ...blanksToNull(v), building_id: id });
+          qc.invalidateQueries({ queryKey: ['installations'] });
+        }} />
+    </>
+  );
+}
+
+// ============================================================================ Anlegg
+
+export function InstallationPage() {
+  const { id = '' } = useParams();
+  const { isAdmin } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const profiles = useProfiles();
+  const inst = useQuery({
+    queryKey: ['installation', id],
+    queryFn: () => q<InstallationWithPlace>(supabase.from('installations').select(PLACE_SELECT).eq('id', id).single()),
+  });
+  const deviations = useQuery({
+    queryKey: ['deviations', 'installation', id],
+    queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', id).is('deleted_at', null).order('created_at', { ascending: false })),
+  });
+  const inspections = useQuery({
+    queryKey: ['inspections', id],
+    queryFn: () => q<Inspection[]>(supabase.from('inspections').select('*').eq('installation_id', id).is('deleted_at', null).order('started_at', { ascending: false })),
+  });
+  const tasks = useQuery({
+    queryKey: ['schedule', 'installation', id],
+    queryFn: () => q<ScheduleTask[]>(supabase.from('schedule_tasks').select('*').eq('installation_id', id).is('deleted_at', null).order('next_due')),
+  });
+  const [editing, setEditing] = useState(false);
+  const [task, setTask] = useState<ScheduleTask | 'new' | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const i = inst.data;
+  if (inst.isLoading) return <Loader />;
+  if (!i) return <Text c="red">Fant ikke anlegget</Text>;
+  const devs = (deviations.data ?? []).filter((d) => showClosed || d.status !== 'lukket');
+
+  return (
+    <>
+      <PageHeader title={i.name}
+        crumbs={[
+          { label: 'Kunder', to: '/kunder' },
+          ...(i.buildings?.customers ? [{ label: i.buildings.customers.name, to: `/kunder/${i.buildings.customers.id}` }] : []),
+          ...(i.buildings ? [{ label: i.buildings.name, to: `/bygg/${i.buildings.id}` }] : []),
+        ]}
+        subtitle={[disciplineLabel(i.discipline), [i.manufacturer, i.model].filter(Boolean).join(' '), i.serial_no && `S/N ${i.serial_no}`, i.location].filter(Boolean).join(' · ')}
+        actions={<>
+          <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
+          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('anlegget', async () => { await softDelete('installations', id); nav(i.buildings ? `/bygg/${i.buildings.id}` : '/kunder'); })}>Slett</Button>}
+        </>} />
+      <Grid>
+        <Grid.Col span={{ base: 12, lg: 7 }}>
+          <Card withBorder>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Avvik</Title>
+              <Button size="xs" variant="subtle" onClick={() => setShowClosed((s) => !s)}>{showClosed ? 'Skjul lukkede' : 'Vis lukkede'}</Button>
+            </Group>
+            <Table highlightOnHover>
+              <Table.Tbody>
+                {devs.map((d) => (
+                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
+                    <Table.Td w={60}>{devNumber(d)}</Table.Td><Table.Td>{d.title}</Table.Td>
+                    <Table.Td w={130}><SeverityBadge severity={d.severity} /></Table.Td>
+                    <Table.Td w={100}><StatusBadge status={d.status} /></Table.Td>
+                    <Table.Td w={100}>{fmtDate(d.due_date)}</Table.Td>
+                  </Table.Tr>
+                ))}
+                {devs.length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </Card>
+          <Card withBorder mt="md">
+            <Title order={4} mb="xs">Kontroller</Title>
+            <Table highlightOnHover>
+              <Table.Tbody>
+                {(inspections.data ?? []).map((k) => (
+                  <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                    <Table.Td>{k.title ?? 'Kontroll'}</Table.Td>
+                    <Table.Td>{k.status === 'fullfort' ? <Badge color="green" variant="light">Fullført</Badge> : <Badge color="gray" variant="light">Utkast</Badge>}</Table.Td>
+                    <Table.Td>{fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
+                    <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
+                  </Table.Tr>
+                ))}
+                {(inspections.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen kontroller. Kontroller utføres i appen.</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 5 }}>
+          <Card withBorder>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Årshjul</Title>
+              <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setTask('new')}>Ny oppgave</Button>
+            </Group>
+            <Stack gap="xs">
+              {(tasks.data ?? []).map((t) => {
+                const st = dueState(t.next_due);
+                return (
+                  <Group key={t.id} justify="space-between" wrap="nowrap">
+                    <div>
+                      <Anchor size="sm" onClick={() => setTask(t)}>{t.title}</Anchor>
+                      <Text size="xs" c="dimmed">Hver {t.interval_months}. mnd · {profileName(profiles.data, t.assigned_to)}{!t.active && ' · inaktiv'}</Text>
+                    </div>
+                    <Badge color={st === 'overdue' ? 'red' : st === 'soon' ? 'orange' : 'gray'} variant="light">{fmtDate(t.next_due)}</Badge>
+                  </Group>
+                );
+              })}
+              {(tasks.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen oppgaver i årshjulet</Text>}
+            </Stack>
+          </Card>
+          {i.description && <Card withBorder mt="md"><Title order={5}>Beskrivelse</Title><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{i.description}</Text></Card>}
+        </Grid.Col>
+      </Grid>
+      <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger anlegg" fields={installationFields} initial={pick(i, installationFields)}
+        onSubmit={async (v) => { await updateRow('installations', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['installation', id] }); qc.invalidateQueries({ queryKey: ['installations'] }); }} />
+      <ScheduleTaskModal task={task} fixedInstallation={i} onClose={() => setTask(null)} />
+    </>
+  );
+}

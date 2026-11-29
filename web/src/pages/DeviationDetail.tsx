@@ -1,0 +1,227 @@
+import {
+  Alert, Anchor, Button, Card, FileButton, Grid, Group, Loader, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
+} from '@mantine/core';
+import { DateInput } from '@mantine/dates';
+import { IconCamera, IconDeviceFloppy, IconTool } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk } from '../components/Ui';
+import { useMe } from '../lib/auth';
+import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
+import { SEVERITIES, STATUSES, devNumber, fmtDateTime, isOverdue, statusLabel } from '../lib/labels';
+import { uploadPhoto } from '../lib/photos';
+import { profileName, q, useProfiles } from '../lib/queries';
+import { supabase } from '../lib/supabase';
+import type { Attachment, Deviation, DeviationAction, DeviationStatus, DeviationWithPlace } from '../lib/types';
+import { DEVIATION_SELECT } from './Deviations';
+
+type Form = Pick<Deviation, 'title' | 'description' | 'action_text' | 'location' | 'severity' | 'cost_estimate' |
+  'responsible_profile_id' | 'responsible_text' | 'due_date'>;
+
+const toForm = (d: Deviation): Form => ({
+  title: d.title, description: d.description, action_text: d.action_text, location: d.location, severity: d.severity,
+  cost_estimate: d.cost_estimate, responsible_profile_id: d.responsible_profile_id, responsible_text: d.responsible_text, due_date: d.due_date,
+});
+
+export function DeviationDetailPage() {
+  const { id = '' } = useParams();
+  const { orgId, userId, isAdmin } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const profiles = useProfiles();
+
+  const dev = useQuery({
+    queryKey: ['deviation', id],
+    queryFn: () => q<DeviationWithPlace>(supabase.from('deviations').select(DEVIATION_SELECT).eq('id', id).single()),
+  });
+  const actions = useQuery({
+    queryKey: ['deviation_actions', id],
+    queryFn: () => q<DeviationAction[]>(supabase.from('deviation_actions').select('*').eq('deviation_id', id).is('deleted_at', null).order('performed_at', { ascending: false })),
+  });
+  const photos = useQuery({
+    queryKey: ['deviation_photos', id],
+    queryFn: async () => {
+      const before = await q<Attachment[]>(supabase.from('attachments').select('*').eq('deviation_id', id).is('deleted_at', null).order('created_at'));
+      const actionIds = (actions.data ?? []).map((a) => a.id);
+      const after = actionIds.length
+        ? await q<Attachment[]>(supabase.from('attachments').select('*').in('deviation_action_id', actionIds).is('deleted_at', null).order('created_at'))
+        : [];
+      return { before, after };
+    },
+    enabled: actions.isSuccess,
+  });
+
+  const [form, setForm] = useState<Form | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionOpen, setActionOpen] = useState(false);
+
+  useEffect(() => { if (dev.data) setForm(toForm(dev.data)); }, [dev.data]);
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['deviation', id] });
+    qc.invalidateQueries({ queryKey: ['deviation_actions', id] });
+    qc.invalidateQueries({ queryKey: ['deviation_photos', id] });
+    qc.invalidateQueries({ queryKey: ['deviations'] });
+  };
+
+  if (dev.isLoading || !form) return <Loader />;
+  if (dev.error || !dev.data) return <Text c="red">Fant ikke avviket</Text>;
+  const d = dev.data;
+  const inst = d.installations;
+  const changed = JSON.stringify(form) !== JSON.stringify(toForm(d));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
+
+  async function save() {
+    if (!form!.title?.trim()) { notifyError('Tittel må fylles ut'); return; }
+    setSaving(true);
+    try {
+      await updateRow('deviations', id, blanksToNull({ ...form! }));
+      notifyOk('Avviket er lagret');
+      refresh();
+    } catch (e) { notifyError(e); } finally { setSaving(false); }
+  }
+
+  const staff = (profiles.data ?? []).filter((p) => p.role !== 'kunde' && p.active).map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+
+  return (
+    <>
+      <PageHeader
+        title={`Avvik ${devNumber(d)} – ${d.title}`}
+        crumbs={[
+          { label: 'Avvik', to: '/avvik' },
+          ...(inst?.buildings?.customers ? [{ label: inst.buildings.customers.name, to: `/kunder/${inst.buildings.customers.id}` }] : []),
+          ...(inst?.buildings ? [{ label: inst.buildings.name, to: `/bygg/${inst.buildings.id}` }] : []),
+          ...(inst ? [{ label: inst.name, to: `/anlegg/${inst.id}` }] : []),
+        ]}
+        actions={<>
+          <StatusBadge status={d.status} /> <SeverityBadge severity={d.severity} />
+          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); nav('/avvik'); })}>Slett</Button>}
+        </>}
+      />
+      {isOverdue(d) && <Alert color="red" mb="md">Fristen ({dayjs(d.due_date).format('DD.MM.YYYY')}) er passert.</Alert>}
+      <Grid>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <Card withBorder>
+            <Stack gap="sm">
+              <TextInput label="Tittel" required value={form.title ?? ''} onChange={(e) => set('title', e.currentTarget.value)} />
+              <Textarea label="Beskrivelse" autosize minRows={3} value={form.description ?? ''} onChange={(e) => set('description', e.currentTarget.value)} />
+              <Textarea label="Foreslått tiltak" autosize minRows={2} value={form.action_text ?? ''} onChange={(e) => set('action_text', e.currentTarget.value)} />
+              <TextInput label="Lokasjon" value={form.location ?? ''} onChange={(e) => set('location', e.currentTarget.value)} />
+              <Group grow>
+                <Select label="Alvorlighetsgrad" data={SEVERITIES} value={String(form.severity)} allowDeselect={false}
+                  onChange={(v) => set('severity', Number(v ?? 2))} />
+                <NumberInput label="Kostnadsestimat (kr)" thousandSeparator=" " decimalSeparator="," min={0}
+                  value={form.cost_estimate ?? ''} onChange={(v) => set('cost_estimate', v === '' ? null : Number(v))} />
+              </Group>
+              <Group grow>
+                <Select label="Ansvarlig (bruker)" data={staff} clearable searchable value={form.responsible_profile_id}
+                  onChange={(v) => set('responsible_profile_id', v)} />
+                <TextInput label="Ansvarlig (fritekst)" placeholder="F.eks. kundens driftsleder" value={form.responsible_text ?? ''}
+                  onChange={(e) => set('responsible_text', e.currentTarget.value)} />
+              </Group>
+              <DateInput label="Frist" valueFormat="DD.MM.YYYY" clearable value={form.due_date ? dayjs(form.due_date).toDate() : null}
+                onChange={(v) => set('due_date', v ? dayjs(v).format('YYYY-MM-DD') : null)} />
+              <Group justify="space-between">
+                <Text size="xs" c="dimmed">Opprettet {fmtDateTime(d.created_at)} · sist endret {fmtDateTime(d.updated_at)}</Text>
+                <Button leftSection={<IconDeviceFloppy size={16} />} disabled={!changed} loading={saving} onClick={save}>Lagre</Button>
+              </Group>
+            </Stack>
+          </Card>
+
+          <Card withBorder mt="md">
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Bilder (før)</Title>
+              <FileButton multiple accept="image/*" onChange={async (files) => {
+                try {
+                  for (const f of files) await uploadPhoto(orgId, { table: 'deviations', id }, f);
+                  notifyOk(`${files.length} bilde(r) lastet opp`);
+                  refresh();
+                } catch (e) { notifyError(e); }
+              }}>
+                {(props) => <Button {...props} variant="light" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
+              </FileButton>
+            </Group>
+            <PhotoGrid photos={photos.data?.before} />
+          </Card>
+        </Grid.Col>
+
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Card withBorder>
+            <Group justify="space-between" mb="sm">
+              <Title order={4}>Status og utbedring</Title>
+              <Button size="xs" leftSection={<IconTool size={14} />} onClick={() => setActionOpen(true)}>Registrer utbedring</Button>
+            </Group>
+            <Text size="sm">Status: <StatusBadge status={d.status} /></Text>
+            {d.closed_at && <Text size="sm" c="dimmed">Lukket {fmtDateTime(d.closed_at)} av {profileName(profiles.data, d.closed_by)}</Text>}
+            {d.inspection_id && (
+              <Text size="sm" mt="xs">Fra kontroll: <Anchor component={Link} to={`/kontroller/${d.inspection_id}`}>åpne kontrollen</Anchor></Text>
+            )}
+            <Title order={5} mt="md" mb="xs">Historikk</Title>
+            {(actions.data ?? []).length === 0 ? <Text c="dimmed" size="sm">Ingen registrerte utbedringer</Text> : (
+              <Timeline bulletSize={14} lineWidth={2}>
+                {actions.data!.map((a) => (
+                  <Timeline.Item key={a.id} title={a.new_status ? `Status → ${statusLabel(a.new_status)}` : 'Utbedring/merknad'}>
+                    <Text size="xs" c="dimmed">{fmtDateTime(a.performed_at)} · {profileName(profiles.data, a.performed_by)}</Text>
+                    {a.comment && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{a.comment}</Text>}
+                    {(photos.data?.after ?? []).some((p) => p.deviation_action_id === a.id) && (
+                      <div style={{ marginTop: 6 }}>
+                        <PhotoGrid photos={photos.data!.after.filter((p) => p.deviation_action_id === a.id)} />
+                      </div>
+                    )}
+                  </Timeline.Item>
+                ))}
+              </Timeline>
+            )}
+          </Card>
+        </Grid.Col>
+      </Grid>
+
+      <ActionModal opened={actionOpen} onClose={() => setActionOpen(false)} current={d.status}
+        onSubmit={async (comment, newStatus, files) => {
+          const action = await insertRow<DeviationAction>('deviation_actions', orgId, {
+            deviation_id: id, performed_by: userId, performed_at: new Date().toISOString(),
+            comment: comment.trim() || null, new_status: newStatus !== d.status ? newStatus : null,
+          });
+          if (newStatus !== d.status) await updateRow('deviations', id, statusPatch(d, newStatus, userId));
+          for (const f of files) await uploadPhoto(orgId, { table: 'deviation_actions', id: action.id }, f);
+          notifyOk('Utbedring registrert');
+          refresh();
+        }} />
+    </>
+  );
+}
+
+function ActionModal({ opened, onClose, current, onSubmit }: {
+  opened: boolean; onClose: () => void; current: DeviationStatus;
+  onSubmit: (comment: string, status: DeviationStatus, files: File[]) => Promise<void>;
+}) {
+  const [comment, setComment] = useState('');
+  const [status, setStatus] = useState<DeviationStatus>(current);
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (opened) { setComment(''); setStatus(current); setFiles([]); } }, [opened, current]);
+  return (
+    <Modal opened={opened} onClose={onClose} title="Registrer utbedring">
+      <Stack>
+        <Textarea label="Hva er gjort?" autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+        <Select label="Ny status" data={STATUSES} value={status} allowDeselect={false} onChange={(v) => setStatus((v as DeviationStatus) ?? current)} />
+        <Group>
+          <FileButton multiple accept="image/*" onChange={setFiles}>
+            {(props) => <Button {...props} variant="light" leftSection={<IconCamera size={16} />}>Velg bilder (etter)</Button>}
+          </FileButton>
+          <Text size="sm" c="dimmed">{files.length} valgt</Text>
+        </Group>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Avbryt</Button>
+          <Button loading={busy} disabled={!comment.trim() && status === current && files.length === 0}
+            onClick={async () => {
+              setBusy(true);
+              try { await onSubmit(comment, status, files); onClose(); } catch (e) { notifyError(e); } finally { setBusy(false); }
+            }}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
