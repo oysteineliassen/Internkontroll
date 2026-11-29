@@ -31,6 +31,7 @@ fun iosPlatformModule(config: AppConfig) = module {
     single<ImageProcessor> { IosImageProcessor() }
     single<SyncScheduler> { IosSyncScheduler(get()) }
     single<Settings>(SESSION_SETTINGS) { NSUserDefaultsSettings(NSUserDefaults(suiteName = "session")) }
+    single<Settings>(SUPABASE_SETTINGS) { NSUserDefaultsSettings(NSUserDefaults(suiteName = "supabase")) }
     single<Settings>(APP_SETTINGS) { NSUserDefaultsSettings(NSUserDefaults(suiteName = "settings")) }
 }
 

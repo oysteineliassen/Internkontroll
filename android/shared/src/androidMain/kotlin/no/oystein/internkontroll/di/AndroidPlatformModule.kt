@@ -27,6 +27,10 @@ fun androidPlatformModule(context: Context, config: AppConfig) = module {
     single<Settings>(SESSION_SETTINGS) {
         SharedPreferencesSettings(context.getSharedPreferences("session", Context.MODE_PRIVATE))
     }
+    single<Settings>(SUPABASE_SETTINGS) {
+        // Samme fil som supabase-kt brukte automatisk før, så innloggingen beholdes
+        SharedPreferencesSettings(context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE))
+    }
     single<Settings>(APP_SETTINGS) {
         SharedPreferencesSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
     }

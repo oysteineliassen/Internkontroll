@@ -2,7 +2,10 @@ package no.oystein.internkontroll.di
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.annotations.SupabaseInternal
+import com.russhwolf.settings.Settings
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.SettingsCodeVerifierCache
+import io.github.jan.supabase.auth.SettingsSessionManager
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
@@ -51,14 +54,16 @@ import org.koin.dsl.module
 /** Navn på de to innstillingsfilene plattformen må levere (som `Settings`). */
 val SESSION_SETTINGS = named("session")
 val APP_SETTINGS = named("settings")
+/** Der supabase-kt lagrer innloggingssesjonen (Android: samme fil som før). */
+val SUPABASE_SETTINGS = named("supabase")
 
 /*
  * Avhengigheter som er felles for Android og iPhone. Plattformmodulen
  * (androidMain/iosMain) leverer: AppConfig, AppDatabase, AttachmentFiles,
- * ImageProcessor, SyncScheduler og to Settings (SESSION_SETTINGS, APP_SETTINGS).
+ * ImageProcessor, SyncScheduler og tre Settings (SESSION_SETTINGS, APP_SETTINGS, SUPABASE_SETTINGS).
  */
 val sharedModule = module {
-    single { supabase(get()) }
+    single { supabase(get(), get(SUPABASE_SETTINGS)) }
     single { RoomLocalStore(get()) }
     single {
         SyncEngine(
@@ -99,17 +104,17 @@ val sharedModule = module {
     viewModelOf(::FormViewModel)
 }
 
-private fun supabase(config: AppConfig): SupabaseClient = try {
-    build(config.supabaseUrl, config.supabaseAnonKey, config.clientName)
+private fun supabase(config: AppConfig, settings: Settings): SupabaseClient = try {
+    build(config.supabaseUrl, config.supabaseAnonKey, config.clientName, settings)
 } catch (e: Exception) {
     // Ugyldig URL/nøkkel skal ikke krasje appen; innlogging feiler da med melding.
     println("Internkontroll: ugyldig Supabase-konfigurasjon: $e")
-    build("", "", config.clientName)
+    build("", "", config.clientName, settings)
 }
 
 // httpConfig er merket intern i supabase-kt; sjekk ved oppgradering av biblioteket.
 @OptIn(SupabaseInternal::class)
-private fun build(url: String, key: String, clientName: String): SupabaseClient = createSupabaseClient(
+private fun build(url: String, key: String, clientName: String, settings: Settings): SupabaseClient = createSupabaseClient(
     // Uten konfigurasjon brukes en plassholder; innloggingsskjermen viser da en advarsel.
     supabaseUrl = url.trimEnd('/').ifBlank { "https://ikke-konfigurert.supabase.co" },
     supabaseKey = key.ifBlank { "ikke-konfigurert" },
@@ -119,6 +124,9 @@ private fun build(url: String, key: String, clientName: String): SupabaseClient 
         // og appen fortsetter offline mot Room.
         alwaysAutoRefresh = true
         autoLoadFromStorage = true
+        // Eksplisitt lagring: standardoppsettet i supabase-kt krever automatisk Android-initialisering
+        sessionManager = SettingsSessionManager(settings)
+        codeVerifierCache = SettingsCodeVerifierCache(settings)
     }
     install(Postgrest)
     install(Storage)
