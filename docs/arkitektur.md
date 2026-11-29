@@ -230,18 +230,35 @@ Målet er at et avvik ikke skal kunne endres i appen og på web samtidig.
 
 Server-siden testes i `supabase/tests/rls_and_sync_test.sql`. Testene dekker RLS per rolle og org, LWW-triggeren, klemming av klokke, løpenummer, årshjul og storage-policyer.
 
-## 5. Android-struktur (plan)
+## 5. App-struktur (Android og iPhone)
+
+Appkoden er felles for Android og iPhone (Kotlin Multiplatform + Compose Multiplatform).
+Bare det som må snakke med telefonens system, er skrevet per plattform.
 
 ```
-android/app/src/main/java/no/oystein/internkontroll/
-  data/local/      Room: entities, DAO-er, Database, migrations
-  data/remote/     supabase-kt: DTO-er, RemoteSource-impl
-  data/repo/       Repositories (eneste skrivevei → dirty-merking)
-  sync/            SyncEngine (ren Kotlin), SyncWorker, AttachmentUploader, ImageCompressor
-  domain/          modeller, enums (Discipline, ResultValue, DeviationStatus …)
-  ui/              login, customers, buildings, installations, inspection, deviation, syncstatus
-  di/              Hilt-moduler
+android/sync-core/       synkmotor, bildekø, vedleggsmodell (ren Kotlin, enhetstester på JVM)
+android/shared/
+  src/commonMain/        felles for begge telefoner
+    data/local/          Room 2.7: entities, DAO-er, database (tx/clearAll), RoomLocalStore
+    data/remote/         supabase-kt: RemoteSource og fillagring
+    data/repo/           repositories (eneste skrivevei → dirty-merking), innlogging
+    sync/                SyncRunner, vedleggsfiler (okio), vedleggskø, synkstatus
+    ui/                  alle skjermer, navigasjon, tema (Compose Multiplatform)
+    di/SharedModule.kt   Koin-oppsett (erstatter Hilt)
+    platform/            grensesnitt plattformene fyller ut: AppConfig, ImageProcessor, SyncScheduler
+  src/androidMain/       Android: database, innstillinger, bildekomprimering, kamera/galleri
+  src/iosMain/           iPhone: database (medfølgende SQLite), innstillinger, UIKit-bilder,
+                         kamera/galleri (UIImagePickerController), MainViewController
+android/app/             Android-skallet: Application (startKoin), MainActivity, WorkManager, krasjlogg
 ```
+
+- **Database:** Samme databasefil og skjema som før flyttingen, så data på telefonen beholdes ved oppdatering. Android bruker sin innebygde SQLite, og iPhone bruker den medfølgende (`BundledSQLiteDriver`).
+- **Transaksjoner:** `db.tx { }` (useWriterConnection + immediateTransaction) erstatter Android-spesifikke `withTransaction`.
+- **ViewModels:** Rute-argumentene (id osv.) gis som `NavArgs` via `koinViewModel { parametersOf(...) }`.
+- **Synk:** Synk er manuell på begge telefoner. Android kjører den via WorkManager. iPhone kjører den i appens prosess; fullføring i bakgrunnen kommer i milepæl 3.
+- **Låste avvik:** Serveren låser synkede avvik både for `x-ik-client: android` og `x-ik-client: ios` (migrasjon 12).
+- **iPhone-bygg:** `ios-shared.yml` kompilerer den felles koden for iPhone og lager `Shared.framework` på en Mac hos GitHub.
+
 - Kamera: system-kamera via `ActivityResultContracts.TakePicture` i trinn 1, som er enklest og robust. CameraX kan komme senere ved behov.
 - Supabase URL og anon key leses fra `local.properties` til `BuildConfig`. De sjekkes ikke inn i git.
 

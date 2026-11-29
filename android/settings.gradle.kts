@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Internkontroll"
-include(":app", ":sync-core")
+include(":app", ":shared", ":sync-core")

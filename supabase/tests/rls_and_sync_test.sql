@@ -173,6 +173,14 @@ update public.deviations set title = 'Endret på web', status = 'apen', client_u
  where id = 'aaaaaaaa-0000-4000-8000-00000000d001';
 select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Endret på web',
                       'web kan endre alle felt på avvik');
+select set_config('request.headers', '{"x-ik-client":"ios"}', false);
+update public.deviations set title = 'iPhone-tittel', status = 'utbedret', client_updated_at = now() + interval '30 seconds'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d001';
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Endret på web',
+                      'låst avvik: iPhone-appen kan ikke endre tittel');
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'utbedret',
+                      'låst avvik: iPhone-appen kan endre status');
+select set_config('request.headers', '', false);
 
 -- Vedlegg må ha nøyaktig én eier
 do $$ begin

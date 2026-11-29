@@ -12,8 +12,10 @@ supabase/
   seed.sql         Organisasjon + én sjekklistemal per fag (MÅ KVALITETSSIKRES)
   tests/           Lokale databasetester (RLS, last-write-wins, løpenummer, årshjul)
 android/
-  sync-core/       Synkmotor og bildekø i ren Kotlin, med enhetstester
-  app/             Android-appen (Compose, Room, Hilt, WorkManager, supabase-kt)
+  sync-core/       Synkmotor og bildekø i ren Kotlin (Android + iPhone), med enhetstester
+  shared/          Felles app-kode for Android og iPhone: Room, supabase-kt, repositories,
+                   skjermer (Compose Multiplatform), Koin
+  app/             Android-skallet: Application, MainActivity, WorkManager, krasjlogg
 web/               Nettsiden (React, Vite, Mantine, supabase-js)
 supabase/functions/admin-users/   Edge Function for brukeradministrasjon fra nettsiden
 .github/workflows/ Bygg av APK (android.yml) og publisering av nettside (web.yml)

@@ -1,12 +1,13 @@
-# Kompilerer den felles kjernen (synk, bildekø, vedlegg) for iPhone på en Mac-maskin.
+# Kompilerer den felles koden (synk, database, skjermer) for iPhone på en Mac-maskin.
 # iOS-mål kan bare bygges på macOS. Dette sikrer at koden fortsatt virker på iPhone
-# mens resten av iPhone-appen bygges (milepæl 2 og 3).
-name: Felles kjerne for iPhone
+# mens iPhone-appen bygges (milepæl 3). Lager også Shared.framework for simulator.
+name: Felles kode for iPhone
 
 on:
   push:
     paths:
       - "android/sync-core/**"
+      - "android/shared/**"
       - "android/gradle/**"
       - "android/*.gradle.kts"
       - ".github/workflows/ios-shared.yml"
@@ -28,4 +29,8 @@ jobs:
       - name: Kompiler for iPhone (enhet + simulator) og kjør JVM-tester
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :sync-core:compileKotlinIosArm64 :sync-core:compileKotlinIosSimulatorArm64 :sync-core:compileKotlinIosX64 :sync-core:jvmTest
+          ./gradlew --no-daemon :sync-core:jvmTest \
+            :sync-core:compileKotlinIosArm64 :sync-core:compileKotlinIosSimulatorArm64 \
+            :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64 :shared:compileKotlinIosX64
+      - name: Lag Shared.framework (simulator)
+        run: ./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64

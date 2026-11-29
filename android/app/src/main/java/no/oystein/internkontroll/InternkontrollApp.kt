@@ -1,16 +1,23 @@
 package no.oystein.internkontroll
 
 import android.app.Application
-import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import dagger.hilt.android.HiltAndroidApp
-import no.oystein.internkontroll.sync.SyncScheduler
-import javax.inject.Inject
+import no.oystein.internkontroll.di.androidPlatformModule
+import no.oystein.internkontroll.di.sharedModule
+import no.oystein.internkontroll.platform.AppConfig
+import no.oystein.internkontroll.platform.SyncScheduler
+import no.oystein.internkontroll.sync.AndroidSyncScheduler
+import no.oystein.internkontroll.sync.SyncWorker
+import org.koin.android.ext.android.get
+import org.koin.android.ext.koin.androidContext
+import org.koin.androidx.workmanager.dsl.workerOf
+import org.koin.androidx.workmanager.factory.KoinWorkerFactory
+import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
+import org.koin.dsl.bind
+import org.koin.dsl.module
 
-@HiltAndroidApp
 class InternkontrollApp : Application(), Configuration.Provider {
-    @Inject lateinit var workerFactory: HiltWorkerFactory
-    @Inject lateinit var scheduler: SyncScheduler
 
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
@@ -19,11 +26,28 @@ class InternkontrollApp : Application(), Configuration.Provider {
     }
 
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+        get() = Configuration.Builder().setWorkerFactory(KoinWorkerFactory()).build()
 
     override fun onCreate() {
         super.onCreate()
+        val config = AppConfig(
+            supabaseUrl = BuildConfig.SUPABASE_URL,
+            supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY,
+            clientName = "android",
+        )
+        // Robolectric-tester lager ny Application per test; Koin startes bare én gang per prosess.
+        if (GlobalContext.getOrNull() == null) startKoin {
+            androidContext(this@InternkontrollApp)
+            modules(
+                sharedModule,
+                androidPlatformModule(this@InternkontrollApp, config),
+                module {
+                    single { AndroidSyncScheduler(get()) } bind SyncScheduler::class
+                    workerOf(::SyncWorker)
+                },
+            )
+        }
         // Synk skjer kun manuelt. Fjern automatiske jobber fra tidligere versjoner.
-        runCatching { scheduler.cancelAutomatic() }
+        runCatching { get<AndroidSyncScheduler>().cancelAutomatic() }
     }
 }

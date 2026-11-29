@@ -39,7 +39,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- WorkManager initialiseres med Hilt-fabrikk i InternkontrollApp -->
+        <!-- WorkManager initialiseres med Koin-fabrikk i InternkontrollApp -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

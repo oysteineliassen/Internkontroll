@@ -1,0 +1,129 @@
+package no.oystein.internkontroll.di
+
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
+import no.oystein.internkontroll.data.local.RoomLocalStore
+import no.oystein.internkontroll.data.local.SYNC_TABLES
+import no.oystein.internkontroll.data.remote.SupabaseFileStorage
+import no.oystein.internkontroll.data.remote.SupabaseRemoteSource
+import no.oystein.internkontroll.data.repo.AttachmentRepository
+import no.oystein.internkontroll.data.repo.AuthRepository
+import no.oystein.internkontroll.data.repo.CurrentUser
+import no.oystein.internkontroll.data.repo.DeviationRepository
+import no.oystein.internkontroll.data.repo.FormRepository
+import no.oystein.internkontroll.data.repo.InspectionRepository
+import no.oystein.internkontroll.data.repo.LocalWriter
+import no.oystein.internkontroll.data.repo.MasterDataRepository
+import no.oystein.internkontroll.data.repo.SessionPrefs
+import no.oystein.internkontroll.platform.AppConfig
+import no.oystein.internkontroll.sync.AttachmentFiles
+import no.oystein.internkontroll.sync.AttachmentTransfer
+import no.oystein.internkontroll.sync.RoomAttachmentQueue
+import no.oystein.internkontroll.sync.SyncEngine
+import no.oystein.internkontroll.sync.SyncRunner
+import no.oystein.internkontroll.sync.SyncStatusRepository
+import no.oystein.internkontroll.ui.RootViewModel
+import no.oystein.internkontroll.ui.components.SyncBadgeViewModel
+import no.oystein.internkontroll.ui.deviation.DeviationViewModel
+import no.oystein.internkontroll.ui.forms.FormViewModel
+import no.oystein.internkontroll.ui.inspection.InspectionViewModel
+import no.oystein.internkontroll.ui.inspection.InstallationDetailViewModel
+import no.oystein.internkontroll.ui.login.LoginViewModel
+import no.oystein.internkontroll.ui.master.BuildingDetailViewModel
+import no.oystein.internkontroll.ui.master.BuildingEditViewModel
+import no.oystein.internkontroll.ui.master.CustomerDetailViewModel
+import no.oystein.internkontroll.ui.master.CustomerEditViewModel
+import no.oystein.internkontroll.ui.master.CustomerListViewModel
+import no.oystein.internkontroll.ui.master.InstallationEditViewModel
+import no.oystein.internkontroll.ui.sync.SyncStatusViewModel
+import no.oystein.internkontroll.ui.theme.ThemePrefs
+import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+
+/** Navn på de to innstillingsfilene plattformen må levere (som `Settings`). */
+val SESSION_SETTINGS = named("session")
+val APP_SETTINGS = named("settings")
+
+/*
+ * Avhengigheter som er felles for Android og iPhone. Plattformmodulen
+ * (androidMain/iosMain) leverer: AppConfig, AppDatabase, AttachmentFiles,
+ * ImageProcessor, SyncScheduler og to Settings (SESSION_SETTINGS, APP_SETTINGS).
+ */
+val sharedModule = module {
+    single { supabase(get()) }
+    single { RoomLocalStore(get()) }
+    single {
+        SyncEngine(
+            local = get<RoomLocalStore>(),
+            remote = SupabaseRemoteSource(get()),
+            tables = SYNC_TABLES,
+            files = AttachmentTransfer(RoomAttachmentQueue(get()), SupabaseFileStorage(get()), get<AttachmentFiles>()),
+        )
+    }
+    single { SessionPrefs(get(SESSION_SETTINGS)) }
+    single { ThemePrefs(get(APP_SETTINGS)) }
+
+    singleOf(::LocalWriter)
+    singleOf(::CurrentUser)
+    singleOf(::AuthRepository)
+    singleOf(::MasterDataRepository)
+    singleOf(::InspectionRepository)
+    singleOf(::DeviationRepository)
+    singleOf(::AttachmentRepository)
+    singleOf(::FormRepository)
+    singleOf(::SyncRunner)
+    singleOf(::SyncStatusRepository)
+
+    // ViewModels med rute-argumenter får NavArgs via parametersOf(...)
+    viewModelOf(::RootViewModel)
+    viewModelOf(::LoginViewModel)
+    viewModelOf(::SyncBadgeViewModel)
+    viewModelOf(::SyncStatusViewModel)
+    viewModelOf(::CustomerListViewModel)
+    viewModelOf(::CustomerDetailViewModel)
+    viewModelOf(::CustomerEditViewModel)
+    viewModelOf(::BuildingDetailViewModel)
+    viewModelOf(::BuildingEditViewModel)
+    viewModelOf(::InstallationEditViewModel)
+    viewModelOf(::InstallationDetailViewModel)
+    viewModelOf(::InspectionViewModel)
+    viewModelOf(::DeviationViewModel)
+    viewModelOf(::FormViewModel)
+}
+
+private fun supabase(config: AppConfig): SupabaseClient = try {
+    build(config.supabaseUrl, config.supabaseAnonKey, config.clientName)
+} catch (e: Exception) {
+    // Ugyldig URL/nøkkel skal ikke krasje appen; innlogging feiler da med melding.
+    println("Internkontroll: ugyldig Supabase-konfigurasjon: $e")
+    build("", "", config.clientName)
+}
+
+// httpConfig er merket intern i supabase-kt; sjekk ved oppgradering av biblioteket.
+@OptIn(SupabaseInternal::class)
+private fun build(url: String, key: String, clientName: String): SupabaseClient = createSupabaseClient(
+    // Uten konfigurasjon brukes en plassholder; innloggingsskjermen viser da en advarsel.
+    supabaseUrl = url.trimEnd('/').ifBlank { "https://ikke-konfigurert.supabase.co" },
+    supabaseKey = key.ifBlank { "ikke-konfigurert" },
+) {
+    install(Auth) {
+        // Sesjonen lagres og fornyes automatisk. Uten nett feiler fornyelsen stille,
+        // og appen fortsetter offline mot Room.
+        alwaysAutoRefresh = true
+        autoLoadFromStorage = true
+    }
+    install(Postgrest)
+    install(Storage)
+    // Serveren bruker denne til å låse synkede avvik for endring fra mobilappen.
+    httpConfig {
+        defaultRequest { header("x-ik-client", clientName) }
+    }
+}
