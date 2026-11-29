@@ -1,4 +1,5 @@
-import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Center, Group, Modal, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { sendPasswordEmail } from '../lib/passwordEmail';
 import { useState } from 'react';
 import { isConfigured, supabase } from '../lib/supabase';
 
@@ -7,6 +8,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,8 +32,37 @@ export function LoginPage() {
           <PasswordInput label="Passord" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
           {error && <Alert color="red">{error}</Alert>}
           <Button type="submit" loading={busy}>Logg inn</Button>
+          <Anchor size="sm" ta="center" component="button" type="button" onClick={() => setForgot(true)}>Glemt passord?</Anchor>
         </Stack>
       </Paper>
+      <ForgotModal opened={forgot} onClose={() => setForgot(false)} initialEmail={email} />
     </Center>
+  );
+}
+
+function ForgotModal({ opened, onClose, initialEmail }: { opened: boolean; onClose: () => void; initialEmail: string }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <Modal opened={opened} onClose={() => { setMsg(null); onClose(); }} title="Glemt passord">
+      <Stack>
+        <Text size="sm">Skriv inn e-posten din, så får du en lenke for å velge nytt passord.</Text>
+        <TextInput label="E-post" type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+        {msg && <Alert color={msg.ok ? 'green' : 'red'}>{msg.text}</Alert>}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Lukk</Button>
+          <Button loading={busy} disabled={!email.includes('@')} onClick={async () => {
+            setBusy(true);
+            try {
+              await sendPasswordEmail(email);
+              // Samme melding uansett om e-posten finnes (avslører ikke hvem som er bruker)
+              setMsg({ ok: true, text: 'Hvis e-posten er registrert, er det sendt en lenke. Sjekk også søppelpost.' });
+            } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+            setBusy(false);
+          }}>Send lenke</Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }

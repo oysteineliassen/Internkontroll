@@ -14,9 +14,15 @@ import { HashRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './lib/auth';
 import { ScopeProvider } from './lib/scope';
+import { isPasswordLink, passwordLinkError } from './lib/passwordEmail';
+import { SetPasswordPage } from './pages/SetPassword';
 import './index.css';
 
 dayjs.locale('nb');
+
+// Passordlenke fra e-post: håndteres før ruteren, som ellers ville tolket #access_token=… som en rute.
+const linkError = passwordLinkError();
+const passwordMode = isPasswordLink() || linkError != null;
 
 const theme = createTheme({
   primaryColor: 'blue',
@@ -37,14 +43,14 @@ createRoot(document.getElementById('root')!).render(
         <ModalsProvider>
           <Notifications position="top-right" />
           <QueryClientProvider client={queryClient}>
-            <AuthProvider>
+            {passwordMode ? <SetPasswordPage initialError={linkError} /> : <AuthProvider>
               <ScopeProvider>
                 {/* HashRouter: fungerer på GitHub Pages uten serveroppsett */}
                 <HashRouter>
                   <App />
                 </HashRouter>
               </ScopeProvider>
-            </AuthProvider>
+            </AuthProvider>}
           </QueryClientProvider>
         </ModalsProvider>
       </DatesProvider>

@@ -337,7 +337,7 @@ data class DeviationEntity(
     @SerialName("description") val description: String? = null,
     @SerialName("action_text") val actionText: String? = null,
     @SerialName("location") val location: String? = null,
-    /** 1 = lav, 2 = middels, 3 = høy (mest alvorlig). */
+    /** 1 = bør utbedres, 2 = må utbedres, 3 = haster (mest alvorlig). */
     @SerialName("severity") val severity: Int = 2,
     @SerialName("cost_estimate") val costEstimate: Double? = null,
     @SerialName("responsible_profile_id") val responsibleProfileId: String? = null,
@@ -547,9 +547,9 @@ enum class Discipline(val key: String, val label: String) {
 
 object Severity {
     fun label(value: Int) = when (value) {
-        1 -> "1 – Lav"
-        2 -> "2 – Middels"
-        3 -> "3 – Høy"
+        1 -> "1 – Bør utbedres"
+        2 -> "2 – Må utbedres"
+        3 -> "3 – Haster"
         else -> value.toString()
     }
 }

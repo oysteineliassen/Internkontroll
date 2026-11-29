@@ -11,3 +11,9 @@ sql_paths = ["./seed.sql"]
 
 [storage]
 enabled = true
+
+# E-postmal for «velg passord» (info-e-post og glemt passord). Brukes av Supabase CLI.
+# I dashboardet: Authentication → Emails → Templates → Reset Password (lim inn filen).
+[auth.email.template.recovery]
+subject = "Internkontroll – velg passord"
+content_path = "./supabase/email-templates/sett-passord.html"

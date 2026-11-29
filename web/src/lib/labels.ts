@@ -19,11 +19,11 @@ export const STATUSES: { value: DeviationStatus; label: string; color: string }[
 export const statusLabel = (s: string) => STATUSES.find((x) => x.value === s)?.label ?? s;
 export const statusColor = (s: string) => STATUSES.find((x) => x.value === s)?.color ?? 'gray';
 
-/** 1 = lav, 2 = middels, 3 = høy (mest alvorlig). */
+/** 1 = bør utbedres, 2 = må utbedres, 3 = haster (mest alvorlig). */
 export const SEVERITIES = [
-  { value: '1', label: '1 – Lav', color: 'gray' },
-  { value: '2', label: '2 – Middels', color: 'orange' },
-  { value: '3', label: '3 – Høy', color: 'red' },
+  { value: '1', label: '1 – Bør utbedres', color: 'gray' },
+  { value: '2', label: '2 – Må utbedres', color: 'orange' },
+  { value: '3', label: '3 – Haster', color: 'red' },
 ];
 export const severityLabel = (n: number) => SEVERITIES.find((x) => x.value === String(n))?.label ?? String(n);
 export const severityColor = (n: number) => SEVERITIES.find((x) => x.value === String(n))?.color ?? 'gray';

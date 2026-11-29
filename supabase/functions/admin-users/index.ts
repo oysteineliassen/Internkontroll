@@ -1,7 +1,8 @@
 // Supabase Edge Function: brukeradministrasjon for admin på nettsiden.
 //
 // Handlinger (POST JSON):
-//   { action: "create", email, password, full_name, role }  → oppretter bruker i samme org som admin
+//   { action: "create", email, password?, full_name, role } → oppretter bruker i samme org som admin.
+//        Uten passord settes et tilfeldig passord; brukeren velger eget via info-e-posten.
 //   { action: "set_password", user_id, password }           → nytt passord for bruker i samme org
 //
 // Kalleren må være innlogget admin. Service role-nøkkelen finnes bare her på serveren
@@ -41,10 +42,11 @@ Deno.serve(async (req) => {
     const email = String(body.email ?? '').trim().toLowerCase();
     const role = body.role === 'admin' ? 'admin' : 'tekniker';
     if (!email.includes('@')) return json({ error: 'Ugyldig e-post' }, 400);
-    if (String(body.password ?? '').length < 8) return json({ error: 'Passordet må ha minst 8 tegn' }, 400);
+    const password = body.password ? String(body.password) : crypto.randomUUID() + crypto.randomUUID();
+    if (password.length < 8) return json({ error: 'Passordet må ha minst 8 tegn' }, 400);
     const { data, error } = await admin.auth.admin.createUser({
       email,
-      password: body.password,
+      password,
       email_confirm: true,
       user_metadata: { full_name: body.full_name ?? email },
       // Leses av triggeren handle_new_user → profil i riktig org og rolle

@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ScopeChip } from '../components/ClientTree';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
-import { devNumber, dueState, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
+import { devNumber, dueState, fmtDate, fmtMoney, isOverdue, severityLabel } from '../lib/labels';
 import { placeLabel, q, useInstallationsWithPlace } from '../lib/queries';
 import { inScope, scopeLink, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -91,9 +91,9 @@ export function DashboardPage() {
       <Title order={3} mb="sm">Avvik</Title>
       <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} mb="xl">
         <Tile tone={stats.open.length ? 'alert' : undefined} value={stats.open.length} label="Åpne" sub={`Kostnad: ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen,utbedret')} />
-        <Tile value={stats.sev3.length} label="3 – Høy" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&alvor=3')} />
-        <Tile value={stats.sev2.length} label="2 – Middels" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev2))}`} onClick={() => toDev('status=apen,utbedret&alvor=2')} />
-        <Tile value={stats.sev1.length} label="1 – Lav" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev1))}`} onClick={() => toDev('status=apen,utbedret&alvor=1')} />
+        <Tile value={stats.sev3.length} label={severityLabel(3)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&alvor=3')} />
+        <Tile value={stats.sev2.length} label={severityLabel(2)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev2))}`} onClick={() => toDev('status=apen,utbedret&alvor=2')} />
+        <Tile value={stats.sev1.length} label={severityLabel(1)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev1))}`} onClick={() => toDev('status=apen,utbedret&alvor=1')} />
         <Tile tone={stats.overdue.length ? 'warn' : undefined} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen,utbedret&forfalt=1')} />
         <Tile value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=lukket')} />
       </SimpleGrid>

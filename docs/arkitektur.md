@@ -7,7 +7,7 @@
 | # | Spørsmål | Beslutning |
 |---|---|---|
 | 1 | Elektro: ett fag eller FEK/FBE | **Ett fag `elektro`**. Malen viser til FEL (forskrift om elektriske lavspenningsanlegg) og FSE (forskrift om sikkerhet ved arbeid i og drift av elektriske anlegg). Flere elektromaler kan legges til ved behov. |
-| 2 | Alvorlighetsgrad | **1 = lav, 2 = middels, 3 = høy** (mest alvorlig) |
+| 2 | Alvorlighetsgrad | **1 = bør utbedres, 2 = må utbedres, 3 = haster** (mest alvorlig). Samme navn som i Norik. |
 | 3 | Tekniker og kunder/bygg/anlegg | Kan opprette og endre, ikke slette |
 | 4 | Lukke avvik | Tekniker kan sette status *lukket* |
 | 5 | Gjenåpne fullført kontroll | Både admin og tekniker |

@@ -1,12 +1,14 @@
-import { Alert, Badge, Button, Card, Code, Loader, Table, Text } from '@mantine/core';
-import { IconPlus } from '@tabler/icons-react';
+import { Alert, Badge, Button, Card, Checkbox, Code, Group, Loader, Table, Text } from '@mantine/core';
+import { modals } from '@mantine/modals';
+import { IconMail, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, notifyOk } from '../components/Ui';
+import { PageHeader, notifyError, notifyOk } from '../components/Ui';
 import { useAuth } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, roleLabel } from '../lib/labels';
+import { sendPasswordEmail } from '../lib/passwordEmail';
 import { useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
@@ -23,11 +25,22 @@ async function adminUsers(body: Record<string, unknown>) {
   return data;
 }
 
+/** Send info-e-post til flere; returnerer antall sendt og feil per e-post. */
+export async function sendInfoEmails(emails: string[]): Promise<{ sent: number; failed: { email: string; error: string }[] }> {
+  let sent = 0;
+  const failed: { email: string; error: string }[] = [];
+  for (const email of emails) {
+    try { await sendPasswordEmail(email); sent++; } catch (e) { failed.push({ email, error: e instanceof Error ? e.message : String(e) }); }
+  }
+  return { sent, failed };
+}
+
 const createFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
   { key: 'email', label: 'E-post', type: 'text', required: true },
-  { key: 'password', label: 'Startpassord', type: 'text', required: true, description: 'Minst 8 tegn. Gi det til brukeren.' },
   { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true },
+  { key: 'send_info', label: 'Send info-e-post nå (brukeren velger passord selv)', type: 'checkbox' },
+  { key: 'password', label: 'Startpassord (valgfritt)', type: 'text', description: 'Kun hvis du ikke sender info-e-post. Minst 8 tegn.' },
 ];
 const editFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
@@ -44,44 +57,94 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [pw, setPw] = useState<Profile | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['profiles'] });
+
+  const list = profiles.data ?? [];
+  const allSelected = list.length > 0 && selected.length === list.length;
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  function confirmSend() {
+    const targets = list.filter((p) => selected.includes(p.id) && p.email);
+    modals.openConfirmModal({
+      title: 'Bekreft utsending av e-post',
+      children: (
+        <Text size="sm">
+          Brukerne får en e-post med lenke til å velge passord, og informasjon om hvordan de logger inn på nettsiden og i appen.
+          <br /><br />Sende info-e-post til {targets.length === 1 ? targets[0].email : `${targets.length} brukere`}?
+        </Text>
+      ),
+      labels: { confirm: 'Send', cancel: 'Avbryt' },
+      onConfirm: async () => {
+        setSending(true);
+        const { sent, failed } = await sendInfoEmails(targets.map((p) => p.email!));
+        setSending(false);
+        if (sent) notifyOk(`Info-e-post sendt til ${sent} bruker${sent === 1 ? '' : 'e'}`);
+        if (failed.length) notifyError(new Error(failed.map((f) => `${f.email}: ${f.error}`).join('\n')));
+        setSelected([]);
+      },
+    });
+  }
 
   return (
     <>
-      <PageHeader title="Brukere" subtitle="Admin og teknikere i firmaet"
-        actions={<Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny bruker</Button>} />
+      <PageHeader title="Brukere" subtitle={`${list.length} brukere`}
+        actions={<>
+          <Button variant="default" leftSection={<IconMail size={16} />} disabled={selected.length === 0} loading={sending} onClick={confirmSend}>
+            Send info-e-post{selected.length ? ` (${selected.length})` : ''}
+          </Button>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny bruker</Button>
+        </>} />
       <Alert color="gray" mb="md">
-        Nye brukere logger inn med e-post og startpassord i appen og på nettsiden. Deaktiverte brukere mister tilgang til data.
+        Info-e-posten inneholder en lenke der brukeren velger passord selv. Den samme lenken brukes ved «Glemt passord?».
+        Deaktiverte brukere mister tilgang til data.
       </Alert>
       {profiles.isLoading ? <Loader /> : (
         <Card withBorder p={0}>
-          <Table>
-            <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>E-post</Table.Th><Table.Th>Telefon</Table.Th><Table.Th>Rolle</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-            <Table.Tbody>
-              {(profiles.data ?? []).map((p) => (
-                <Table.Tr key={p.id}>
-                  <Table.Td fw={500}>{p.full_name ?? '–'}</Table.Td><Table.Td>{p.email}</Table.Td><Table.Td>{p.phone ?? '–'}</Table.Td>
-                  <Table.Td><Badge variant="light" color={p.role === 'admin' ? 'blue' : 'gray'}>{roleLabel(p.role)}</Badge></Table.Td>
-                  <Table.Td>{p.active ? <Badge color="green" variant="dot">Aktiv</Badge> : <Badge color="red" variant="dot">Deaktivert</Badge>}</Table.Td>
-                  <Table.Td>
-                    <Button size="compact-xs" variant="subtle" onClick={() => setEditing(p)}>Rediger</Button>
-                    <Button size="compact-xs" variant="subtle" onClick={() => setPw(p)}>Nytt passord</Button>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+          <Table.ScrollContainer minWidth={700}>
+            <Table highlightOnHover>
+              <Table.Thead><Table.Tr>
+                <Table.Th w={40}><Checkbox aria-label="Velg alle" checked={allSelected} indeterminate={selected.length > 0 && !allSelected}
+                  onChange={() => setSelected(allSelected ? [] : list.map((p) => p.id))} /></Table.Th>
+                <Table.Th>Navn</Table.Th><Table.Th>E-post</Table.Th><Table.Th>Telefon</Table.Th><Table.Th>Rolle</Table.Th><Table.Th>Status</Table.Th><Table.Th />
+              </Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {list.map((p) => (
+                  <Table.Tr key={p.id} bg={selected.includes(p.id) ? 'var(--mantine-primary-color-light)' : undefined}>
+                    <Table.Td><Checkbox aria-label={`Velg ${p.full_name ?? p.email}`} checked={selected.includes(p.id)} onChange={() => toggle(p.id)} /></Table.Td>
+                    <Table.Td fw={500}>{p.full_name ?? '–'}</Table.Td><Table.Td>{p.email}</Table.Td><Table.Td>{p.phone ?? '–'}</Table.Td>
+                    <Table.Td><Badge variant="light" color={p.role === 'admin' ? 'blue' : 'gray'}>{roleLabel(p.role)}</Badge></Table.Td>
+                    <Table.Td>{p.active ? <Badge color="green" variant="dot">Aktiv</Badge> : <Badge color="red" variant="dot">Deaktivert</Badge>}</Table.Td>
+                    <Table.Td>
+                      <Group gap={4} wrap="nowrap">
+                        <Button size="compact-xs" variant="subtle" onClick={() => setEditing(p)}>Rediger</Button>
+                        <Button size="compact-xs" variant="subtle" onClick={() => setPw(p)}>Sett passord</Button>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
         </Card>
       )}
-      <Text size="xs" c="dimmed" mt="md">Krever Edge Function <Code>admin-users</Code> for å opprette brukere og sette passord.</Text>
+      <Text size="xs" c="dimmed" mt="md">«Ny bruker» og «Sett passord» krever Edge Function <Code>admin-users</Code>. Info-e-post krever at e-post er satt opp i Supabase (se README).</Text>
 
       <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny bruker" fields={createFields}
-        initial={{ full_name: '', email: '', password: '', role: 'tekniker' }} submitLabel="Opprett"
+        initial={{ full_name: '', email: '', password: '', role: 'tekniker', send_info: true }} submitLabel="Opprett"
         onSubmit={async (v) => {
-          if (String(v.password).length < 8) throw new Error('Passordet må ha minst 8 tegn');
-          await adminUsers({ action: 'create', ...v });
-          notifyOk('Brukeren er opprettet');
+          const password = String(v.password ?? '').trim();
+          if (!v.send_info && password.length < 8) throw new Error('Velg «Send info-e-post» eller oppgi et startpassord på minst 8 tegn');
+          if (password && password.length < 8) throw new Error('Passordet må ha minst 8 tegn');
+          await adminUsers({ action: 'create', full_name: v.full_name, email: v.email, role: v.role, password: password || undefined });
           refresh();
+          if (v.send_info) {
+            try { await sendPasswordEmail(String(v.email)); notifyOk('Brukeren er opprettet, og info-e-post er sendt'); }
+            catch (e) { notifyError(new Error(`Brukeren er opprettet, men e-posten feilet: ${e instanceof Error ? e.message : e}`)); }
+          } else {
+            notifyOk('Brukeren er opprettet');
+          }
         }} />
       <FormModal opened={editing != null} onClose={() => setEditing(null)} title="Rediger bruker" fields={editFields}
         initial={{ full_name: editing?.full_name ?? '', phone: editing?.phone ?? '', role: editing?.role, active: editing?.active }}
@@ -90,7 +153,7 @@ export function UsersPage() {
           await updateRow('profiles', editing!.id, blanksToNull(v));
           refresh();
         }} />
-      <FormModal opened={pw != null} onClose={() => setPw(null)} title={`Nytt passord for ${pw?.full_name ?? pw?.email}`} fields={passwordFields}
+      <FormModal opened={pw != null} onClose={() => setPw(null)} title={`Sett passord for ${pw?.full_name ?? pw?.email}`} fields={passwordFields}
         initial={{ password: '' }}
         onSubmit={async (v) => {
           if (String(v.password).length < 8) throw new Error('Passordet må ha minst 8 tegn');

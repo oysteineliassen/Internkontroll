@@ -1,0 +1,27 @@
+<!--
+  Mal for Supabase: Authentication → Emails → Templates → «Reset Password».
+  Emne (Subject): Internkontroll – velg passord
+  Brukes både til info-e-post for nye brukere og ved «Glemt passord?».
+  Bytt ut FIRMANAVN før du limer inn.
+-->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 560px; margin: 0 auto; color: #1f2933;">
+  <div style="background: #1b4f72; color: #ffffff; padding: 24px; text-align: center; font-size: 26px;">Internkontroll</div>
+  <div style="padding: 24px; font-size: 16px; line-height: 1.5;">
+    <p>Hei!</p>
+    <p>Du er registrert som bruker av internkontrollsystemet til <b>FIRMANAVN</b>, eller du har bedt om nytt passord.</p>
+    <p>Trykk på knappen for å velge passord:</p>
+    <p style="text-align: center; margin: 28px 0;">
+      <a href="{{ .ConfirmationURL }}"
+         style="background: #1b4f72; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; display: inline-block;">
+        Velg passord
+      </a>
+    </p>
+    <p>Når passordet er valgt, logger du inn med e-postadressen din ({{ .Email }}) og passordet:</p>
+    <ul>
+      <li><b>På PC:</b> på nettsiden du kommer til etter at passordet er lagret</li>
+      <li><b>På telefon:</b> i Internkontroll-appen (Android)</li>
+    </ul>
+    <p style="color: #6b7280; font-size: 14px;">Lenken virker én gang og utløper etter en stund. Har du ikke bedt om dette, kan du se bort fra e-posten.</p>
+    <p>Mvh<br />FIRMANAVN</p>
+  </div>
+</div>

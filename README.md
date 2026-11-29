@@ -134,6 +134,23 @@ en servernøkkel som ikke kan ligge i nettleseren.
 
 Med CLI gjør du det samme med `supabase functions deploy admin-users`.
 
+### Info-e-post og «Glemt passord?» (én gang)
+
+På **Brukere** kan du krysse av brukere og trykke **Send info-e-post**. De får da en e-post med lenke der de velger passord selv.
+Samme e-post sendes ved **Glemt passord?** på innloggingssiden. Supabase sender e-posten. Slik setter du det opp:
+
+1. **Lenkeadresse:** Gå til **Authentication → URL Configuration** i Supabase.
+   - Sett **Site URL** til nettsidens adresse, f.eks. `https://oysteineliassen.github.io/Internkontroll/`.
+   - Legg samme adresse inn under **Redirect URLs**.
+2. **Norsk tekst:** Gå til **Authentication → Emails → Templates → Reset Password**.
+   - Sett emnet til `Internkontroll – velg passord`.
+   - Lim inn `supabase/email-templates/sett-passord.html`, og bytt ut FIRMANAVN.
+3. **Egen e-posttjeneste (SMTP) – nødvendig for vanlig bruk.** Supabase sin innebygde e-post sender bare til
+   e-postadresser som er medlemmer av Supabase-organisasjonen din, og bare noen få e-poster i timen.
+   - Gå til **Authentication → Emails → SMTP Settings** og legg inn SMTP fra en e-posttjeneste.
+   - Eksempler er e-posten deres i Microsoft 365/Google Workspace, eller en tjeneste som Brevo eller Resend.
+   - Bruk en avsender på firmadomenet, f.eks. `post@firma.no`.
+
 ### Kjøre nettsiden lokalt (valgfritt)
 
 ```bash
