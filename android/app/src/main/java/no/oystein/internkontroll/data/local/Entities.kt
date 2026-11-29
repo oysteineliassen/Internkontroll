@@ -1,5 +1,6 @@
 package no.oystein.internkontroll.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -270,7 +271,15 @@ data class InspectionEntity(
     @SerialName("schedule_task_id") val scheduleTaskId: String? = null,
     @SerialName("title") val title: String? = null,
     @SerialName("performed_by") val performedBy: String? = null,
-    @SerialName("started_at") val startedAt: String,
+    /** null for kontroller som er planlagt fra nettsiden og ikke startet ennå. */
+    @SerialName("started_at") val startedAt: String? = null,
+    /** Kontrollnummer – tildeles av server. */
+    @SerialName("number") val number: Long? = null,
+    @SerialName("planned_year") val plannedYear: Int? = null,
+    @SerialName("planned_month") val plannedMonth: Int? = null,
+    @SerialName("planned_date") val plannedDate: String? = null,
+    /** Beskjed til teknikeren fra planleggingen på nettsiden. */
+    @SerialName("comment") val comment: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
     @SerialName("status") val status: String = InspectionStatus.UTKAST,
     @SerialName("summary") val summary: String? = null,
@@ -337,8 +346,11 @@ data class DeviationEntity(
     @SerialName("description") val description: String? = null,
     @SerialName("action_text") val actionText: String? = null,
     @SerialName("location") val location: String? = null,
-    /** 1 = bør utbedres, 2 = må utbedres, 3 = haster (mest alvorlig). */
-    @SerialName("severity") val severity: Int = 2,
+    /** avvik | observasjon | anbefaling */
+    @ColumnInfo(defaultValue = "avvik")
+    @SerialName("kind") val kind: String = "avvik",
+    /** 3 = haster, 2 = må utbedres, 1 = bør utbedres, null = «Annet» (ikke gradert). */
+    @SerialName("severity") val severity: Int? = null,
     @SerialName("cost_estimate") val costEstimate: Double? = null,
     @SerialName("responsible_profile_id") val responsibleProfileId: String? = null,
     @SerialName("responsible_text") val responsibleText: String? = null,
@@ -429,6 +441,7 @@ data class AttachmentEntity(
     @SerialName("deviation_action_id") val deviationActionId: String? = null,
     @SerialName("installation_id") val installationId: String? = null,
     @SerialName("asset_item_id") val assetItemId: String? = null,
+    @SerialName("building_id") val buildingId: String? = null,
     @SerialName("kind") val kind: String = "foto",
     @SerialName("storage_path") val storagePath: String,
     @SerialName("mime_type") val mimeType: String = "image/jpeg",
@@ -498,6 +511,7 @@ data class SyncRunEntity(
 // ---------------------------------------------------------------- konstanter
 
 object InspectionStatus {
+    const val PLANLAGT = "planlagt"
     const val UTKAST = "utkast"
     const val FULLFORT = "fullfort"
 }
@@ -545,11 +559,30 @@ enum class Discipline(val key: String, val label: String) {
     }
 }
 
-object Severity {
-    fun label(value: Int) = when (value) {
-        1 -> "1 – Bør utbedres"
-        2 -> "2 – Må utbedres"
-        3 -> "3 – Haster"
-        else -> value.toString()
+/** Kategori på avvik (som i Norik): grad 3/2/1, «Annet» (ikke gradert), observasjon og anbefaling. */
+enum class DeviationCategory(val label: String, val kind: String, val severity: Int?) {
+    HASTER("3 – Haster", "avvik", 3),
+    MA_UTBEDRES("2 – Må utbedres", "avvik", 2),
+    BOR_UTBEDRES("1 – Bør utbedres", "avvik", 1),
+    ANNET("Annet (ikke gradert)", "avvik", null),
+    OBSERVASJON("Observasjon", "observasjon", null),
+    ANBEFALING("Anbefaling", "anbefaling", null);
+
+    companion object {
+        fun of(kind: String?, severity: Int?): DeviationCategory = when (kind) {
+            "observasjon" -> OBSERVASJON
+            "anbefaling" -> ANBEFALING
+            else -> when (severity) { 3 -> HASTER; 2 -> MA_UTBEDRES; 1 -> BOR_UTBEDRES; else -> ANNET }
+        }
     }
 }
+
+val DeviationEntity.category: DeviationCategory get() = DeviationCategory.of(kind, severity)
+
+private val MONTHS = listOf("januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember")
+
+/** «mars 2027» / dato for planlagt kontroll. */
+val InspectionEntity.plannedLabel: String
+    get() = plannedDate?.let { runCatching { java.time.LocalDate.parse(it).let { d -> "%02d.%02d.%d".format(d.dayOfMonth, d.monthValue, d.year) } }.getOrNull() }
+        ?: plannedYear?.let { y -> listOfNotNull(plannedMonth?.let { MONTHS.getOrNull(it - 1) }, y.toString()).joinToString(" ") }
+        ?: "–"

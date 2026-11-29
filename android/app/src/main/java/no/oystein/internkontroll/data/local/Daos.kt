@@ -183,7 +183,7 @@ interface InspectionDao {
     @Upsert
     suspend fun upsert(entity: InspectionEntity)
 
-    @Query("SELECT * FROM inspections WHERE installationId = :installationId AND deletedAt IS NULL ORDER BY startedAt DESC")
+    @Query("SELECT * FROM inspections WHERE installationId = :installationId AND deletedAt IS NULL ORDER BY CASE status WHEN 'planlagt' THEN 0 WHEN 'utkast' THEN 1 ELSE 2 END, COALESCE(startedAt, plannedDate, createdAt) DESC")
     fun observeForInstallation(installationId: String): Flow<List<InspectionEntity>>
 
     @Query("SELECT * FROM inspections WHERE id = :id")
@@ -222,7 +222,7 @@ interface DeviationDao {
     @Upsert
     suspend fun upsert(entity: DeviationEntity)
 
-    @Query("SELECT * FROM deviations WHERE installationId = :installationId AND deletedAt IS NULL AND status != 'lukket' ORDER BY severity DESC, createdAt DESC")
+    @Query("SELECT * FROM deviations WHERE installationId = :installationId AND deletedAt IS NULL AND status != 'lukket' ORDER BY CASE kind WHEN 'avvik' THEN 1 ELSE 0 END DESC, COALESCE(severity, 0) DESC, createdAt DESC")
     fun observeOpenForInstallation(installationId: String): Flow<List<DeviationEntity>>
 
     @Query("SELECT * FROM deviations WHERE inspectionId = :inspectionId AND deletedAt IS NULL")
@@ -281,6 +281,9 @@ interface AttachmentDao {
 
     @Query("SELECT a.* FROM attachments a JOIN inspection_results r ON a.inspectionResultId = r.id WHERE r.inspectionId = :inspectionId AND a.deletedAt IS NULL ORDER BY a.createdAt")
     fun observeForInspection(inspectionId: String): Flow<List<AttachmentEntity>>
+
+    @Query("SELECT * FROM attachments WHERE buildingId = :buildingId AND kind = 'forside' AND deletedAt IS NULL ORDER BY createdAt DESC")
+    fun observeCoversForBuilding(buildingId: String): Flow<List<AttachmentEntity>>
 
     @Query("SELECT * FROM attachments WHERE deviationId = :deviationId AND deletedAt IS NULL ORDER BY createdAt")
     fun observeForDeviation(deviationId: String): Flow<List<AttachmentEntity>>

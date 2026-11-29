@@ -1,8 +1,20 @@
 import { Document, Font, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
-import { devNumber, disciplineLabel, fmtMoney, severityLabel, statusLabel } from '../labels';
-import type { ReportData, ReportDeviation, ReportPhoto } from './types';
+import type { ReactNode } from 'react';
+import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, statusLabel } from '../labels';
+import type { ReportData, ReportDeviation, ReportPerson, ReportPhoto } from './types';
+
+/*
+ * Kontrollrapport – oppbygd som rapportene fra Norik:
+ *   1. Forside (forsidebilde av bygget, type kontroll, kunde/bygg, kontrollør, kontrollnummer, logo)
+ *   2. Opplysninger (oppdragsgiver, objekt, kontrollforetak, kontrollør, kontroll, sammendrag) – tomme felt utelates.
+ *      Anleggsinformasjon er et eget vedlegg (trinn B).
+ *   3. Oversikt (avvik per kategori, lukket/åpne)
+ *   4. Avvik – ett per side
+ *   5. Sjekkliste
+ * «UTKAST» på skrå over alle sider når kontrollen ikke er fullført.
+ */
 
 /** DejaVu Sans dekker æøå og tegn som Ω, ≥, ≤, °, Δ (standardfontene i PDF gjør ikke det). */
 export function registerReportFonts(regular: string, bold: string) {
@@ -10,225 +22,337 @@ export function registerReportFonts(regular: string, bold: string) {
   Font.registerHyphenationCallback((word) => [word]); // ikke del ord
 }
 
-const C = { primary: '#1b4f72', text: '#1f2933', dim: '#6b7280', line: '#d9dee3', soft: '#f2f5f8', ok: '#2e7d32', avvik: '#c62828', ia: '#616161' };
-const SEV = { 3: '#c62828', 2: '#e65100', 1: '#616161' } as Record<number, string>;
+const C = { primary: '#1b4f72', text: '#1f2933', dim: '#6b7280', line: '#d9dee3', soft: '#f2f5f8', row: '#f7f8fa', ok: '#2e7d32', avvik: '#c62828', ia: '#616161' };
+const CAT_COLOR: Record<string, string> = { '3': '#c62828', '2': '#e65100', '1': '#b7950b', annet: '#616161', observasjon: '#1565c0', anbefaling: '#00796b' };
 
 const s = StyleSheet.create({
-  page: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, paddingTop: 78, paddingBottom: 48, paddingHorizontal: 36 },
-  header: { position: 'absolute', top: 24, left: 36, right: 36, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line, paddingBottom: 8 },
-  logo: { maxHeight: 38, maxWidth: 160, objectFit: 'contain' },
-  orgName: { fontSize: 13, fontWeight: 'bold', color: C.primary },
-  headerRight: { alignItems: 'flex-end', fontSize: 8, color: C.dim },
+  page: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, paddingTop: 96, paddingBottom: 50, paddingHorizontal: 40 },
+  // Topptekst (sider etter forsiden): seksjonstittel + kunde/bygg til venstre, logo til høyre
+  header: { position: 'absolute', top: 28, left: 40, right: 40, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  headerTitle: { fontSize: 22, color: C.text },
+  headerSub: { fontSize: 8.5, color: C.dim, marginTop: 2 },
+  logo: { maxHeight: 34, maxWidth: 150, objectFit: 'contain' },
+  logoText: { fontSize: 12, fontWeight: 'bold', color: C.primary },
   // A4 = 841,89 pt høy; «bottom» virker ikke for faste elementer, derfor «top»
-  footer: { position: 'absolute', top: 806, left: 36, right: 36, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7.5, color: C.dim, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6 },
-  h1: { fontSize: 18, fontWeight: 'bold', color: C.primary, marginBottom: 4 },
-  h2: { fontSize: 12, fontWeight: 'bold', color: C.primary, marginTop: 14, marginBottom: 6 },
-  sub: { color: C.dim, marginBottom: 10 },
-  draft: { backgroundColor: '#fff4e5', color: '#8a4b00', padding: 6, marginBottom: 8, fontWeight: 'bold' },
-  infoGrid: { flexDirection: 'row', gap: 10 },
-  infoBox: { flex: 1, borderWidth: 1, borderColor: C.line, borderRadius: 3, padding: 8 },
-  infoLabel: { fontSize: 7.5, color: C.dim, textTransform: 'uppercase', marginTop: 3 },
-  stats: { flexDirection: 'row', gap: 6, marginTop: 4 },
-  stat: { flex: 1, backgroundColor: C.soft, borderRadius: 3, padding: 6, alignItems: 'center' },
-  statNum: { fontSize: 15, fontWeight: 'bold' },
-  section: { backgroundColor: C.soft, fontWeight: 'bold', color: C.primary, paddingVertical: 3, paddingHorizontal: 4, marginTop: 4 },
-  thead: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.text, paddingVertical: 3, fontWeight: 'bold', fontSize: 8 },
-  row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: C.line, paddingVertical: 4 },
-  cNr: { width: 22 }, cText: { flex: 1, paddingRight: 6 }, cRes: { width: 44 }, cMeas: { width: 82, paddingRight: 4 }, cCom: { width: 130 },
-  badge: { fontSize: 7.5, fontWeight: 'bold', color: '#fff', paddingVertical: 1, paddingHorizontal: 3, borderRadius: 2, alignSelf: 'flex-start' },
-  ref: { fontSize: 7.5, color: C.dim },
-  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  photo: { width: 160, height: 120, objectFit: 'cover', borderRadius: 2 },
-  card: { borderWidth: 1, borderColor: C.line, borderRadius: 3, padding: 8, marginBottom: 8 },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  kv: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 4 },
+  footer: { position: 'absolute', top: 808, left: 40, right: 40, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7.5, color: '#9aa1a9', borderTopWidth: 0.5, borderTopColor: C.line, paddingTop: 5 },
+  watermark: { position: 'absolute', top: 360, left: 90, fontSize: 96, color: '#e53935', opacity: 0.35, transform: 'rotate(-40deg)' },
+  // Forside
+  coverPage: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, padding: 0 },
+  coverImage: { width: '100%', height: 360, objectFit: 'cover' },
+  coverBand: { width: '100%', height: 360, backgroundColor: C.primary, justifyContent: 'center', alignItems: 'center' },
+  coverBody: { paddingHorizontal: 40, paddingTop: 70 },
+  coverKicker: { fontSize: 17, color: '#9aa1a9' },
+  coverTitle: { fontSize: 30, marginTop: 2 },
+  coverPlace: { fontSize: 16, color: C.dim, marginTop: 14 },
+  coverMeta: { marginTop: 50, borderTopWidth: 0.5, borderTopColor: C.line, borderStyle: 'dashed', paddingTop: 10, fontSize: 8.5, color: C.dim },
+  coverLogo: { position: 'absolute', top: 750, left: 40, width: 180, height: 44, objectFit: 'contain', objectPosition: 'left' },
+  // Innhold
+  h2: { fontSize: 13, marginTop: 14, marginBottom: 4 },
+  section: { borderBottomWidth: 0.5, borderBottomColor: C.line, paddingBottom: 3, marginTop: 14, marginBottom: 6, fontSize: 10 },
+  kvRow: { flexDirection: 'row', marginBottom: 5 },
+  kvKey: { width: 170, color: C.dim },
+  kvVal: { flex: 1 },
+  table: { borderTopWidth: 0.5, borderTopColor: C.line },
+  th: { flexDirection: 'row', paddingVertical: 4, fontSize: 8, color: C.dim, borderBottomWidth: 0.5, borderBottomColor: C.line },
+  tr: { flexDirection: 'row', paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: C.line },
+  groupRow: { flexDirection: 'row', paddingVertical: 4, backgroundColor: C.soft, borderBottomWidth: 0.5, borderBottomColor: C.line },
+  totalRow: { flexDirection: 'row', paddingVertical: 5, backgroundColor: '#dfe3e8', fontWeight: 'bold' },
+  num: { width: 46, textAlign: 'center' },
+  badge: { fontSize: 7.5, fontWeight: 'bold', color: '#fff', paddingVertical: 1.5, paddingHorizontal: 4, borderRadius: 2, alignSelf: 'flex-start' },
   small: { fontSize: 8, color: C.dim },
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  photo: { width: 250, height: 188, objectFit: 'cover', borderRadius: 2 },
 });
 
-const d = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY') : '–');
-const dt = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY HH:mm') : '–');
+const d = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY') : null);
+const dt = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY HH:mm') : null);
+const nr = (n: number | null | undefined) => (n != null ? String(n) : 'Ny');
 const RES = { ok: ['OK', C.ok], avvik: ['Avvik', C.avvik], ia: ['IA', C.ia] } as const;
 
-function measurement(r: ReportData['results'][number]): string {
-  if (r.measurement_type === 'none') return '';
-  const v = r.measurement_type === 'number' ? (r.measured_value != null ? `${String(r.measured_value).replace('.', ',')} ${r.measurement_unit ?? ''}` : '–') : (r.measured_text ?? '–');
-  const lim = [r.limit_min != null ? `≥ ${r.limit_min}` : null, r.limit_max != null ? `≤ ${r.limit_max}` : null].filter(Boolean).join(', ');
-  return lim ? `${v}\n(krav ${lim})` : v; // vises med <Lines>
-}
-
-/**
- * Fritekst med linjeskift: én <Text> per linje. (react-pdf feiler på «\n» med egendefinert font.)
- * Tomme linjer beholdes som luft.
- */
+/** Fritekst med linjeskift: én <Text> per linje (react-pdf feiler på «\n» med egendefinert font). */
 function Lines({ text, style }: { text: string | null | undefined; style?: Style | Style[] }) {
   if (!text) return null;
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  return <View>{lines.map((l, i) => <Text key={i} style={style}>{l === '' ? ' ' : l}</Text>)}</View>;
+}
+
+/** Nøkkel/verdi-rad – utelates når verdien er tom (som i Norik). */
+function KV({ k, v }: { k: string; v: string | number | null | undefined }) {
+  if (v == null || String(v).trim() === '') return null;
   return (
-    <View>
-      {lines.map((l, i) => <Text key={i} style={style}>{l === '' ? ' ' : l}</Text>)}
+    <View style={s.kvRow} wrap={false}>
+      <Text style={s.kvKey}>{k}:</Text>
+      <View style={s.kvVal}><Lines text={String(v)} /></View>
+    </View>
+  );
+}
+
+/** Seksjon som bare vises når minst én rad har verdi. */
+function KVSection({ title, rows }: { title: string; rows: [string, string | number | null | undefined][] }) {
+  const filled = rows.filter(([, v]) => v != null && String(v).trim() !== '');
+  if (!filled.length) return null;
+  // Korte seksjoner holdes samlet (ikke overskrift alene nederst på siden)
+  return (
+    <View wrap={filled.length > 12}>
+      <Text style={s.section} minPresenceAhead={40}>{title}</Text>
+      {filled.map(([k, v]) => <KV key={k} k={k} v={v} />)}
     </View>
   );
 }
 
 function Photos({ photos }: { photos: ReportPhoto[] }) {
   if (!photos.length) return null;
+  return <View style={s.photos}>{photos.map((p, i) => <Image key={i} src={p.src} style={s.photo} />)}</View>;
+}
+
+const personLine = (p: ReportPerson | null) =>
+  p ? [p.name, p.certificate, [p.phone && `Tlf: ${p.phone}`, p.email && `E-post: ${p.email}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : null;
+
+/** Felles ramme for innholdssider: topptekst, bunntekst og evt. «UTKAST». */
+function ContentPage({ data, title, children }: { data: ReportData; title: string; children: ReactNode }) {
+  const draft = data.inspection.status !== 'fullfort';
   return (
-    <View style={s.photos}>
-      {photos.map((p, i) => <Image key={i} src={p.src} style={s.photo} />)}
+    <Page size="A4" style={s.page}>
+      <View style={s.header} fixed>
+        <View>
+          <Text style={s.headerTitle}>{title}</Text>
+          <Text style={s.headerSub}>{data.customer?.name ?? ''}</Text>
+          <Text style={s.headerSub}>{data.building?.name ?? ''}</Text>
+        </View>
+        {data.org.logo ? <Image src={data.org.logo} style={s.logo} /> : <Text style={s.logoText}>{data.org.name}</Text>}
+      </View>
+      <View style={s.footer} fixed>
+        <Text>{dt(data.generatedAt)} · {data.org.name}</Text>
+        <Text render={({ pageNumber, totalPages }) => `${pageNumber}/${totalPages}`} />
+      </View>
+      {children}
+      {draft && <Text style={s.watermark} fixed>UTKAST</Text>}
+    </Page>
+  );
+}
+
+function CoverPage({ data }: { data: ReportData }) {
+  const k = data.inspection;
+  return (
+    <Page size="A4" style={s.coverPage}>
+      {data.cover
+        ? <Image src={data.cover} style={s.coverImage} />
+        : <View style={s.coverBand}><Text style={{ color: '#ffffff', fontSize: 22 }}>{data.org.name}</Text></View>}
+      <View style={s.coverBody}>
+        <Text style={s.coverKicker}>Kontrollrapport</Text>
+        <Text style={s.coverTitle}>{k.title}</Text>
+        <Text style={s.coverPlace}>{data.customer?.name ?? ''}</Text>
+        <Text style={{ fontSize: 16, color: C.dim }}>{data.building?.name ?? ''}</Text>
+        <View style={s.coverMeta}>
+          {k.performedBy && <Text>Kontrollør: {personLine(k.performedBy)}</Text>}
+          <Text style={{ marginTop: 6 }}>Kontrollnummer: {nr(k.number)}{d(k.completedAt ?? k.startedAt ?? k.plannedDate) ? ` · Dato: ${d(k.completedAt ?? k.startedAt ?? k.plannedDate)}` : ''}</Text>
+        </View>
+      </View>
+      {data.org.logo
+        ? <Image src={data.org.logo} style={s.coverLogo} />
+        : <Text style={[s.logoText, { position: 'absolute', top: 770, left: 40 }]}>{data.org.name}</Text>}
+      {k.status !== 'fullfort' && <Text style={s.watermark}>UTKAST</Text>}
+    </Page>
+  );
+}
+
+function InfoPage({ data }: { data: ReportData }) {
+  const { customer: c, building: b, installation: i, org, inspection: k } = data;
+  return (
+    <ContentPage data={data} title="Opplysninger">
+      <Text style={s.h2}>{placeTitle(data)}</Text>
+      <KVSection title="Oppdragsgiver" rows={[
+        ['Navn', c?.name], ['Org.nr', c?.orgNo], ['Adresse', c?.address],
+        ['Kontaktperson', c?.contactName], ['Telefon', c?.contactPhone], ['E-post', c?.contactEmail],
+      ]} />
+      <KVSection title="Kontrollobjekt" rows={[['Bygg', b?.name], ['Adresse', b?.address], ['Postnr/sted', b?.postal], ['Gnr/bnr', b?.gnrBnr]]} />
+      <KVSection title="Kontrollforetak" rows={[['Navn', org.name], ['Org.nr', org.orgNo], ['Adresse', org.address], ['Telefon', org.phone], ['E-post', org.email]]} />
+      <KVSection title="Kontrollør" rows={[
+        ['Navn', k.performedBy?.name], ['Sertifikat', k.performedBy?.certificate], ['E-post', k.performedBy?.email],
+        ['Telefonnr', k.performedBy?.phone], ['Observatør', k.observer?.name],
+      ]} />
+      {/* Anleggsinformasjon kommer som eget vedlegg (trinn B), ikke her */}
+      <KVSection title="Kontroll" rows={[
+        ['Type kontroll', disciplineLabel(i.discipline)],
+        ['Kontrollnummer', nr(k.number)], ['Kontrolldato', d(k.completedAt ?? k.startedAt ?? k.plannedDate)],
+        ['Referansenivå forskrift/norm', k.regulationLevel],
+        ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
+      ]} />
+      <KVSection title="Sammendrag/konklusjon på kontrollen" rows={[
+        ['Formål/hensikt', k.purpose], ['Konklusjon', k.conclusion], ['Tilstand', k.condition], ['Kommentar', k.comment],
+      ]} />
+      {k.declaration && (
+        <View>
+          <Text style={s.section} minPresenceAhead={40}>Kontrollerklæring</Text>
+          <Lines text={k.declaration} />
+        </View>
+      )}
+    </ContentPage>
+  );
+}
+
+/** Oversikt: grad 3/2/1 og «Annet» (ikke gradert + observasjoner + anbefalinger). */
+const CAT_COLS = [
+  { value: '3', label: 'Haster', cats: ['3'] },
+  { value: '2', label: 'Må utb.', cats: ['2'] },
+  { value: '1', label: 'Bør utb.', cats: ['1'] },
+  { value: 'annet', label: 'Annet', cats: ['annet', 'observasjon', 'anbefaling'] },
+];
+
+/** «Brannalarm, AutroSafe» – unngå å gjenta faget når anleggsnavnet allerede starter med det. */
+const placeTitle = (data: ReportData) => {
+  const fag = disciplineLabel(data.installation.discipline);
+  return data.installation.name.toLowerCase().startsWith(fag.toLowerCase()) ? data.installation.name : `${fag}, ${data.installation.name}`;
+};
+
+function OverviewPage({ data }: { data: ReportData }) {
+  const all = [...data.deviations, ...data.previousOpen];
+  const count = (list: ReportDeviation[], cats: string[]) => list.filter((x) => cats.includes(categoryOf(x))).length;
+  const closed = (list: ReportDeviation[]) => list.filter((x) => x.status === 'lukket').length;
+  const open = (list: ReportDeviation[]) => list.length - closed(list);
+  const counts = { ok: 0, avvik: 0, ia: 0, none: 0 };
+  data.results.forEach((r) => { counts[r.result ?? 'none']++; });
+  const Row = ({ label, list, style, indent }: { label: string; list: ReportDeviation[]; style: Style; indent?: boolean }) => (
+    <View style={style}>
+      <Text style={{ flex: 1, paddingLeft: indent ? 10 : 4 }}>{label}</Text>
+      {CAT_COLS.map((c) => <Text key={c.value} style={s.num}>{count(list, c.cats)}</Text>)}
+      <Text style={s.num}>{closed(list)}</Text>
+      <Text style={s.num}>{open(list)}</Text>
     </View>
   );
-}
-
-function Info({ label, children }: { label: string; children: string | null | undefined }) {
   return (
-    <>
-      <Text style={s.infoLabel}>{label}</Text>
-      <Text>{(children || '–').replace(/\s*\n\s*/g, ', ')}</Text>
-    </>
+    <ContentPage data={data} title="Oversikt">
+      <Text style={s.h2}>Avvik</Text>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1, paddingLeft: 4 }} />
+          {CAT_COLS.map((c) => <Text key={c.value} style={[s.num, { color: CAT_COLOR[c.value] }]}>{c.label}</Text>)}
+          <Text style={s.num}>Lukket</Text>
+          <Text style={s.num}>Åpne</Text>
+        </View>
+        <Row label={disciplineLabel(data.installation.discipline)} list={all} style={s.groupRow} />
+        <Row label={data.installation.name} list={all} style={s.tr} indent />
+        <Row label="Totalt antall avvik" list={all} style={s.totalRow} />
+      </View>
+      <Text style={[s.small, { marginTop: 6 }]}>
+        Haster = grad 3 · Må utb. = må utbedres (grad 2) · Bør utb. = bør utbedres (grad 1) · Annet = ikke gradert, observasjoner og anbefalinger
+      </Text>
+      {data.previousOpen.length > 0 && (
+        <Text style={[s.small, { marginTop: 4 }]}>
+          Inkluderer {data.previousOpen.length} åpne avvik fra tidligere kontroller.
+        </Text>
+      )}
+      <Text style={s.h2}>Sjekkliste</Text>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={{ flex: 1, paddingLeft: 4 }}>Sjekkpunkter</Text>
+          <Text style={s.num}>OK</Text><Text style={s.num}>Avvik</Text><Text style={s.num}>IA</Text><Text style={s.num}>Ikke besvart</Text>
+        </View>
+        <View style={s.tr}>
+          <Text style={{ flex: 1, paddingLeft: 4 }}>{data.installation.name}</Text>
+          <Text style={s.num}>{counts.ok}</Text><Text style={s.num}>{counts.avvik}</Text><Text style={s.num}>{counts.ia}</Text><Text style={s.num}>{counts.none}</Text>
+        </View>
+      </View>
+    </ContentPage>
   );
 }
 
-function DeviationCard({ dev }: { dev: ReportDeviation }) {
+function DeviationPage({ data, dev, previous }: { data: ReportData; dev: ReportDeviation; previous?: boolean }) {
+  const cat = categoryInfo(dev);
+  const kindTitle = dev.kind === 'observasjon' ? 'Observasjon' : dev.kind === 'anbefaling' ? 'Anbefaling' : 'Avvik';
   return (
-    <View style={s.card} wrap={dev.photos.length + dev.actions.reduce((n, a) => n + a.photos.length, 0) > 2}>
-      <View style={s.cardHead}>
-        <Text style={{ fontWeight: 'bold', fontSize: 10, flex: 1 }}>Avvik {devNumber(dev)}: {dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
-        <Text style={[s.badge, { backgroundColor: SEV[dev.severity] ?? C.ia }]}>{severityLabel(dev.severity)}</Text>
+    <ContentPage data={data} title={kindTitle}>
+      <Text style={s.h2}>{placeTitle(data)}</Text>
+      {previous && <Text style={[s.small, { marginBottom: 6 }]}>Åpent avvik fra tidligere kontroll (registrert {d(dev.created_at)})</Text>}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, marginBottom: 8 }}>
+        <Text>Id: {nr(dev.number)}</Text>
+        <Text style={[s.badge, { backgroundColor: CAT_COLOR[cat.value] }]}>{cat.label}</Text>
       </View>
-      <View style={s.kv}>
-        <Text>Status: <Text style={{ fontWeight: 'bold' }}>{statusLabel(dev.status)}</Text></Text>
-        <Text>Frist: {d(dev.due_date)}</Text>
-        <Text>Ansvarlig: {dev.responsibleName ?? dev.responsible_text ?? '–'}</Text>
-        {dev.cost_estimate != null && <Text>Kostnadsestimat: {fmtMoney(dev.cost_estimate)}</Text>}
-        {dev.location && <Text>Lokasjon: {dev.location}</Text>}
-        <Text>Registrert: {d(dev.created_at)}</Text>
-      </View>
+      <Text style={{ fontSize: 11, fontWeight: 'bold', marginBottom: 4 }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
       <Lines text={dev.description} />
+      <View style={{ marginTop: 8 }}>
+        <KV k="Status" v={statusLabel(dev.status)} />
+        <KV k="Frist" v={d(dev.due_date)} />
+        <KV k="Ansvarlig" v={dev.responsibleName ?? dev.responsible_text} />
+        <KV k="Kostnadsestimat" v={dev.cost_estimate != null ? fmtMoney(dev.cost_estimate) : null} />
+        <KV k="Lokasjon" v={dev.location} />
+        <KV k="Sjekkpunkt" v={dev.fromCheckpoint} />
+        <KV k="Registrert" v={d(dev.created_at)} />
+        <KV k="Lukket" v={d(dev.closed_at)} />
+      </View>
       {dev.action_text && (
-        <View style={{ marginTop: 3 }}>
-          <Text style={{ fontWeight: 'bold' }}>Tiltak:</Text>
+        <View style={{ marginTop: 6 }}>
+          <Text style={{ fontWeight: 'bold' }}>Tiltak</Text>
           <Lines text={dev.action_text} />
         </View>
       )}
       <Photos photos={dev.photos} />
+      {dev.actions.length > 0 && <Text style={s.section}>Utbedringer</Text>}
       {dev.actions.map((a, i) => (
-        <View key={i} style={{ marginTop: 5, paddingTop: 4, borderTopWidth: 0.5, borderTopColor: C.line }}>
+        <View key={i} style={{ marginBottom: 8 }} wrap={false}>
           <Text style={s.small}>{dt(a.performedAt)} · {a.by}{a.newStatus ? ` · status → ${statusLabel(a.newStatus)}` : ''}</Text>
           <Lines text={a.comment} />
           <Photos photos={a.photos} />
         </View>
       ))}
-    </View>
+    </ContentPage>
+  );
+}
+
+function ChecklistPage({ data }: { data: ReportData }) {
+  let lastSection: string | null = null;
+  return (
+    <ContentPage data={data} title="Sjekkliste">
+      <Text style={s.h2}>{placeTitle(data)}</Text>
+      <View style={s.th} fixed>
+        <Text style={{ flex: 1, paddingLeft: 4 }}>Prosedyre</Text>
+        <Text style={{ width: 110 }}>Måling</Text>
+        <Text style={{ width: 50, textAlign: 'right', paddingRight: 4 }}>Status</Text>
+      </View>
+      {data.results.map((r, idx) => {
+        const header = r.section && r.section !== lastSection ? r.section : null;
+        lastSection = r.section;
+        const res = r.result ? RES[r.result] : null;
+        const meas = r.measurement_type === 'none' ? null
+          : r.measurement_type === 'number'
+            ? (r.measured_value != null ? `${String(r.measured_value).replace('.', ',')} ${r.measurement_unit ?? ''}` : null)
+            : r.measured_text;
+        const lim = [r.limit_min != null ? `≥ ${r.limit_min}` : null, r.limit_max != null ? `≤ ${r.limit_max}` : null].filter(Boolean).join(', ');
+        return (
+          <View key={r.id}>
+            {header && <Text style={[s.groupRow, { paddingLeft: 4 }]} minPresenceAhead={40}>{header}</Text>}
+            <View style={[s.tr, idx % 2 ? { backgroundColor: C.row } : {}]} wrap={false}>
+              <View style={{ flex: 1, paddingLeft: 4, paddingRight: 6 }}>
+                <Lines text={r.item_text} />
+                {r.regulation_ref && <Text style={s.small}>{r.regulation_ref}</Text>}
+                {r.comment && <Lines text={`Kommentar: ${r.comment}`} style={s.small} />}
+                {r.deviationNumbers.length > 0 && <Text style={[s.small, { fontStyle: 'normal' }]}>Avvik id: {r.deviationNumbers.join(', ')}</Text>}
+              </View>
+              <View style={{ width: 110 }}>
+                {meas && <Text>{meas}</Text>}
+                {meas && lim && <Text style={s.small}>krav {lim}</Text>}
+              </View>
+              <Text style={{ width: 50, textAlign: 'right', paddingRight: 4, color: res ? res[1] : C.dim, fontWeight: res?.[0] === 'Avvik' ? 'bold' : 'normal' }}>
+                {res ? res[0] : '–'}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+      <Text style={[s.small, { marginTop: 10 }]}>OK = i orden · Avvik = mangel registrert · IA = ikke aktuelt</Text>
+    </ContentPage>
   );
 }
 
 export function ReportDocument({ data }: { data: ReportData }) {
-  const { org, inspection: k, installation: inst } = data;
-  const counts = { ok: 0, avvik: 0, ia: 0, none: 0 };
-  data.results.forEach((r) => { counts[r.result ?? 'none']++; });
-  const sevCount = (n: number) => data.deviations.filter((x) => x.severity === n).length;
-  let lastSection: string | null = null;
-  const reportDate = k.completedAt ?? k.startedAt;
-
   return (
-    <Document title={`Kontrollrapport – ${inst.name}`} author={org.name} creator="Internkontroll" language="nb">
-      <Page size="A4" style={s.page}>
-        {/* Topptekst og bunntekst på alle sider */}
-        <View style={s.header} fixed>
-          {org.logo ? <Image src={org.logo} style={s.logo} /> : <Text style={s.orgName}>{org.name}</Text>}
-          <View style={s.headerRight}>
-            {org.logo && <Text style={{ fontWeight: 'bold', color: C.text }}>{org.name}</Text>}
-            {org.orgNo && <Text>Org.nr {org.orgNo}</Text>}
-            <Text>{[org.phone, org.email].filter(Boolean).join(' · ')}</Text>
-          </View>
-        </View>
-        <View style={s.footer} fixed>
-          <Text>Kontrollrapport · {inst.name} · {d(reportDate)}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Side ${pageNumber} av ${totalPages}`} />
-        </View>
-
-        <Text style={s.h1}>Kontrollrapport</Text>
-        <Text style={s.sub}>{k.title} · {disciplineLabel(inst.discipline)}</Text>
-        {k.status !== 'fullfort' && <Text style={s.draft}>UTKAST – kontrollen er ikke fullført</Text>}
-
-        <View style={s.infoGrid}>
-          <View style={s.infoBox}>
-            <Info label="Kunde">{data.customer?.name}</Info>
-            {data.customer?.orgNo && <Info label="Org.nr">{data.customer.orgNo}</Info>}
-            <Info label="Kontaktperson">{[data.customer?.contactName, data.customer?.contactPhone].filter(Boolean).join(', ')}</Info>
-            <Info label="Bygg">{[data.building?.name, data.building?.address].filter(Boolean).join(', ')}</Info>
-          </View>
-          <View style={s.infoBox}>
-            <Info label="Anlegg">{inst.name}</Info>
-            <Info label="Produsent / modell">{[inst.manufacturer, inst.model].filter(Boolean).join(' ')}</Info>
-            {inst.serialNo && <Info label="Serienummer">{inst.serialNo}</Info>}
-            <Info label="Plassering">{inst.location}</Info>
-          </View>
-          <View style={s.infoBox}>
-            <Info label="Kontrolldato">{d(reportDate)}</Info>
-            <Info label="Utført av">{k.performedBy?.name}</Info>
-            {k.performedBy?.certificate && <Info label="Sertifikat">{k.performedBy.certificate}</Info>}
-            <Info label="Rapport generert">{dt(data.generatedAt)}</Info>
-          </View>
-        </View>
-
-        <Text style={s.h2}>Sammendrag</Text>
-        <View style={s.stats}>
-          <View style={s.stat}><Text style={[s.statNum, { color: C.ok }]}>{counts.ok}</Text><Text>OK</Text></View>
-          <View style={s.stat}><Text style={[s.statNum, { color: C.avvik }]}>{counts.avvik}</Text><Text>Avvik</Text></View>
-          <View style={s.stat}><Text style={[s.statNum, { color: C.ia }]}>{counts.ia}</Text><Text>Ikke aktuelt</Text></View>
-          {counts.none > 0 && <View style={s.stat}><Text style={s.statNum}>{counts.none}</Text><Text>Ikke besvart</Text></View>}
-          <View style={s.stat}><Text style={[s.statNum, { color: SEV[3] }]}>{sevCount(3)}</Text><Text>Haster</Text></View>
-          <View style={s.stat}><Text style={[s.statNum, { color: SEV[2] }]}>{sevCount(2)}</Text><Text>Må utbedres</Text></View>
-          <View style={s.stat}><Text style={[s.statNum, { color: SEV[1] }]}>{sevCount(1)}</Text><Text>Bør utbedres</Text></View>
-        </View>
-        {k.summary && <View style={{ marginTop: 8 }}><Lines text={k.summary} /></View>}
-
-        <Text style={s.h2}>Sjekkpunkter</Text>
-        <View style={s.thead} fixed={false}>
-          <Text style={s.cNr}>Nr</Text><Text style={s.cText}>Sjekkpunkt</Text><Text style={s.cRes}>Resultat</Text>
-          <Text style={s.cMeas}>Måling</Text><Text style={s.cCom}>Kommentar</Text>
-        </View>
-        {data.results.map((r, i) => {
-          const header = r.section && r.section !== lastSection ? r.section : null;
-          lastSection = r.section;
-          const res = r.result ? RES[r.result] : null;
-          return (
-            <View key={r.id}>
-              {header && <Text style={s.section} minPresenceAhead={60}>{header}</Text>}
-              <View style={s.row} wrap={r.photos.length > 2}>
-                <View style={{ flexDirection: 'column', flex: 1 }}>
-                  <View style={{ flexDirection: 'row' }}>
-                    <Text style={s.cNr}>{i + 1}</Text>
-                    <View style={s.cText}>
-                      <Lines text={r.item_text} />
-                      {r.regulation_ref && <Text style={s.ref}>{r.regulation_ref}</Text>}
-                    </View>
-                    <View style={s.cRes}>{res ? <Text style={[s.badge, { backgroundColor: res[1] }]}>{res[0]}</Text> : <Text style={s.small}>–</Text>}</View>
-                    <View style={s.cMeas}><Lines text={measurement(r)} /></View>
-                    <View style={s.cCom}><Lines text={r.comment} /></View>
-                  </View>
-                  {r.photos.length > 0 && <View style={{ paddingLeft: 22 }}><Photos photos={r.photos} /></View>}
-                </View>
-              </View>
-            </View>
-          );
-        })}
-
-        <Text style={s.h2} break={data.deviations.length > 0}>Avvik fra denne kontrollen ({data.deviations.length})</Text>
-        {data.deviations.length === 0 ? <Text>Ingen avvik registrert.</Text> : data.deviations.map((dev) => <DeviationCard key={dev.id} dev={dev} />)}
-
-        {data.previousOpen.length > 0 && (
-          <>
-            <Text style={s.h2} minPresenceAhead={60}>Åpne avvik fra tidligere kontroller ({data.previousOpen.length})</Text>
-            {data.previousOpen.map((dev) => <DeviationCard key={dev.id} dev={dev} />)}
-          </>
-        )}
-
-        <Text style={[s.small, { marginTop: 14 }]}>
-          Alvorlighetsgrad: 3 – Haster · 2 – Må utbedres · 1 – Bør utbedres. Resultat: OK = i orden, Avvik = mangel registrert, IA = ikke aktuelt.
-        </Text>
-      </Page>
+    <Document title={`Kontrollrapport ${nr(data.inspection.number)} – ${data.installation.name}`} author={data.org.name} creator="Internkontroll" language="nb">
+      <CoverPage data={data} />
+      <InfoPage data={data} />
+      <OverviewPage data={data} />
+      {data.deviations.map((dev) => <DeviationPage key={dev.id} data={data} dev={dev} />)}
+      {data.previousOpen.map((dev) => <DeviationPage key={dev.id} data={data} dev={dev} previous />)}
+      <ChecklistPage data={data} />
     </Document>
   );
 }

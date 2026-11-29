@@ -59,7 +59,9 @@ import no.oystein.internkontroll.data.local.InspectionEntity
 import no.oystein.internkontroll.data.local.InspectionResultEntity
 import no.oystein.internkontroll.data.local.InspectionStatus
 import no.oystein.internkontroll.data.local.ResultValue
-import no.oystein.internkontroll.data.local.Severity
+import no.oystein.internkontroll.data.local.DeviationCategory
+import no.oystein.internkontroll.data.local.category
+import no.oystein.internkontroll.data.local.plannedLabel
 import no.oystein.internkontroll.data.repo.AttachmentOwner
 import no.oystein.internkontroll.data.repo.AttachmentRepository
 import no.oystein.internkontroll.data.repo.DeviationRepository
@@ -176,10 +178,13 @@ fun InstallationDetailScreen(
             }
             items(inspections, key = { it.id }) { insp ->
                 ListItem(
-                    headlineContent = { Text(insp.title ?: "Kontroll") },
+                    headlineContent = { Text("${insp.number?.let { "#$it " } ?: ""}${insp.title ?: "Kontroll"}") },
                     supportingContent = {
-                        Text(if (insp.status == InspectionStatus.FULLFORT) "Fullført ${formatDateTime(insp.completedAt)}"
-                        else "Utkast – startet ${formatDateTime(insp.startedAt)}")
+                        Text(when (insp.status) {
+                            InspectionStatus.FULLFORT -> "Fullført ${formatDateTime(insp.completedAt)}"
+                            InspectionStatus.PLANLAGT -> "Planlagt ${insp.plannedLabel} – ikke startet"
+                            else -> "Pågår – startet ${formatDateTime(insp.startedAt)}"
+                        })
                     },
                     modifier = Modifier.clickable { onNavigate("inspection/${insp.id}") },
                 )
@@ -208,12 +213,15 @@ fun InstallationDetailScreen(
 @Composable
 fun DeviationRow(d: DeviationEntity, onClick: () -> Unit) {
     ListItem(
-        overlineContent = { Text("${d.number?.let { "#$it" } ?: "Ny"} · ${DeviationStatus.label(d.status)} · ${Severity.label(d.severity)}") },
+        overlineContent = { Text("${d.number?.let { "#$it" } ?: "Ny"} · ${DeviationStatus.label(d.status)} · ${d.category.label}") },
         headlineContent = { Text(d.title) },
         supportingContent = { d.dueDate?.let { Text("Frist: ${formatDate(it)}") } },
         leadingContent = {
-            Icon(Icons.Default.Warning, null, tint = when (d.severity) {
-                3 -> AvvikColor; 2 -> MaterialTheme.colorScheme.tertiary; else -> IaColor
+            Icon(Icons.Default.Warning, null, tint = when (d.category) {
+                DeviationCategory.HASTER -> AvvikColor
+                DeviationCategory.MA_UTBEDRES -> MaterialTheme.colorScheme.tertiary
+                DeviationCategory.OBSERVASJON, DeviationCategory.ANBEFALING -> MaterialTheme.colorScheme.primary
+                else -> IaColor
             })
         },
         modifier = Modifier.clickable(onClick = onClick),
@@ -268,6 +276,8 @@ class InspectionViewModel @Inject constructor(
     }
 
     fun reopen() = launchSafe { inspection.value?.let { repo.reopen(it) } }
+
+    fun startPlanned() = launchSafe { inspection.value?.let { repo.startPlanned(it); message.value = "Kontrollen er startet" } }
 }
 
 @Composable
@@ -286,7 +296,8 @@ fun InspectionScreen(
     LaunchedEffect(nav) { nav?.let { vm.navigateTo.value = null; onNavigate(it) } }
 
     val capture = rememberPhotoCapture(vm::newCaptureFile) { resultId, file -> vm.addPhoto(resultId, file) }
-    val locked = inspection?.status == InspectionStatus.FULLFORT
+    val planned = inspection?.status == InspectionStatus.PLANLAGT
+    val locked = inspection?.status == InspectionStatus.FULLFORT || planned
     val answered = results.count { it.result != null }
 
     AppScaffold(
@@ -305,8 +316,11 @@ fun InspectionScreen(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    if (locked) OutlinedButton(onClick = vm::reopen) { Text("Gjenåpne") }
-                    else Button(onClick = { completing = true }, enabled = inspection != null) { Text("Fullfør") }
+                    when {
+                        planned -> Button(onClick = vm::startPlanned) { Text("Start kontroll") }
+                        locked -> OutlinedButton(onClick = vm::reopen) { Text("Gjenåpne") }
+                        else -> Button(onClick = { completing = true }, enabled = inspection != null) { Text("Fullfør") }
+                    }
                 }
             }
         },
@@ -316,7 +330,18 @@ fun InspectionScreen(
             return@AppScaffold
         }
         LazyColumn(Modifier.padding(padding).padding(horizontal = 12.dp)) {
-            if (locked) {
+            if (planned) {
+                item {
+                    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Planlagt kontroll ${inspection?.number?.let { "#$it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
+                            Text("Planlagt: ${inspection?.plannedLabel}")
+                            inspection?.comment?.let { Text("Beskjed: $it") }
+                            Text("Trykk «Start kontroll» for å begynne.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else if (locked) {
                 item {
                     Text("Fullført ${formatDateTime(inspection?.completedAt)}. Gjenåpne for å endre.",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))

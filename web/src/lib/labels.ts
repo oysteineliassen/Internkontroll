@@ -19,14 +19,53 @@ export const STATUSES: { value: DeviationStatus; label: string; color: string }[
 export const statusLabel = (s: string) => STATUSES.find((x) => x.value === s)?.label ?? s;
 export const statusColor = (s: string) => STATUSES.find((x) => x.value === s)?.color ?? 'gray';
 
-/** 1 = bør utbedres, 2 = må utbedres, 3 = haster (mest alvorlig). */
+/** Grad for avvik: 3 = haster (mest alvorlig) … 1 = bør utbedres. null = «Annet» (ikke gradert). */
 export const SEVERITIES = [
-  { value: '1', label: '1 – Bør utbedres', color: 'gray' },
-  { value: '2', label: '2 – Må utbedres', color: 'orange' },
   { value: '3', label: '3 – Haster', color: 'red' },
+  { value: '2', label: '2 – Må utbedres', color: 'orange' },
+  { value: '1', label: '1 – Bør utbedres', color: 'yellow' },
 ];
-export const severityLabel = (n: number) => SEVERITIES.find((x) => x.value === String(n))?.label ?? String(n);
-export const severityColor = (n: number) => SEVERITIES.find((x) => x.value === String(n))?.color ?? 'gray';
+
+/**
+ * Kategori = type + grad i ett valg (som i Norik):
+ * avvik med grad 3/2/1, avvik uten grad («Annet»), observasjon og anbefaling.
+ */
+export const CATEGORIES = [
+  { value: '3', label: '3 – Haster', short: 'Haster', color: 'red', kind: 'avvik', severity: 3 },
+  { value: '2', label: '2 – Må utbedres', short: 'Må utbedres', color: 'orange', kind: 'avvik', severity: 2 },
+  { value: '1', label: '1 – Bør utbedres', short: 'Bør utbedres', color: 'yellow', kind: 'avvik', severity: 1 },
+  { value: 'annet', label: 'Annet (ikke gradert)', short: 'Annet', color: 'gray', kind: 'avvik', severity: null },
+  { value: 'observasjon', label: 'Observasjon', short: 'Observasjon', color: 'blue', kind: 'observasjon', severity: null },
+  { value: 'anbefaling', label: 'Anbefaling', short: 'Anbefaling', color: 'teal', kind: 'anbefaling', severity: null },
+] as const;
+export type CategoryValue = (typeof CATEGORIES)[number]['value'];
+
+export function categoryOf(d: { kind?: string | null; severity: number | null }): CategoryValue {
+  if (d.kind === 'observasjon' || d.kind === 'anbefaling') return d.kind;
+  return d.severity === 3 ? '3' : d.severity === 2 ? '2' : d.severity === 1 ? '1' : 'annet';
+}
+export const categoryInfo = (d: { kind?: string | null; severity: number | null }) => CATEGORIES.find((c) => c.value === categoryOf(d))!;
+export const categoryPatch = (v: CategoryValue) => {
+  const c = CATEGORIES.find((x) => x.value === v)!;
+  return { kind: c.kind, severity: c.severity };
+};
+/** Sortering: haster først, observasjon/anbefaling sist. */
+export const categoryRank = (d: { kind?: string | null; severity: number | null }) =>
+  ({ '3': 6, '2': 5, '1': 4, annet: 3, anbefaling: 2, observasjon: 1 })[categoryOf(d)];
+
+export const severityLabel = (n: number | null) => SEVERITIES.find((x) => x.value === String(n))?.label ?? 'Annet';
+export const severityColor = (n: number | null) => SEVERITIES.find((x) => x.value === String(n))?.color ?? 'gray';
+
+export const INSPECTION_STATUS: Record<string, { label: string; color: string }> = {
+  planlagt: { label: 'Planlagt', color: 'blue' },
+  utkast: { label: 'Pågår', color: 'orange' },
+  fullfort: { label: 'Fullført', color: 'green' },
+};
+export const MONTHS = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+export const plannedLabel = (k: { planned_month: number | null; planned_year: number | null; planned_date?: string | null }) =>
+  k.planned_date ? dayjs(k.planned_date).format('DD.MM.YYYY')
+    : k.planned_year ? `${k.planned_month ? MONTHS[k.planned_month - 1] + ' ' : ''}${k.planned_year}` : '–';
+export const inspectionNumber = (k: { number: number | null }) => (k.number != null ? `#${k.number}` : 'Ny');
 
 export const RESULTS: Record<ResultValue, { label: string; color: string }> = {
   ok: { label: 'OK', color: 'green' },

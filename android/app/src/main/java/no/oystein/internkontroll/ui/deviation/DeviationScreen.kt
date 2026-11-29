@@ -33,7 +33,8 @@ import no.oystein.internkontroll.data.local.AttachmentEntity
 import no.oystein.internkontroll.data.local.DeviationEntity
 import no.oystein.internkontroll.data.local.DeviationStatus
 import no.oystein.internkontroll.data.local.ProfileEntity
-import no.oystein.internkontroll.data.local.Severity
+import no.oystein.internkontroll.data.local.DeviationCategory
+import no.oystein.internkontroll.data.local.category
 import no.oystein.internkontroll.data.local.isLockedInApp
 import no.oystein.internkontroll.data.local.isSynced
 import no.oystein.internkontroll.data.repo.AttachmentOwner
@@ -158,8 +159,8 @@ fun DeviationScreen(onBack: () -> Unit, onSync: () -> Unit, vm: DeviationViewMod
             TextFieldRow("Beskrivelse", d.description, { v -> vm.update { it.copy(description = v.ifBlank { null }) } }, singleLine = false, enabled = !locked)
             TextFieldRow("Foreslått tiltak", d.actionText, { v -> vm.update { it.copy(actionText = v.ifBlank { null }) } }, singleLine = false, enabled = !locked)
             TextFieldRow("Lokasjon", d.location, { v -> vm.update { it.copy(location = v.ifBlank { null }) } }, enabled = !locked)
-            DropdownField("Alvorlighetsgrad", listOf(1, 2, 3), d.severity, { Severity.label(it) },
-                { s -> vm.update { it.copy(severity = s) } }, modifier = Modifier.fillMaxWidth(), enabled = !locked)
+            DropdownField("Kategori", DeviationCategory.entries, d.category, { it.label },
+                { c -> vm.update { it.copy(kind = c.kind, severity = c.severity) } }, modifier = Modifier.fillMaxWidth(), enabled = !locked)
             TextFieldRow("Kostnadsestimat (kr)", d.costEstimate?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() },
                 { v -> vm.update { it.copy(costEstimate = v.replace(',', '.').replace(" ", "").toDoubleOrNull()) } },
                 keyboardType = KeyboardType.Decimal, enabled = !locked)

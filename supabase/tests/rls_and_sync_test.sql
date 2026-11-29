@@ -245,4 +245,32 @@ insert into public.checklist_templates (org_id, discipline, name)
 values ('aaaaaaaa-0000-4000-8000-000000000000', 'elektro', 'Admin-mal');
 select pg_temp.assert(true, 'admin kan opprette mal');
 
+-- ============================================================================
+-- Trinn A: kategori, planlagte kontroller, kontrollnummer, forsidebilde
+-- ============================================================================
+insert into public.deviations (id, org_id, installation_id, title, kind)
+values ('aaaaaaaa-0000-4000-8000-00000000d0a1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Observasjon', 'observasjon');
+select pg_temp.assert((select severity is null and kind = 'observasjon' from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d0a1'),
+                      'observasjon uten grad');
+do $$ begin
+  insert into public.deviations (org_id, installation_id, title, kind) values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'x', 'tull');
+  raise exception 'skulle feilet';
+exception when check_violation then raise notice 'ok: ukjent kategori avvises';
+end $$;
+
+insert into public.inspections (id, org_id, installation_id, status, started_at, planned_year, planned_month, performed_by)
+values ('aaaaaaaa-0000-4000-8000-00000000f0a1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001',
+        'planlagt', null, 2027, 3, 'aaaaaaaa-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select number from public.inspections where id = 'aaaaaaaa-0000-4000-8000-00000000f0a1')
+                      > (select number from public.inspections where id = 'aaaaaaaa-0000-4000-8000-00000000f001'),
+                      'kontrollnummer tildeles fortløpende');
+update public.inspections set number = 999, status = 'utkast', started_at = now(), client_updated_at = now() + interval '1 minute'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f0a1';
+select pg_temp.assert((select number <> 999 and status = 'utkast' from public.inspections where id = 'aaaaaaaa-0000-4000-8000-00000000f0a1'),
+                      'kontrollnummer kan ikke endres; planlagt kontroll kan startes');
+
+insert into public.attachments (org_id, building_id, kind, storage_path)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'forside', 'x/buildings/b/f.jpg');
+select pg_temp.assert(true, 'forsidebilde på bygg');
+
 reset role;

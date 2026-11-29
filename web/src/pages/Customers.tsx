@@ -12,6 +12,13 @@ import { PLACE_SELECT, profileName, q, useCustomers, useProfiles } from '../lib/
 import { supabase } from '../lib/supabase';
 import type { Building, Customer, Deviation, Inspection, InstallationWithPlace, ScheduleTask } from '../lib/types';
 import { ScheduleTaskModal } from './Schedule';
+import { PlanInspectionModal } from './Inspections';
+import { FileButton } from '@mantine/core';
+import { IconCamera } from '@tabler/icons-react';
+import { PhotoGrid, notifyError, notifyOk } from '../components/Ui';
+import { uploadPhoto } from '../lib/photos';
+import { INSPECTION_STATUS, inspectionNumber, plannedLabel } from '../lib/labels';
+import type { Attachment } from '../lib/types';
 
 const customerFields: Field[] = [
   { key: 'name', label: 'Navn', type: 'text', required: true },
@@ -166,6 +173,10 @@ export function BuildingPage() {
     queryKey: ['installations', 'building', id],
     queryFn: () => q<InstallationWithPlace[]>(supabase.from('installations').select('*').eq('building_id', id).is('deleted_at', null).order('discipline')),
   });
+  const covers = useQuery({
+    queryKey: ['covers', id],
+    queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', id).eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false })),
+  });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const b = building.data;
@@ -180,6 +191,22 @@ export function BuildingPage() {
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
           {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}
         </>} />
+      <Card withBorder mb="md">
+        <Group justify="space-between" mb="xs">
+          <div>
+            <Title order={4}>Forsidebilde</Title>
+            <Text size="xs" c="dimmed">Brukes på forsiden av kontrollrapportene for bygget. Det nyeste bildet brukes.</Text>
+          </div>
+          <FileButton accept="image/*" onChange={async (f) => {
+            if (!f) return;
+            try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); qc.invalidateQueries({ queryKey: ['covers', id] }); }
+            catch (e) { notifyError(e); }
+          }}>
+            {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconCamera size={14} />}>Last opp</Button>}
+          </FileButton>
+        </Group>
+        <PhotoGrid photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
+      </Card>
       <Card withBorder>
         <Group justify="space-between" mb="xs">
           <Title order={4}>Anlegg</Title>
@@ -238,6 +265,7 @@ export function InstallationPage() {
   });
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState<ScheduleTask | 'new' | null>(null);
+  const [planning, setPlanning] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const i = inst.data;
   if (inst.isLoading) return <Loader />;
@@ -270,7 +298,7 @@ export function InstallationPage() {
                 {devs.map((d) => (
                   <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
                     <Table.Td>{devNumber(d)}</Table.Td><Table.Td style={{ whiteSpace: 'normal' }}>{d.title}</Table.Td>
-                    <Table.Td><SeverityBadge severity={d.severity} /></Table.Td>
+                    <Table.Td><SeverityBadge d={d} /></Table.Td>
                     <Table.Td><StatusBadge status={d.status} /></Table.Td>
                     <Table.Td>{fmtDate(d.due_date)}</Table.Td>
                   </Table.Tr>
@@ -281,19 +309,22 @@ export function InstallationPage() {
             </Table.ScrollContainer>
           </Card>
           <Card withBorder mt="md">
-            <Title order={4} mb="xs">Kontroller</Title>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Kontroller</Title>
+              <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setPlanning(true)}>Ny kontroll</Button>
+            </Group>
             <Table.ScrollContainer minWidth={560}>
             <Table highlightOnHover>
               <Table.Tbody>
                 {(inspections.data ?? []).map((k) => (
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td>{k.title ?? 'Kontroll'}</Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{k.status === 'fullfort' ? <Badge color="green" variant="light">Fullført</Badge> : <Badge color="gray" variant="light">Utkast</Badge>}</Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
+                    <Table.Td>{inspectionNumber(k)} {k.title ?? 'Kontroll'}</Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}><Badge color={INSPECTION_STATUS[k.status]?.color} variant="light">{INSPECTION_STATUS[k.status]?.label}</Badge></Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{k.status === 'planlagt' ? plannedLabel(k) : fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {(inspections.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen kontroller. Kontroller utføres i appen.</Text></Table.Td></Table.Tr>}
+                {(inspections.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen kontroller ennå.</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
             </Table.ScrollContainer>
@@ -327,6 +358,7 @@ export function InstallationPage() {
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger anlegg" fields={installationFields} initial={pick(i, installationFields)}
         onSubmit={async (v) => { await updateRow('installations', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['installation', id] }); qc.invalidateQueries({ queryKey: ['installations'] }); }} />
       <ScheduleTaskModal task={task} fixedInstallation={i} onClose={() => setTask(null)} />
+      <PlanInspectionModal opened={planning} onClose={() => setPlanning(false)} installation={i} />
     </>
   );
 }

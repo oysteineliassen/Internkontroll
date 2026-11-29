@@ -1,0 +1,191 @@
+import { Badge, Button, Card, Checkbox, Grid, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { DateInput } from '@mantine/dates';
+import { IconPlus } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ScopeChip } from '../components/ClientTree';
+import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { useMe } from '../lib/auth';
+import { createPlannedInspection } from '../lib/inspections';
+import { INSPECTION_STATUS, MONTHS, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
+import { inScope, useScope } from '../lib/scope';
+import { supabase } from '../lib/supabase';
+import type { Inspection, InstallationWithPlace } from '../lib/types';
+import { useSchedule } from './Schedule';
+
+export type InspectionWithPlace = Inspection & { installations: InstallationWithPlace | null };
+
+export const useInspections = () =>
+  useQuery({
+    queryKey: ['inspections', 'all'],
+    queryFn: () => q<InspectionWithPlace[]>(
+      supabase.from('inspections').select(`*, installations(${PLACE_SELECT})`).is('deleted_at', null).order('created_at', { ascending: false }),
+    ),
+  });
+
+/** Sorteringsdato: utført → startet → planlagt. */
+const whenOf = (k: Inspection) =>
+  k.completed_at ?? k.started_at ?? k.planned_date ?? (k.planned_year ? `${k.planned_year}-${String(k.planned_month ?? 1).padStart(2, '0')}-01` : k.created_at ?? '');
+
+export function InspectionsPage() {
+  const nav = useNavigate();
+  const { scope } = useScope();
+  const profiles = useProfiles();
+  const inspections = useInspections();
+  const [status, setStatus] = useState('aktive');
+  const [creating, setCreating] = useState(false);
+
+  const rows = useMemo(() => (inspections.data ?? [])
+    .filter((k) => inScope(scope, k.installations))
+    .filter((k) => status === 'alle' || (status === 'aktive' ? k.status !== 'fullfort' : k.status === status))
+    .sort((a, b) => (status === 'fullfort' ? whenOf(b).localeCompare(whenOf(a)) : whenOf(a).localeCompare(whenOf(b)))),
+  [inspections.data, scope, status]);
+
+  return (
+    <>
+      <PageHeader title="Kontroller" subtitle="Planlegg kontroller her – teknikeren utfører dem i appen etter synk"
+        actions={<><ScopeChip /><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
+      <SegmentedControl mb="md" value={status} onChange={setStatus} data={[
+        { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' }, { value: 'utkast', label: 'Pågår' },
+        { value: 'fullfort', label: 'Fullført' }, { value: 'alle', label: 'Alle' },
+      ]} />
+      {inspections.isLoading ? <Loader /> : (
+        <Card withBorder p={0}>
+          <Table.ScrollContainer minWidth={900}>
+            <Table highlightOnHover>
+              <Table.Thead><Table.Tr>
+                <Table.Th>Nr</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th><Table.Th>Status</Table.Th>
+                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
+              </Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {rows.map((k) => (
+                  <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                    <Table.Td>{inspectionNumber(k)}</Table.Td>
+                    <Table.Td fw={500}>{k.title ?? 'Kontroll'}</Table.Td>
+                    <Table.Td>{placeLabel(k.installations)}</Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}><Badge variant="light" color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge></Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{plannedLabel(k)}</Table.Td>
+                    <Table.Td>{fmtDate(k.completed_at)}</Table.Td>
+                    <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
+                    <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
+                  </Table.Tr>
+                ))}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </Card>
+      )}
+      <PlanInspectionModal opened={creating} onClose={() => setCreating(false)} />
+    </>
+  );
+}
+
+/** «Ny kontroll» – planlegging fra nettsiden. installation låser anlegget (fra anleggssiden). */
+export function PlanInspectionModal({ opened, onClose, installation }: { opened: boolean; onClose: () => void; installation?: InstallationWithPlace }) {
+  const { orgId, userId } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const { scope } = useScope();
+  const installations = useInstallationsWithPlace();
+  const templates = useTemplates();
+  const profiles = useProfiles();
+  const schedule = useSchedule();
+  const now = dayjs();
+
+  const initial = () => ({
+    installation_id: installation?.id ?? (scope.kind === 'installation' ? scope.id : null),
+    template_id: null as string | null, title: '', planned_year: now.year(), planned_month: now.month() + 1,
+    planned_date: null as string | null, performed_by: userId as string | null, responsible_id: null as string | null,
+    observer_id: null as string | null, hour_estimate: null as number | null, is_self_check: false,
+    comment: '', declaration: '', schedule_task_id: null as string | null,
+  });
+  const [v, setV] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (opened) setV(initial()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
+  const set = <K extends keyof ReturnType<typeof initial>>(k: K, val: ReturnType<typeof initial>[K]) => setV((s) => ({ ...s, [k]: val }));
+
+  const inst = installation ?? (installations.data ?? []).find((i) => i.id === v.installation_id);
+  const instOptions = useMemo(() => (installations.data ?? [])
+    .filter((i) => inScope(scope, i) || i.id === v.installation_id)
+    .map((i) => ({ value: i.id, label: `${placeLabel(i)} (${disciplineLabel(i.discipline)})` }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'nb')), [installations.data, scope, v.installation_id]);
+  const tplOptions = (templates.data ?? []).filter((t) => t.is_active && (!inst || t.discipline === inst.discipline))
+    .map((t) => ({ value: t.id, label: t.name }));
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const tasks = (schedule.data ?? []).filter((t) => t.installation_id === v.installation_id && t.active)
+    .map((t) => ({ value: t.id, label: `${t.title} (forfall ${fmtDate(t.next_due)})` }));
+
+  // Velg mal automatisk når anlegget bare har én
+  useEffect(() => {
+    if (!v.template_id && tplOptions.length === 1) set('template_id', tplOptions[0].value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tplOptions.length, v.installation_id]);
+
+  async function save() {
+    if (!v.installation_id) return notifyError('Velg anlegg');
+    if (!v.template_id) return notifyError('Velg kontrollmal');
+    setBusy(true);
+    try {
+      const k = await createPlannedInspection(orgId, {
+        ...v, installation_id: v.installation_id, template_id: v.template_id,
+        title: v.title.trim(), comment: v.comment.trim() || null, declaration: v.declaration.trim() || null,
+      });
+      notifyOk(`Kontroll ${inspectionNumber(k)} er planlagt`);
+      qc.invalidateQueries({ queryKey: ['inspections'] });
+      onClose();
+      nav(`/kontroller/${k.id}`);
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal opened={opened} onClose={onClose} title="Ny kontroll" size="xl">
+      <Stack gap="sm">
+        {installation
+          ? <Text size="sm"><b>Anlegg:</b> {placeLabel(installation)}</Text>
+          : <Select label="Anlegg" required searchable data={instOptions} value={v.installation_id}
+              onChange={(x) => setV((s) => ({ ...s, installation_id: x, template_id: null, schedule_task_id: null }))}
+              description={scope.kind !== 'all' ? 'Viser anlegg i valgt kunde/bygg (fjern utvalget for å se alle)' : undefined} />}
+        <Select label="Kontrollmal" required data={tplOptions} value={v.template_id} onChange={(x) => set('template_id', x)}
+          disabled={!v.installation_id} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)}` : undefined} />
+        <Grid>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <Stack gap="sm">
+              <TextInput label="Tittel" placeholder="Malens navn brukes hvis tomt" value={v.title} onChange={(e) => set('title', e.currentTarget.value)} />
+              <Group grow>
+                <Select label="Kontrollmåned" required data={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))}
+                  value={String(v.planned_month)} onChange={(x) => set('planned_month', Number(x ?? 1))} allowDeselect={false} />
+                <NumberInput label="Kontrollår" required min={2000} max={2100} value={v.planned_year} onChange={(x) => set('planned_year', Number(x) || now.year())} />
+              </Group>
+              <DateInput label="Kontrolldato (valgfri)" valueFormat="DD.MM.YYYY" clearable value={v.planned_date ? dayjs(v.planned_date).toDate() : null}
+                onChange={(d) => setV((s) => ({ ...s, planned_date: d ? dayjs(d).format('YYYY-MM-DD') : null,
+                  ...(d ? { planned_year: dayjs(d).year(), planned_month: dayjs(d).month() + 1 } : {}) }))} />
+              <Checkbox label="Egenkontroll" checked={v.is_self_check} onChange={(e) => set('is_self_check', e.currentTarget.checked)} />
+              <Textarea label="Kommentar (til tekniker)" autosize minRows={3} value={v.comment} onChange={(e) => set('comment', e.currentTarget.value)} />
+            </Stack>
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <Stack gap="sm">
+              <Select label="Utføres av" data={staff} clearable searchable value={v.performed_by} onChange={(x) => set('performed_by', x)} />
+              <Select label="Ansvarlig" data={staff} clearable searchable value={v.responsible_id} onChange={(x) => set('responsible_id', x)} />
+              <Select label="Observatør" data={staff} clearable searchable value={v.observer_id} onChange={(x) => set('observer_id', x)} />
+              <NumberInput label="Timeestimat" min={0} decimalScale={1} decimalSeparator="," value={v.hour_estimate ?? ''} onChange={(x) => set('hour_estimate', x === '' ? null : Number(x))} />
+              {tasks.length > 0 && (
+                <Select label="Årshjul-oppgave" clearable data={tasks} value={v.schedule_task_id} onChange={(x) => set('schedule_task_id', x)}
+                  description="Neste forfall flyttes fram når kontrollen fullføres" />
+              )}
+            </Stack>
+          </Grid.Col>
+        </Grid>
+        <Textarea label="Kontrollerklæring" autosize minRows={3} description="Vises i rapporten" value={v.declaration} onChange={(e) => set('declaration', e.currentTarget.value)} />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Avbryt</Button>
+          <Button loading={busy} onClick={save}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

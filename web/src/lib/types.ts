@@ -13,6 +13,8 @@ export interface Common {
 export type Role = 'admin' | 'tekniker' | 'kunde';
 export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi';
 export type DeviationStatus = 'apen' | 'utbedret' | 'lukket';
+export type DeviationKind = 'avvik' | 'observasjon' | 'anbefaling';
+export type InspectionStatus = 'planlagt' | 'utkast' | 'fullfort';
 export type ResultValue = 'ok' | 'avvik' | 'ia';
 export type MeasurementType = 'none' | 'number' | 'text';
 
@@ -115,10 +117,24 @@ export interface Inspection extends Common {
   schedule_task_id: string | null;
   title: string | null;
   performed_by: string | null;
-  started_at: string;
+  started_at: string | null;
   completed_at: string | null;
-  status: 'utkast' | 'fullfort';
+  status: InspectionStatus;
   summary: string | null;
+  number: number | null;
+  planned_year: number | null;
+  planned_month: number | null;
+  planned_date: string | null;
+  responsible_id: string | null;
+  observer_id: string | null;
+  hour_estimate: number | null;
+  is_self_check: boolean;
+  comment: string | null;
+  declaration: string | null;
+  purpose: string | null;
+  conclusion: string | null;
+  condition: string | null;
+  regulation_level: string | null;
 }
 
 export interface InspectionResult extends Common {
@@ -147,7 +163,9 @@ export interface Deviation extends Common {
   description: string | null;
   action_text: string | null;
   location: string | null;
-  severity: number;
+  kind: DeviationKind;
+  /** 3/2/1, null = «Annet» (ikke gradert). Kun for kind = avvik. */
+  severity: number | null;
   cost_estimate: number | null;
   responsible_profile_id: string | null;
   responsible_text: string | null;
@@ -172,7 +190,8 @@ export interface Attachment extends Common {
   deviation_action_id: string | null;
   installation_id: string | null;
   asset_item_id: string | null;
-  kind: 'foto' | 'ir' | 'dokument';
+  building_id: string | null;
+  kind: 'foto' | 'ir' | 'dokument' | 'forside';
   storage_path: string;
   mime_type: string;
   width: number | null;

@@ -138,7 +138,18 @@ class InspectionRepository @Inject constructor(
     suspend fun saveResult(result: InspectionResultEntity) = writer.write { now -> results.save(result, now) }
 
     suspend fun complete(inspection: InspectionEntity, summary: String?) = writer.write { now ->
-        inspections.save(inspection.copy(status = InspectionStatus.FULLFORT, completedAt = now, summary = summary), now)
+        inspections.save(
+            inspection.copy(status = InspectionStatus.FULLFORT, completedAt = now, summary = summary, startedAt = inspection.startedAt ?: now),
+            now,
+        )
+    }
+
+    /** Start en kontroll som er planlagt fra nettsiden (sjekkpunktene finnes allerede). */
+    suspend fun startPlanned(inspection: InspectionEntity) = writer.write { now ->
+        inspections.save(
+            inspection.copy(status = InspectionStatus.UTKAST, startedAt = now, performedBy = inspection.performedBy ?: user.userId),
+            now,
+        )
     }
 
     /** Gjenåpne en fullført kontroll (tillatt for både admin og tekniker). */
@@ -168,7 +179,8 @@ class InspectionRepository @Inject constructor(
                         result.comment?.takeIf { it.isNotBlank() },
                     ).joinToString("\n"),
                     actionText = item?.defaultDeviationAction,
-                    severity = item?.defaultSeverity ?: 2,
+                    kind = "avvik",
+                    severity = item?.defaultSeverity,
                     responsibleProfileId = null,
                     createdAt = now,
                 ),
@@ -254,6 +266,8 @@ sealed class AttachmentOwner(val table: String, val id: String) {
     class Deviation(id: String) : AttachmentOwner("deviations", id)
     class DeviationAction(id: String) : AttachmentOwner("deviation_actions", id)
     class Installation(id: String) : AttachmentOwner("installations", id)
+    /** Forsidebilde til kontrollrapporten. */
+    class Building(id: String) : AttachmentOwner("buildings", id)
 }
 
 @Singleton
@@ -273,7 +287,9 @@ class AttachmentRepository @Inject constructor(
      * Bilde fra kamera: komprimeres og lagres lokalt FØRST, deretter legges det i
      * opplastingskøen (fileState = LOCAL_PENDING). Metadata pushes når filen er oppe.
      */
-    suspend fun addPhoto(owner: AttachmentOwner, captured: File): String {
+    fun coversForBuilding(buildingId: String) = db.attachments().observeCoversForBuilding(buildingId)
+
+    suspend fun addPhoto(owner: AttachmentOwner, captured: File, kind: String = "foto"): String {
         val orgId = user.requireOrgId()
         val id = newId()
         val target = files.fileFor(id)
@@ -289,7 +305,8 @@ class AttachmentRepository @Inject constructor(
                     deviationId = (owner as? AttachmentOwner.Deviation)?.id,
                     deviationActionId = (owner as? AttachmentOwner.DeviationAction)?.id,
                     installationId = (owner as? AttachmentOwner.Installation)?.id,
-                    kind = "foto",
+                    buildingId = (owner as? AttachmentOwner.Building)?.id,
+                    kind = kind,
                     storagePath = "$orgId/${owner.table}/${owner.id}/$id.jpg",
                     mimeType = "image/jpeg",
                     width = info.width,

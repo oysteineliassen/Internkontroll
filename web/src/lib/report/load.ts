@@ -3,7 +3,7 @@ import { BUCKET, supabase } from '../supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionResult, InstallationWithPlace, Organization, Profile,
 } from '../types';
-import type { ReportData, ReportDeviation, ReportPhoto } from './types';
+import type { ReportData, ReportDeviation, ReportPerson, ReportPhoto } from './types';
 
 /** Last ned bilde og skaler ned (rapporten trenger ikke full oppløsning). */
 async function toDataUrl(url: string, maxSide: number, keepPng = false): Promise<string | null> {
@@ -42,7 +42,7 @@ const ATT = (col: string, ids: string[]) =>
 /**
  * Henter alt til rapporten.
  * Valg (avklart): alle sjekkpunkter · avvik fra kontrollen + åpne avvik fra før på anlegget ·
- * bilder kun på avvik og på sjekkpunkter med avvik.
+ * bilder kun på avvik (inkl. bilder på sjekkpunktet avviket kom fra) · forsidebilde per bygg.
  */
 export async function loadReportData(inspectionId: string): Promise<ReportData> {
   const k = await q<Inspection & { installations: InstallationWithPlace }>(
@@ -76,43 +76,63 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     ATT('deviation_id', reportDevs.map((x) => x.id)),
     ATT('deviation_action_id', actions.map((a) => a.id)),
   ]);
+  const coverAtt = (await q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', inst.building_id)
+    .eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)))[0];
   const photos = await photosFor([...resultAtt, ...devAtt, ...actionAtt]);
   const pick = (atts: Attachment[], pred: (a: Attachment) => boolean) =>
     atts.filter(pred).map((a) => photos.get(a.id)).filter((p): p is ReportPhoto => !!p);
 
+  const resultText = new Map(results.map((r) => [r.id, r.item_text]));
   const toReportDev = (x: Deviation): ReportDeviation => ({
     ...x,
     responsibleName: name(x.responsible_profile_id),
-    photos: pick(devAtt, (a) => a.deviation_id === x.id),
+    fromCheckpoint: x.inspection_result_id ? resultText.get(x.inspection_result_id) ?? null : null,
+    // Avviksbilder: bilder på avviket + bilder på sjekkpunktet avviket kom fra
+    photos: [
+      ...pick(devAtt, (a) => a.deviation_id === x.id),
+      ...(x.inspection_result_id ? pick(resultAtt, (a) => a.inspection_result_id === x.inspection_result_id) : []),
+    ],
     actions: actions.filter((a) => a.deviation_id === x.id).map((a) => ({
       performedAt: a.performed_at, by: name(a.performed_by) ?? 'Ukjent', comment: a.comment, newStatus: a.new_status,
       photos: pick(actionAtt, (p) => p.deviation_action_id === a.id),
     })),
   });
 
-  let logo: string | null = null;
-  if (org.logo_path) {
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(org.logo_path, 600);
-    if (data?.signedUrl) logo = await toDataUrl(data.signedUrl, 600, true);
-  }
-  const performer = profiles.find((p) => p.id === k.performed_by);
+  const signed = async (path: string | null | undefined, max: number, png = false) => {
+    if (!path) return null;
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600);
+    return data?.signedUrl ? toDataUrl(data.signedUrl, max, png) : null;
+  };
+  const [logo, cover] = await Promise.all([signed(org.logo_path, 600, true), signed(coverAtt?.storage_path, 1600)]);
+  const person = (id: string | null): ReportPerson | null => {
+    const p = profiles.find((x) => x.id === id);
+    return p ? { name: p.full_name || p.email || 'Ukjent', certificate: p.certificate_no, phone: p.phone, email: p.email } : null;
+  };
 
   return {
     org: { name: org.name, orgNo: org.org_no, address: org.address, phone: org.phone, email: org.email, logo },
     customer: customer && {
-      name: customer.name, orgNo: customer.org_no, contactName: customer.contact_name,
+      name: customer.name, orgNo: customer.org_no, address: customer.invoice_address, contactName: customer.contact_name,
       contactPhone: customer.contact_phone, contactEmail: customer.contact_email,
     },
-    building: { name: building.name, address: [building.address, [building.postal_code, building.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || null },
+    building: {
+      name: building.name, address: building.address,
+      postal: [building.postal_code, building.city].filter(Boolean).join(' ') || null, gnrBnr: building.gnr_bnr,
+    },
+    cover,
     installation: {
       name: inst.name, discipline: inst.discipline, manufacturer: inst.manufacturer, model: inst.model,
-      serialNo: inst.serial_no, location: inst.location, installedYear: inst.installed_year,
+      serialNo: inst.serial_no, location: inst.location, installedYear: inst.installed_year, description: inst.description,
     },
     inspection: {
-      title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at, summary: k.summary,
-      performedBy: performer ? { name: performer.full_name || performer.email || 'Ukjent', certificate: performer.certificate_no } : null,
+      number: k.number, title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
+      plannedDate: k.planned_date, isSelfCheck: k.is_self_check, purpose: k.purpose, conclusion: k.conclusion,
+      condition: k.condition, comment: k.summary, regulationLevel: k.regulation_level, declaration: k.declaration,
+      performedBy: person(k.performed_by), observer: person(k.observer_id),
     },
-    results: results.map((r) => ({ ...r, photos: r.result === 'avvik' ? pick(resultAtt, (a) => a.inspection_result_id === r.id) : [] })),
+    results: results.map((r) => ({
+      ...r, deviationNumbers: thisDevs.filter((x) => x.inspection_result_id === r.id && x.number != null).map((x) => x.number!),
+    })),
     deviations: thisDevs.map(toReportDev),
     previousOpen: previous.map(toReportDev),
     generatedAt: new Date().toISOString(),

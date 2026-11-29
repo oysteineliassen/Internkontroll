@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ScopeChip } from '../components/ClientTree';
 import { inScope, useScope } from '../lib/scope';
 import { PageHeader, SeverityBadge, StatusBadge } from '../components/Ui';
-import { DISCIPLINES, STATUSES, SEVERITIES, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
+import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { DeviationWithPlace } from '../lib/types';
@@ -32,7 +32,7 @@ export function DeviationsPage() {
   const [params] = useSearchParams();
   const [search, setSearch] = useState('');
   const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? ['apen', 'utbedret']);
-  const [severity, setSeverity] = useState<string | null>(params.get('alvor'));
+  const [category, setCategory] = useState<string[]>(params.get('kat')?.split(',').filter(Boolean) ?? []);
   const [discipline, setDiscipline] = useState<string | null>(null);
   const [overdueOnly, setOverdueOnly] = useState(params.get('forfalt') === '1');
   const [sort, setSort] = useState<string>('severity');
@@ -42,20 +42,20 @@ export function DeviationsPage() {
     const list = (data ?? []).filter((d) =>
       inScope(scope, d.installations) &&
       (statuses.length === 0 || statuses.includes(d.status)) &&
-      (!severity || String(d.severity) === severity) &&
+      (category.length === 0 || category.includes(categoryOf(d))) &&
       (!discipline || d.installations?.discipline === discipline) &&
       (!overdueOnly || isOverdue(d)) &&
       (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text]
         .filter(Boolean).some((x) => x!.toLowerCase().includes(s))),
     );
     const by: Record<string, (a: DeviationWithPlace, b: DeviationWithPlace) => number> = {
-      severity: (a, b) => b.severity - a.severity || (a.due_date ?? '9').localeCompare(b.due_date ?? '9'),
+      severity: (a, b) => categoryRank(b) - categoryRank(a) || (a.due_date ?? '9').localeCompare(b.due_date ?? '9'),
       due: (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'),
       number: (a, b) => (b.number ?? 1e9) - (a.number ?? 1e9),
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, scope, search, statuses, severity, discipline, overdueOnly, sort]);
+  }, [data, scope, search, statuses, category, discipline, overdueOnly, sort]);
 
   return (
     <>
@@ -65,10 +65,10 @@ export function DeviationsPage() {
           <TextInput label="Søk" leftSection={<IconSearch size={16} />} placeholder="Tittel, kunde, sted, nr …"
             value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
           <MultiSelect label="Status" data={STATUSES} value={statuses} onChange={setStatuses} w={260} clearable />
-          <Select label="Alvorlighetsgrad" data={SEVERITIES} value={severity} onChange={setSeverity} clearable w={150} />
+          <MultiSelect label="Kategori" data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={260} />
           <Select label="Fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={170} />
           <Select label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
-            data={[{ value: 'severity', label: 'Alvorlighet' }, { value: 'due', label: 'Frist' }, { value: 'number', label: 'Nummer' }, { value: 'place', label: 'Kunde/sted' }]} />
+            data={[{ value: 'severity', label: 'Kategori' }, { value: 'due', label: 'Frist' }, { value: 'number', label: 'Nummer' }, { value: 'place', label: 'Kunde/sted' }]} />
           <Checkbox label="Kun forfalte" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.currentTarget.checked)} mb={8} />
         </Group>
       </Paper>
@@ -79,7 +79,7 @@ export function DeviationsPage() {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Nr</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th>
-                  <Table.Th>Fag</Table.Th><Table.Th>Alvorlighet</Table.Th><Table.Th>Status</Table.Th>
+                  <Table.Th>Fag</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Status</Table.Th>
                   <Table.Th>Frist</Table.Th><Table.Th>Ansvarlig</Table.Th><Table.Th ta="right">Kostnad</Table.Th>
                 </Table.Tr>
               </Table.Thead>
@@ -90,7 +90,7 @@ export function DeviationsPage() {
                     <Table.Td fw={500}>{d.title}</Table.Td>
                     <Table.Td>{placeLabel(d.installations)}</Table.Td>
                     <Table.Td>{d.installations ? disciplineLabel(d.installations.discipline) : '–'}</Table.Td>
-                    <Table.Td><SeverityBadge severity={d.severity} /></Table.Td>
+                    <Table.Td><SeverityBadge d={d} /></Table.Td>
                     <Table.Td><StatusBadge status={d.status} /></Table.Td>
                     <Table.Td>
                       {fmtDate(d.due_date)} {isOverdue(d) && <Badge color="red" size="xs" ml={4}>Forfalt</Badge>}

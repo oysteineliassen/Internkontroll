@@ -1,4 +1,11 @@
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Grid, Group, Loader, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { useEffect } from 'react';
+import { FormModal, type Field } from '../components/FormModal';
+import { useMe } from '../lib/auth';
+import { blanksToNull, softDelete } from '../lib/db';
+import { INSPECTION_STATUS, MONTHS, inspectionNumber, plannedLabel } from '../lib/labels';
+import { confirmDelete, notifyOk } from '../components/Ui';
+import { useNavigate } from 'react-router-dom';
 import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
@@ -16,6 +23,9 @@ export function InspectionPage() {
   const qc = useQueryClient();
   const profiles = useProfiles();
   const [making, setMaking] = useState(false);
+  const [editPlan, setEditPlan] = useState(false);
+  const { isAdmin } = useMe();
+  const nav = useNavigate();
   const insp = useQuery({
     queryKey: ['inspection', id],
     queryFn: () => q<Inspection & { installations: InstallationWithPlace }>(supabase.from('inspections').select(`*, installations(${PLACE_SELECT})`).eq('id', id).single()),
@@ -37,6 +47,16 @@ export function InspectionPage() {
     },
   });
 
+  const k0 = insp.data;
+  const [info, setInfo] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (k0) setInfo({
+      purpose: k0.purpose ?? '', conclusion: k0.conclusion ?? '', condition: k0.condition ?? '',
+      regulation_level: k0.regulation_level ?? '', summary: k0.summary ?? '', declaration: k0.declaration ?? '',
+    });
+  }, [k0]);
+  const [savingInfo, setSavingInfo] = useState(false);
+
   if (insp.isLoading || results.isLoading) return <Loader />;
   const k = insp.data;
   if (!k) return <Text c="red">Fant ikke kontrollen</Text>;
@@ -45,11 +65,32 @@ export function InspectionPage() {
   rs.forEach((r) => { counts[r.result ?? 'none']++; });
   let lastSection: string | null = null;
 
+  const infoChanged = ['purpose', 'conclusion', 'condition', 'regulation_level', 'summary', 'declaration']
+    .some((f) => (info[f] ?? '') !== ((k as unknown as Record<string, string | null>)[f] ?? ''));
+  async function saveInfo() {
+    setSavingInfo(true);
+    try { await updateRow('inspections', id, blanksToNull({ ...info })); notifyOk('Opplysningene er lagret'); qc.invalidateQueries({ queryKey: ['inspection', id] }); }
+    catch (e) { notifyError(e); } finally { setSavingInfo(false); }
+  }
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const planFields: Field[] = [
+    { key: 'title', label: 'Tittel', type: 'text', required: true },
+    { key: 'planned_month', label: 'Kontrollmåned', type: 'select', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) },
+    { key: 'planned_year', label: 'Kontrollår', type: 'number', min: 2000 },
+    { key: 'planned_date', label: 'Kontrolldato', type: 'date' },
+    { key: 'performed_by', label: 'Utføres av', type: 'select', options: staff, clearable: true, searchable: true },
+    { key: 'responsible_id', label: 'Ansvarlig', type: 'select', options: staff, clearable: true, searchable: true },
+    { key: 'observer_id', label: 'Observatør', type: 'select', options: staff, clearable: true, searchable: true },
+    { key: 'hour_estimate', label: 'Timeestimat', type: 'number', decimal: true, min: 0 },
+    { key: 'is_self_check', label: 'Egenkontroll', type: 'checkbox' },
+    { key: 'comment', label: 'Kommentar (til tekniker)', type: 'textarea' },
+  ];
+
   async function toggleStatus() {
     try {
       await updateRow('inspections', id, k!.status === 'fullfort'
         ? { status: 'utkast', completed_at: null }
-        : { status: 'fullfort', completed_at: new Date().toISOString() });
+        : { status: 'fullfort', completed_at: new Date().toISOString(), started_at: k!.started_at ?? new Date().toISOString() });
       qc.invalidateQueries({ queryKey: ['inspection', id] });
       qc.invalidateQueries({ queryKey: ['inspections'] });
     } catch (e) { notifyError(e); }
@@ -57,12 +98,17 @@ export function InspectionPage() {
 
   return (
     <>
-      <PageHeader title={k.title ?? 'Kontroll'}
+      <PageHeader title={`${k.title ?? 'Kontroll'} ${inspectionNumber(k)}`}
         crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: placeLabel(k.installations), to: `/anlegg/${k.installation_id}` }]}
-        subtitle={`Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`}
+        subtitle={k.status === 'planlagt'
+          ? `Planlagt ${plannedLabel(k)} · utføres av ${profileName(profiles.data, k.performed_by)}`
+          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`}
         actions={<>
-          {k.status === 'fullfort' ? <Badge color="green">Fullført</Badge> : <Badge color="gray">Utkast</Badge>}
-          <Button variant="default" size="xs" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>
+          <Badge color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
+          <Button variant="default" size="xs" onClick={() => setEditPlan(true)}>Planlegging</Button>
+          {k.status !== 'planlagt' && <Button variant="default" size="xs" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
+          {(isAdmin || k.status === 'planlagt') && <Button variant="subtle" color="red" size="xs"
+            onClick={() => confirmDelete('kontrollen', async () => { await softDelete('inspections', id); qc.invalidateQueries({ queryKey: ['inspections'] }); nav('/kontroller'); })}>Slett</Button>}
           <Button size="xs" leftSection={<IconFileTypePdf size={14} />} loading={making}
             onClick={async () => { setMaking(true); try { await downloadInspectionReport(id); } catch (e) { notifyError(e); } finally { setMaking(false); } }}>
             Last ned rapport (PDF)
@@ -74,7 +120,35 @@ export function InspectionPage() {
         <Badge color="gray" variant="light">IA: {counts.ia}</Badge>
         {counts.none > 0 && <Badge color="yellow" variant="light">Ubesvart: {counts.none}</Badge>}
       </Group>
-      {k.summary && <Alert mb="md" title="Oppsummering">{k.summary}</Alert>}
+      {k.status === 'planlagt' && (
+        <Alert mb="md" color="blue" title="Planlagt kontroll">
+          Teknikeren ser kontrollen i appen etter «Synkroniser nå», og starter den der.
+          {k.comment && <Text size="sm" mt={4}><b>Kommentar:</b> {k.comment}</Text>}
+        </Alert>
+      )}
+      <Card withBorder mb="md">
+        <Group justify="space-between" mb="xs">
+          <Title order={4}>Opplysninger til rapporten</Title>
+          <Button size="xs" disabled={!infoChanged} loading={savingInfo} onClick={saveInfo}>Lagre</Button>
+        </Group>
+        <Text size="xs" c="dimmed" mb="sm">Oppdragsgiver, kontrollobjekt, kontrollforetak og kontrollør hentes automatisk. Tomme felt vises ikke i rapporten. Anleggsinformasjon kommer som eget vedlegg.</Text>
+        <Grid>
+          <Grid.Col span={{ base: 12, md: 6 }}>
+            <Stack gap="xs">
+              <Textarea label="Formål/hensikt" autosize minRows={2} value={info.purpose ?? ''} onChange={(e) => setInfo((s) => ({ ...s, purpose: e.currentTarget.value }))} />
+              <Textarea label="Konklusjon" autosize minRows={2} value={info.conclusion ?? ''} onChange={(e) => setInfo((s) => ({ ...s, conclusion: e.currentTarget.value }))} />
+              <TextInput label="Tilstand" placeholder="F.eks. God / Tilfredsstillende / Ikke tilfredsstillende" value={info.condition ?? ''} onChange={(e) => setInfo((s) => ({ ...s, condition: e.currentTarget.value }))} />
+            </Stack>
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, md: 6 }}>
+            <Stack gap="xs">
+              <TextInput label="Referansenivå forskrift/norm" placeholder="F.eks. NS 3960:2019, TEK17" value={info.regulation_level ?? ''} onChange={(e) => setInfo((s) => ({ ...s, regulation_level: e.currentTarget.value }))} />
+              <Textarea label="Kommentar" autosize minRows={2} description="Fylles også fra appen (oppsummering ved fullføring)" value={info.summary ?? ''} onChange={(e) => setInfo((s) => ({ ...s, summary: e.currentTarget.value }))} />
+              <Textarea label="Kontrollerklæring" autosize minRows={2} value={info.declaration ?? ''} onChange={(e) => setInfo((s) => ({ ...s, declaration: e.currentTarget.value }))} />
+            </Stack>
+          </Grid.Col>
+        </Grid>
+      </Card>
       <Card withBorder p={0} mb="md">
         <Table.ScrollContainer minWidth={700}>
           <Table>
@@ -103,6 +177,18 @@ export function InspectionPage() {
           </Table>
         </Table.ScrollContainer>
       </Card>
+      <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
+        initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null }}
+        onSubmit={async (raw) => {
+          const v = blanksToNull(raw);
+          await updateRow('inspections', id, {
+            title: v.title, planned_month: v.planned_month ? Number(v.planned_month) : null, planned_year: v.planned_year,
+            planned_date: v.planned_date, performed_by: v.performed_by, responsible_id: v.responsible_id, observer_id: v.observer_id,
+            hour_estimate: v.hour_estimate, is_self_check: Boolean(v.is_self_check), comment: v.comment,
+          });
+          qc.invalidateQueries({ queryKey: ['inspection', id] });
+          qc.invalidateQueries({ queryKey: ['inspections'] });
+        }} />
       <Card withBorder>
         <Title order={4} mb="xs">Avvik fra kontrollen</Title>
         <Stack gap={4}>

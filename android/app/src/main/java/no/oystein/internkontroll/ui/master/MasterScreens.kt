@@ -53,6 +53,10 @@ import no.oystein.internkontroll.data.local.InstallationEntity
 import no.oystein.internkontroll.data.repo.AuthRepository
 import no.oystein.internkontroll.data.repo.CurrentUser
 import no.oystein.internkontroll.data.repo.MasterDataRepository
+import no.oystein.internkontroll.data.repo.AttachmentOwner
+import no.oystein.internkontroll.data.repo.AttachmentRepository
+import no.oystein.internkontroll.ui.components.PhotoStrip
+import no.oystein.internkontroll.ui.components.rememberPhotoCapture
 import no.oystein.internkontroll.sync.SyncStatusRepository
 import no.oystein.internkontroll.ui.components.AppScaffold
 import no.oystein.internkontroll.ui.components.BaseViewModel
@@ -234,10 +238,20 @@ fun CustomerDetailScreen(
 class BuildingDetailViewModel @Inject constructor(
     handle: SavedStateHandle,
     repo: MasterDataRepository,
+    private val attachments: AttachmentRepository,
 ) : BaseViewModel() {
     val id: String = checkNotNull(handle["id"])
     val building = repo.building(id).state(null)
     val installations = repo.installations(id).state(emptyList())
+    /** Forsidebilde til kontrollrapporten – det nyeste brukes. */
+    val covers = attachments.coversForBuilding(id).state(emptyList())
+
+    fun newCaptureFile(): java.io.File = attachments.newCaptureFile()
+    fun addCover(file: java.io.File) = launchSafe {
+        attachments.addPhoto(AttachmentOwner.Building(id), file, kind = "forside")
+        message.value = "Forsidebildet er lagret (lastes opp ved neste synk)"
+    }
+    fun deletePhoto(a: no.oystein.internkontroll.data.local.AttachmentEntity) = launchSafe { attachments.delete(a) }
 }
 
 @Composable
@@ -251,9 +265,12 @@ fun BuildingDetailScreen(
 ) {
     val building by vm.building.collectAsState()
     val installations by vm.installations.collectAsState()
+    val covers by vm.covers.collectAsState()
+    val capture = rememberPhotoCapture(vm::newCaptureFile) { _, f -> vm.addCover(f) }
     AppScaffold(
         title = building?.name ?: "Bygg",
         onBack = onBack,
+        message = vm.message,
         actions = {
             SyncAction(onSync)
             IconButton(onClick = { onEdit(vm.id) }) { Icon(Icons.Default.Edit, "Rediger bygg") }
@@ -267,6 +284,8 @@ fun BuildingDetailScreen(
                         b.gnrBnr?.let { "Gnr/bnr: $it" }, b.notes)
                         .forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 }
+                SectionTitle("Forsidebilde (rapport)")
+                PhotoStrip(covers.take(1), onTakePhoto = { capture("cover") }, onDelete = vm::deletePhoto)
                 SectionTitle("Anlegg")
                 if (installations.isEmpty()) EmptyText("Ingen anlegg registrert")
             }

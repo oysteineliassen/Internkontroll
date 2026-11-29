@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ScopeChip } from '../components/ClientTree';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
-import { devNumber, dueState, fmtDate, fmtMoney, isOverdue, severityLabel } from '../lib/labels';
+import { categoryOf, categoryRank, devNumber, dueState, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
 import { placeLabel, q, useInstallationsWithPlace } from '../lib/queries';
 import { inScope, scopeLink, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -14,7 +14,7 @@ import type { Inspection } from '../lib/types';
 import { useDeviations } from './Deviations';
 import { useSchedule } from './Schedule';
 
-type InspectionLite = Pick<Inspection, 'id' | 'installation_id' | 'status' | 'started_at' | 'completed_at'>;
+type InspectionLite = Pick<Inspection, 'id' | 'installation_id' | 'status' | 'started_at' | 'completed_at' | 'planned_year' | 'planned_month' | 'planned_date' | 'schedule_task_id' | 'created_at'>;
 
 function Tile({ value, label, sub, tone, onClick }: { value: string | number; label: string; sub?: string; tone?: 'alert' | 'warn'; onClick?: () => void }) {
   const alert = tone === 'alert';
@@ -39,8 +39,8 @@ export function DashboardPage() {
   const inspections = useQuery({
     queryKey: ['inspections', 'year', year],
     queryFn: () => q<InspectionLite[]>(
-      supabase.from('inspections').select('id, installation_id, status, started_at, completed_at')
-        .is('deleted_at', null).gte('started_at', `${Number(year) - 1}-12-01`).lt('started_at', `${Number(year) + 1}-01-01`),
+      supabase.from('inspections').select('id, installation_id, status, started_at, completed_at, planned_year, planned_month, planned_date, schedule_task_id, created_at')
+        .is('deleted_at', null).or(`planned_year.eq.${year},started_at.gte.${Number(year) - 1}-12-01,completed_at.gte.${year}-01-01`),
     ),
   });
 
@@ -51,10 +51,10 @@ export function DashboardPage() {
   const stats = useMemo(() => {
     const open = devs.filter((d) => d.status !== 'lukket');
     const sum = (l: typeof open) => l.reduce((s, d) => s + (d.cost_estimate ?? 0), 0);
-    const bySev = (n: number) => open.filter((d) => d.severity === n);
+    const byCat = (...c: string[]) => open.filter((d) => c.includes(categoryOf(d)));
     const closed = devs.length - open.length;
     return {
-      open, openSum: sum(open), sev3: bySev(3), sev2: bySev(2), sev1: bySev(1),
+      open, openSum: sum(open), sev3: byCat('3'), sev2: byCat('2'), sev1: byCat('1'), other: byCat('annet', 'observasjon', 'anbefaling'),
       overdue: open.filter((d) => isOverdue(d)), closed, closedPct: devs.length ? Math.round((closed / devs.length) * 100) : 0, total: devs.length, sum,
     };
   }, [devs]);
@@ -62,15 +62,23 @@ export function DashboardPage() {
   const chart: MonthBucket[] = useMemo(() => {
     const y = Number(year);
     const buckets = Array.from({ length: 12 }, (_, m) => ({ month: m, done: 0, ongoing: 0, planned: 0 }));
+    const plannedTasks = new Set<string>();
     for (const k of inspections.data ?? []) {
       if (!inScope(scope, placeById[k.installation_id])) continue;
-      const when = dayjs(k.status === 'fullfort' && k.completed_at ? k.completed_at : k.started_at);
+      if (k.status === 'planlagt') {
+        if (k.schedule_task_id) plannedTasks.add(k.schedule_task_id);
+        const py = k.planned_date ? dayjs(k.planned_date).year() : k.planned_year;
+        const pm = k.planned_date ? dayjs(k.planned_date).month() : (k.planned_month ?? 1) - 1;
+        if (py === y) buckets[pm].planned++;
+        continue;
+      }
+      const when = dayjs(k.status === 'fullfort' && k.completed_at ? k.completed_at : (k.started_at ?? k.created_at));
       if (when.year() !== y) continue;
       if (k.status === 'fullfort') buckets[when.month()].done++;
       else buckets[when.month()].ongoing++;
     }
     for (const t of tasks) {
-      if (!t.next_due) continue;
+      if (!t.next_due || plannedTasks.has(t.id)) continue; // allerede planlagt som kontroll
       const d = dayjs(t.next_due);
       if (d.year() === y) buckets[d.month()].planned++;
     }
@@ -89,11 +97,13 @@ export function DashboardPage() {
         actions={scope.kind !== 'all' && <><ScopeChip /><Anchor component={Link} to={scopeLink(scope)} size="sm">Åpne</Anchor></>} />
 
       <Title order={3} mb="sm">Avvik</Title>
-      <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} mb="xl">
+      <SimpleGrid cols={{ base: 2, sm: 4, xl: 7 }} mb="xl">
         <Tile tone={stats.open.length ? 'alert' : undefined} value={stats.open.length} label="Åpne" sub={`Kostnad: ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen,utbedret')} />
-        <Tile value={stats.sev3.length} label={severityLabel(3)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&alvor=3')} />
-        <Tile value={stats.sev2.length} label={severityLabel(2)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev2))}`} onClick={() => toDev('status=apen,utbedret&alvor=2')} />
-        <Tile value={stats.sev1.length} label={severityLabel(1)} sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev1))}`} onClick={() => toDev('status=apen,utbedret&alvor=1')} />
+        <Tile value={stats.sev3.length} label="3 – Haster" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&kat=3')} />
+        <Tile value={stats.sev2.length} label="2 – Må utbedres" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev2))}`} onClick={() => toDev('status=apen,utbedret&kat=2')} />
+        <Tile value={stats.sev1.length} label="1 – Bør utbedres" sub={`Kostnad: ${fmtMoney(stats.sum(stats.sev1))}`} onClick={() => toDev('status=apen,utbedret&kat=1')} />
+        {/* «Annet» = ikke gradert + observasjoner + anbefalinger */}
+        <Tile value={stats.other.length} label="Annet" sub={`Kostnad: ${fmtMoney(stats.sum(stats.other))}`} onClick={() => toDev('status=apen,utbedret&kat=annet,observasjon,anbefaling')} />
         <Tile tone={stats.overdue.length ? 'warn' : undefined} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen,utbedret&forfalt=1')} />
         <Tile value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=lukket')} />
       </SimpleGrid>
@@ -104,7 +114,7 @@ export function DashboardPage() {
           <Select size="xs" w={100} value={year} onChange={(v) => setYear(v ?? String(nowYear))} allowDeselect={false}
             data={[nowYear - 2, nowYear - 1, nowYear, nowYear + 1].map(String)} />
         </Group>
-        <Text size="sm" c="dimmed" mb="md">Utført = fullførte kontroller · Pågår = startet i appen, ikke fullført · Planlagt = neste forfall i årshjulet</Text>
+        <Text size="sm" c="dimmed" mb="md">Utført = fullførte kontroller · Pågår = startet i appen, ikke fullført · Planlagt = planlagte kontroller og forfall i årshjulet</Text>
         {inspections.isLoading ? <Loader size="sm" /> : <ControlsChart data={chart} />}
       </Card>
 
@@ -113,7 +123,7 @@ export function DashboardPage() {
           <Card withBorder>
             <Title order={4} mb="xs">Viktigste åpne avvik</Title>
             <Stack gap={6}>
-              {[...stats.open].sort((a, b) => b.severity - a.severity || (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).slice(0, 10).map((d) => (
+              {[...stats.open].sort((a, b) => categoryRank(b) - categoryRank(a) || (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).slice(0, 10).map((d) => (
                 <Group key={d.id} justify="space-between" wrap="nowrap">
                   <div style={{ minWidth: 0 }}>
                     <Anchor component={Link} to={`/avvik/${d.id}`} size="sm">{devNumber(d)} {d.title}</Anchor>
@@ -121,7 +131,7 @@ export function DashboardPage() {
                   </div>
                   <Group gap={4} wrap="nowrap">
                     {isOverdue(d) && <Badge color="red" size="xs">Forfalt</Badge>}
-                    <SeverityBadge severity={d.severity} />
+                    <SeverityBadge d={d} />
                   </Group>
                 </Group>
               ))}

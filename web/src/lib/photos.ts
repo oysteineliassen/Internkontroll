@@ -8,13 +8,15 @@ export type PhotoOwner =
   | { table: 'deviations'; id: string }
   | { table: 'deviation_actions'; id: string }
   | { table: 'inspection_results'; id: string }
-  | { table: 'installations'; id: string };
+  | { table: 'installations'; id: string }
+  | { table: 'buildings'; id: string };
 
 const ownerColumn: Record<PhotoOwner['table'], string> = {
   deviations: 'deviation_id',
   deviation_actions: 'deviation_action_id',
   inspection_results: 'inspection_result_id',
   installations: 'installation_id',
+  buildings: 'building_id',
 };
 
 /** Signerte URL-er (privat bucket), gyldige i 1 time. */
@@ -35,7 +37,7 @@ export function useSignedUrls(attachments: Attachment[] | undefined) {
 }
 
 /** Last opp bilde fra PC: komprimer → fil i storage → metadata-rad (fil før metadata, som i appen). */
-export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File): Promise<Attachment> {
+export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File, kind: Attachment['kind'] = 'foto'): Promise<Attachment> {
   const id = newId();
   const { blob, width, height } = await compressImage(file);
   const path = `${orgId}/${owner.table}/${owner.id}/${id}.jpg`;
@@ -44,7 +46,7 @@ export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File):
   return insertRow<Attachment>('attachments', orgId, {
     id,
     [ownerColumn[owner.table]]: owner.id,
-    kind: 'foto',
+    kind,
     storage_path: path,
     mime_type: 'image/jpeg',
     width,

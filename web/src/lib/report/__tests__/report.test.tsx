@@ -28,32 +28,36 @@ const items: [string, string, string | null, number | null, string | null, numbe
 
 const dev = (o: Partial<ReportDeviation>): ReportDeviation => ({
   ...base, id: 'd', installation_id: 'i', inspection_id: 'k', inspection_result_id: null, number: 1, title: '', description: null,
-  action_text: null, location: null, severity: 2, cost_estimate: null, responsible_profile_id: null, responsible_text: null,
+  action_text: null, location: null, kind: 'avvik', severity: 2, cost_estimate: null, fromCheckpoint: null, responsible_profile_id: null, responsible_text: null,
   due_date: null, status: 'apen', closed_at: null, closed_by: null, responsibleName: null, photos: [], actions: [], ...o,
 });
 
 export const fixture: ReportData = {
   org: { name: 'Testfirma Elektro AS', orgNo: '912 345 678', address: 'Verkstedveien 1, 4630 Kristiansand', phone: '38 00 00 00', email: 'post@testfirma.no', logo: images.logo },
-  customer: { name: 'Storgata Borettslag', orgNo: '987 654 321', contactName: 'Kari Nordmann', contactPhone: '998 87 766', contactEmail: null },
-  building: { name: 'Blokk A', address: 'Storgata 1, 0155 Oslo' },
-  installation: { name: 'Brannalarm, AutroSafe', discipline: 'brannalarm', manufacturer: 'Autronica', model: 'AutroSafe 4', serialNo: 'AS-2015-0042', location: 'Kjeller, tekn. rom', installedYear: 2015 },
+  customer: { name: 'Storgata Borettslag', orgNo: '987 654 321', address: 'Postboks 12\n0101 Oslo', contactName: 'Kari Nordmann', contactPhone: '998 87 766', contactEmail: null },
+  building: { name: 'Blokk A', address: 'Storgata 1', postal: '0155 Oslo', gnrBnr: null },
+  cover: images.cover,
+  installation: { name: 'Brannalarm, AutroSafe', discipline: 'brannalarm', manufacturer: 'Autronica', model: 'AutroSafe 4', serialNo: 'AS-2015-0042', location: 'Kjeller, tekn. rom', installedYear: 2015, description: null },
   inspection: {
-    title: 'Periodisk kontroll – brannalarmanlegg', status: 'fullfort', startedAt: '2026-11-10T08:00:00Z', completedAt: '2026-11-10T11:30:00Z',
-    summary: 'Anlegget er i hovedsak i god stand. Ett avvik som haster (detektor) må utbedres snarest.',
-    performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564' },
+    number: 2611, title: 'Brannalarm', status: 'fullfort', startedAt: '2026-11-10T08:00:00Z', completedAt: '2026-11-10T11:30:00Z', plannedDate: null,
+    isSelfCheck: false, purpose: 'Årlig kontroll iht. NS 3960', conclusion: 'Anlegget fungerer, med avvik som må utbedres.', condition: 'God',
+    comment: 'Ett avvik som haster (detektor) må utbedres snarest.', regulationLevel: 'NS 3960:2019, TEK17', declaration: null,
+    performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564', phone: '922 63 030', email: 'oystein@testfirma.no' },
+    observer: null,
   },
   results: items.map(([section, text, result, value, comment, min], i) => ({
     ...base, id: `r${i}`, inspection_id: 'k', checklist_item_id: null, sort_order: i, section, item_text: text, regulation_ref: 'NS 3960',
     measurement_type: value != null ? 'number' : 'none', measurement_unit: i === 3 ? 'stk testet' : 'dB(A)', limit_min: min, limit_max: null,
     result: result as 'ok' | 'avvik' | 'ia' | null, measured_value: value, measured_text: null, comment,
-    photos: i === 3 ? [{ src: images.red }] : i === 6 ? [{ src: images.blue }] : [],
+    deviationNumbers: i === 3 ? [12] : i === 6 ? [13] : i === 2 ? [14] : [],
   })),
   deviations: [
-    dev({ id: 'd1', number: 12, title: 'Detektor feilet ved funksjonstest', severity: 3, description: 'Detektor 1.034 i trapp A, 2. etg reagerte ikke på testgass.', action_text: 'Skifte detektor', location: 'Trapp A, 2. etg', cost_estimate: 2500, due_date: '2026-11-24', responsibleName: 'Øystein Eliassen', photos: [{ src: images.red }],
+    dev({ id: 'd1', number: 12, title: 'Detektor feilet ved funksjonstest', severity: 3, fromCheckpoint: 'Utvalg av detektorer funksjonstestet (røyk/varme/multi)', description: 'Detektor 1.034 i trapp A, 2. etg reagerte ikke på testgass.', action_text: 'Skifte detektor', location: 'Trapp A, 2. etg', cost_estimate: 2500, due_date: '2026-11-24', responsibleName: 'Øystein Eliassen', photos: [{ src: images.red }],
       actions: [{ performedAt: '2026-11-21T09:00:00Z', by: 'Øystein Eliassen', comment: 'Ny detektor bestilt.', newStatus: null, photos: [] }] }),
     dev({ id: 'd2', number: 13, title: 'For lavt lydnivå i kjeller', severity: 2, description: 'Målt 58,5 dB(A), krav ≥ 65 dB(A).', action_text: 'Supplere med sirene i kjellergang', cost_estimate: 6800, responsible_text: 'Driftsleder Kari Nordmann', photos: [{ src: images.blue }] }),
-    dev({ id: 'd3', number: 14, title: 'Orienteringsplan ikke oppdatert', severity: 1, status: 'utbedret', responsible_text: 'Styret',
+    dev({ id: 'd3', number: 14, title: 'Orienteringsplan ikke oppdatert', severity: null, status: 'utbedret', responsible_text: 'Styret',
       actions: [{ performedAt: '2026-11-12T10:00:00Z', by: 'Øystein Eliassen', comment: 'Ny plan hengt opp ved sentralen.', newStatus: 'utbedret', photos: [{ src: images.green }] }] }),
+    dev({ id: 'd4', number: 15, kind: 'anbefaling', severity: null, title: 'Vurder oppgradering til adresserbare detektorer i kjeller', description: 'Eldre konvensjonelle detektorer i kjeller bør byttes ved neste oppgradering.' }),
   ],
   previousOpen: [
     dev({ id: 'd0', number: 7, title: 'Manglende merking av sløyfer i sentral', severity: 1, inspection_id: 'gammel', created_at: '2025-11-02T10:00:00Z', due_date: '2026-03-01', description: 'Registrert ved forrige årskontroll.' }),
@@ -71,8 +75,8 @@ describe('kontrollrapport (PDF)', () => {
 
   it('utkast uten logo, avvik eller bilder', async () => {
     const buf = await renderToBuffer(
-      <ReportDocument data={{ ...fixture, org: { ...fixture.org, logo: null }, inspection: { ...fixture.inspection, status: 'utkast', completedAt: null },
-        deviations: [], previousOpen: [], results: fixture.results.map((r) => ({ ...r, photos: [] })) }} />,
+      <ReportDocument data={{ ...fixture, org: { ...fixture.org, logo: null }, cover: null, inspection: { ...fixture.inspection, status: 'utkast', completedAt: null, purpose: null, conclusion: null, condition: null, comment: null },
+        deviations: [], previousOpen: [], results: fixture.results.map((r) => ({ ...r, deviationNumbers: [] })) }} />,
     );
     expect(buf.subarray(0, 4).toString()).toBe('%PDF');
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-utkast.pdf'), buf);

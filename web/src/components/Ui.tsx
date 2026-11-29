@@ -3,7 +3,7 @@ import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { severityColor, severityLabel, statusColor, statusLabel } from '../lib/labels';
+import { categoryInfo, statusColor, statusLabel } from '../lib/labels';
 import { useSignedUrls } from '../lib/photos';
 import type { Attachment } from '../lib/types';
 
@@ -29,7 +29,11 @@ export function PageHeader({ title, crumbs, actions, subtitle }: {
 }
 
 export const StatusBadge = ({ status }: { status: string }) => <Badge color={statusColor(status)} variant="light">{statusLabel(status)}</Badge>;
-export const SeverityBadge = ({ severity }: { severity: number }) => <Badge color={severityColor(severity)} variant="dot">{severityLabel(severity)}</Badge>;
+/** Kategori/grad for avvik: 3/2/1, Annet, Observasjon, Anbefaling. */
+export const SeverityBadge = ({ d }: { d: { kind?: string | null; severity: number | null } }) => {
+  const c = categoryInfo(d);
+  return <Badge color={c.color} variant="dot">{c.label}</Badge>;
+};
 
 export function notifyError(e: unknown) {
   notifications.show({ color: 'red', title: 'Feil', message: e instanceof Error ? e.message : String(e) });

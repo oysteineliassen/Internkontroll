@@ -260,26 +260,48 @@ android/app/src/main/java/no/oystein/internkontroll/
 - **Brukere:** Opprettelse av brukere og passordbytte går gjennom Edge Function `admin-users`. Den sjekker at kalleren er aktiv admin og bruker service role-nøkkelen på serveren. Brukeren opprettes i adminens organisasjon via `app_metadata`. Rolle, navn og aktiv-status endres direkte i `profiles` (RLS og `ik_guard_profile`).
 - **Bilder:** Bilder vises med signerte URL-er fra den private bucketen, gyldige i 1 time.
 
-### 6.1 Kontrollrapport (PDF)
+### 6.1 Kontrollrapport (PDF) – som i Norik
 
 PDF-en lages i nettleseren med `@react-pdf/renderer` (lastes først ved bruk) og DejaVu Sans, som dekker æøå og Ω, ≥, ≤, °, Δ.
-Knappen **Last ned rapport (PDF)** ligger på kontrollsiden.
+Knappen **Last ned rapport (PDF)** ligger på kontrollsiden. PDF-en lastes bare ned og arkiveres ikke.
 
-Innholdet er avklart med Øystein:
-- **Topptekst:** firmalogo og firmaopplysninger (siden **Firma**, kun admin).
-- **Bunntekst:** sidetall.
-- **Grunnopplysninger:** kunde, bygg og anlegg, kontrolldato, kontrollør med sertifikat (`profiles.certificate_no`), og sammendrag med antall OK/Avvik/IA og avvik per alvorlighetsgrad.
-- **Sjekkpunkter:** **alle** sjekkpunkter med resultat, måling (med krav) og kommentar.
-- **Avvik:** avvik **fra denne kontrollen**, og i en egen seksjon **åpne avvik fra tidligere kontroller** på anlegget.
-- **Bilder:** **kun avviksbilder**, det vil si bilder på avvik, på utbedringer og på sjekkpunkter med resultat «Avvik». Bildene skaleres ned til ≤ 1000 px.
-- **Utkast:** Kontroller som ikke er fullført, får et tydelig «UTKAST»-merke.
-- **Lagring:** PDF-en **lastes bare ned**. Den arkiveres ikke i systemet.
+Oppbygging (avklart med Øystein, etter Norik-rapport):
 
-Rapportmalen (`web/src/lib/report/ReportDocument.tsx`) er ren data → PDF og testes i Node med `renderToBuffer` (`report.test.tsx`).
+1. **Forside:**
+   - forsidebilde av **bygget** (vedlegg `kind = forside` på bygget; det nyeste brukes)
+   - type kontroll, kunde og bygg
+   - kontrollør med sertifikat, telefon og e-post
+   - kontrollnummer og logo
+2. **Opplysninger:** oppdragsgiver, kontrollobjekt, kontrollforetak, kontrollør, kontroll (type, nr, dato, referansenivå) og sammendrag (formål, konklusjon, tilstand, kommentar), pluss kontrollerklæring.
+   - **Tomme felt utelates.**
+   - Anleggsinformasjon er et eget vedlegg (trinn B), ikke en del av opplysningssiden.
+3. **Oversikt:**
+   - Avvik per kolonne: Haster (3), Må utbedres (2), Bør utbedres (1) og **Annet**. Annet = ikke gradert + observasjoner + anbefalinger.
+   - Lukket og åpne avvik.
+   - Antall OK/Avvik/IA i sjekklisten.
+4. **Avvik – ett per side**, med status, frist, ansvarlig, kostnad, sjekkpunktet avviket kom fra, tiltak, bilder og utbedringer. Etter avvikene fra kontrollen følger åpne avvik fra tidligere kontroller.
+5. **Sjekkliste:** alle punkter med måling (og krav), kommentar, status og «Avvik id».
+
+Topptekst med seksjonstittel og logo, og bunntekst med tidspunkt og sidetall. Er kontrollen ikke fullført, står «UTKAST» på skrå over sidene.
+
+### 6.2 Planlegging av kontroller
+
+Kontroller planlegges på nettsiden, enten fra fanen **Kontroller** eller fra **Ny kontroll** på anlegget.
+- **Ny kontroll:** Kontrollen opprettes med `status = planlagt`, sammen med alle sjekkpunktene (øyeblikksbilde av malen).
+- **Felt:** mal, tittel, kontrollmåned/-år, dato, «utføres av», ansvarlig, observatør, timeestimat, egenkontroll, kommentar til tekniker, kontrollerklæring og eventuell årshjuloppgave.
+- **Kontrollnummer:** settes av serveren (`ik_assign_number('inspection')`).
+- **I appen:** Teknikeren ser kontrollen i appen etter synk og trykker **Start kontroll**. Da blir status `utkast` og `started_at` settes.
+
+### 6.3 Avvikskategorier
+
+`deviations.kind` er `avvik`, `observasjon` eller `anbefaling`. `severity` gjelder bare avvik: 3 = haster, 2 = må utbedres, 1 = bør utbedres, og `null` = «Annet» (ikke gradert).
+- I app og på nettside velges dette som ett felt, **Kategori**.
+- Oversikten (nettsiden og PDF-en) slår observasjoner og anbefalinger sammen med «Annet».
 
 ## 7. Videre trinn
 1. ~~**Web**~~ – levert i trinn 2 (se §6).
-2. ~~**Rapport-PDF**~~ – levert (se §6.1). Mulig senere: arkivering på kontrollen, og rapport direkte fra appen.
+2. ~~**Rapport-PDF**~~ – levert (se §6.1–6.3).
+3. **Trinn B – vedlegg på kontrollen** (skjema/tabell/sjekkliste: Anleggsinformasjon, Brannalarmsentral, Detektorliste, Nødlysliste, Utstyr, Brannøvelse …), med «Kopier tidligere kontroll» og avvik koblet til rader. **Trinn C** – vedlegg i appen.
 3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
 5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.

@@ -1,7 +1,7 @@
 import { Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Text, Title, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconLogout, IconUsers,
+  IconAlertTriangle, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconLogout, IconUsers,
 } from '@tabler/icons-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
@@ -12,6 +12,7 @@ import { DeviationDetailPage } from './pages/DeviationDetail';
 import { DeviationsPage } from './pages/Deviations';
 import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './pages/Customers';
 import { InspectionPage } from './pages/Inspection';
+import { InspectionsPage } from './pages/Inspections';
 import { LoginPage } from './pages/Login';
 import { SchedulePage } from './pages/Schedule';
 import { TemplateDetailPage, TemplatesPage } from './pages/Templates';
@@ -20,6 +21,7 @@ import { CompanyPage } from './pages/Company';
 
 const NAV = [
   { to: '/', label: 'Oversikt', icon: IconHome, exact: true },
+  { to: '/kontroller', label: 'Kontroller', icon: IconClipboardCheck },
   { to: '/avvik', label: 'Avvik', icon: IconAlertTriangle },
   { to: '/kunder', label: 'Kunder', icon: IconBuildingFactory2 },
   { to: '/arshjul', label: 'Årshjul', icon: IconCalendarRepeat },
@@ -92,6 +94,7 @@ export function App() {
           <Route path="/kunder/:id" element={<CustomerPage />} />
           <Route path="/bygg/:id" element={<BuildingPage />} />
           <Route path="/anlegg/:id" element={<InstallationPage />} />
+          <Route path="/kontroller" element={<InspectionsPage />} />
           <Route path="/kontroller/:id" element={<InspectionPage />} />
           <Route path="/arshjul" element={<SchedulePage />} />
           <Route path="/maler" element={<TemplatesPage />} />

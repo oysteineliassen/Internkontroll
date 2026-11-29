@@ -1,5 +1,6 @@
 package no.oystein.internkontroll.data.local
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
@@ -23,8 +24,12 @@ class Converters {
         DeviationEntity::class, DeviationActionEntity::class, AssetItemEntity::class, AttachmentEntity::class,
         SyncCursorEntity::class, SyncConflictEntity::class, SyncRunEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2: kategori/valgfri grad på avvik, planlagte kontroller (nr, plan), forsidebilde på bygg
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
