@@ -2,6 +2,7 @@ package no.oystein.internkontroll.ui.master
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -77,7 +78,10 @@ class CustomerListViewModel @Inject constructor(
     user: CurrentUser,
     sync: SyncStatusRepository,
     private val auth: AuthRepository,
+    private val themePrefs: no.oystein.internkontroll.ui.theme.ThemePrefs,
 ) : BaseViewModel() {
+    val themeMode = themePrefs.mode
+    fun setTheme(m: no.oystein.internkontroll.ui.theme.ThemeMode) = themePrefs.set(m)
     val query = MutableStateFlow("")
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -106,6 +110,8 @@ fun CustomerListScreen(
     val pending by vm.pendingChanges.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var choosingTheme by remember { mutableStateOf(false) }
+    val themeMode by vm.themeMode.collectAsState()
 
     AppScaffold(
         title = "Kunder",
@@ -115,6 +121,7 @@ fun CustomerListScreen(
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Meny") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 profile?.let { DropdownMenuItem(text = { Text("${it.displayName} (${it.role})") }, onClick = {}, enabled = false) }
+                DropdownMenuItem(text = { Text("Utseende: ${themeMode.label}") }, onClick = { menu = false; choosingTheme = true })
                 DropdownMenuItem(text = { Text("Logg ut") }, onClick = { menu = false; confirmLogout = true })
             }
         },
@@ -165,6 +172,26 @@ fun CustomerListScreen(
                 }
             }
         }
+    }
+    if (choosingTheme) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { choosingTheme = false },
+            title = { Text("Utseende") },
+            text = {
+                Column {
+                    no.oystein.internkontroll.ui.theme.ThemeMode.entries.forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { vm.setTheme(m); choosingTheme = false }.padding(vertical = 4.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = themeMode == m, onClick = { vm.setTheme(m); choosingTheme = false })
+                            Text(m.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosingTheme = false }) { Text("Lukk") } },
+        )
     }
     if (confirmLogout) {
         ConfirmDialog(

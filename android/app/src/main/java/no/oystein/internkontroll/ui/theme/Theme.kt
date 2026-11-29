@@ -46,7 +46,30 @@ private val Light = lightColorScheme(
     outlineVariant = Color(0xFFE6EAEF),
 )
 
-private val Dark = darkColorScheme(primary = Color(0xFF85C1E9), secondary = Color(0xFF5DADE2), tertiary = Color(0xFFF5B041))
+// Mørkt tema i samme stil: mørk grå bakgrunn, litt lysere kort, dempet blå hovedfarge
+private val Dark = darkColorScheme(
+    primary = Color(0xFF8CC4EC),
+    onPrimary = Color(0xFF0C2C42),
+    primaryContainer = Color(0xFF1E3A50),
+    onPrimaryContainer = Color(0xFFD6E8F6),
+    secondary = Color(0xFF7FB9E6),
+    secondaryContainer = Color(0xFF1E3A50),
+    onSecondaryContainer = Color(0xFFD6E8F6),
+    tertiary = Color(0xFFF5B041),
+    background = Color(0xFF111417),
+    onBackground = Color(0xFFE4E7EB),
+    surface = Color(0xFF1A1E23),
+    onSurface = Color(0xFFE4E7EB),
+    surfaceVariant = Color(0xFF262B31),
+    onSurfaceVariant = Color(0xFFA7B0BB),
+    surfaceContainerLowest = Color(0xFF15191D),
+    surfaceContainerLow = Color(0xFF1A1E23),
+    surfaceContainer = Color(0xFF1A1E23),
+    surfaceContainerHigh = Color(0xFF20252B),
+    surfaceContainerHighest = Color(0xFF262B31),
+    outline = Color(0xFF3A414A),
+    outlineVariant = Color(0xFF2C323A),
+)
 
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -67,10 +90,18 @@ val OkColor = Color(0xFF2E7D32)
 val AvvikColor = Color(0xFFC62828)
 val IaColor = Color(0xFF616161)
 
+/** true når appen skal vises mørk (valgt i menyen, eller fra telefonen). */
 @Composable
-fun InternkontrollTheme(content: @Composable () -> Unit) {
+fun isDark(mode: ThemeMode): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+fun InternkontrollTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (isDark(mode)) Dark else Light,
         shapes = AppShapes,
         typography = AppTypography,
         content = content,
