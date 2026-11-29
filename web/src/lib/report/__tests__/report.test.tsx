@@ -1,0 +1,80 @@
+import { renderToBuffer } from '@react-pdf/renderer';
+import { writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import images from '../__fixtures__/images.json';
+import { ReportDocument, registerReportFonts } from '../ReportDocument';
+import type { ReportData, ReportDeviation } from '../types';
+
+const require = createRequire(import.meta.url);
+registerReportFonts(
+  require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'),
+  require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),
+);
+
+const base = { org_id: 'o', created_at: '2026-11-10T08:00:00Z', updated_at: null, client_updated_at: '', updated_by: null, deleted_at: null };
+const items: [string, string, string | null, number | null, string | null, number | null][] = [
+  ['Sentral', 'Brannalarmsentral uten feil eller utkoblinger; hendelseslogg gjennomgått', 'ok', null, null, null],
+  ['Dokumentasjon', 'Kontrolljournal/driftsjournal er ført og tilgjengelig', 'ok', null, null, null],
+  ['Dokumentasjon', 'Orienteringsplaner/branntegninger ved sentral er oppdaterte', 'avvik', null, 'Plan for 2. etg mangler', null],
+  ['Detektorer', 'Utvalg av detektorer funksjonstestet (røyk/varme/multi)', 'avvik', 24, 'Detektor 1.034 i trapp A reagerte ikke', null],
+  ['Detektorer', 'Detektorer er ikke tildekket, skadet eller feilplassert', 'ok', null, null, null],
+  ['Manuelle meldere', 'Manuelle brannmeldere funksjonstestet og godt synlige', 'ok', null, null, null],
+  ['Alarmorganer', 'Alarmorganer (sirener/blitz) gir tilstrekkelig lydnivå', 'avvik', 58.5, 'For lavt i kjeller (Ω-test: isolasjon 0,8 MΩ, ΔT 4 °C)', 65],
+  ['Overføring', 'Overføring til alarmmottak/110-sentral testet og bekreftet', 'ok', null, null, null],
+  ['Styringer', 'Styringer ved alarm fungerer (branndører, ventilasjon, heis, adgang)', 'ia', null, 'Ingen styringer på anlegget', null],
+  ['Nødstrøm', 'Batteri/nødstrøm: spenning og alder kontrollert', null, null, null, null],
+];
+
+const dev = (o: Partial<ReportDeviation>): ReportDeviation => ({
+  ...base, id: 'd', installation_id: 'i', inspection_id: 'k', inspection_result_id: null, number: 1, title: '', description: null,
+  action_text: null, location: null, severity: 2, cost_estimate: null, responsible_profile_id: null, responsible_text: null,
+  due_date: null, status: 'apen', closed_at: null, closed_by: null, responsibleName: null, photos: [], actions: [], ...o,
+});
+
+export const fixture: ReportData = {
+  org: { name: 'Testfirma Elektro AS', orgNo: '912 345 678', address: 'Verkstedveien 1, 4630 Kristiansand', phone: '38 00 00 00', email: 'post@testfirma.no', logo: images.logo },
+  customer: { name: 'Storgata Borettslag', orgNo: '987 654 321', contactName: 'Kari Nordmann', contactPhone: '998 87 766', contactEmail: null },
+  building: { name: 'Blokk A', address: 'Storgata 1, 0155 Oslo' },
+  installation: { name: 'Brannalarm, AutroSafe', discipline: 'brannalarm', manufacturer: 'Autronica', model: 'AutroSafe 4', serialNo: 'AS-2015-0042', location: 'Kjeller, tekn. rom', installedYear: 2015 },
+  inspection: {
+    title: 'Periodisk kontroll – brannalarmanlegg', status: 'fullfort', startedAt: '2026-11-10T08:00:00Z', completedAt: '2026-11-10T11:30:00Z',
+    summary: 'Anlegget er i hovedsak i god stand. Ett avvik som haster (detektor) må utbedres snarest.',
+    performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564' },
+  },
+  results: items.map(([section, text, result, value, comment, min], i) => ({
+    ...base, id: `r${i}`, inspection_id: 'k', checklist_item_id: null, sort_order: i, section, item_text: text, regulation_ref: 'NS 3960',
+    measurement_type: value != null ? 'number' : 'none', measurement_unit: i === 3 ? 'stk testet' : 'dB(A)', limit_min: min, limit_max: null,
+    result: result as 'ok' | 'avvik' | 'ia' | null, measured_value: value, measured_text: null, comment,
+    photos: i === 3 ? [{ src: images.red }] : i === 6 ? [{ src: images.blue }] : [],
+  })),
+  deviations: [
+    dev({ id: 'd1', number: 12, title: 'Detektor feilet ved funksjonstest', severity: 3, description: 'Detektor 1.034 i trapp A, 2. etg reagerte ikke på testgass.', action_text: 'Skifte detektor', location: 'Trapp A, 2. etg', cost_estimate: 2500, due_date: '2026-11-24', responsibleName: 'Øystein Eliassen', photos: [{ src: images.red }],
+      actions: [{ performedAt: '2026-11-21T09:00:00Z', by: 'Øystein Eliassen', comment: 'Ny detektor bestilt.', newStatus: null, photos: [] }] }),
+    dev({ id: 'd2', number: 13, title: 'For lavt lydnivå i kjeller', severity: 2, description: 'Målt 58,5 dB(A), krav ≥ 65 dB(A).', action_text: 'Supplere med sirene i kjellergang', cost_estimate: 6800, responsible_text: 'Driftsleder Kari Nordmann', photos: [{ src: images.blue }] }),
+    dev({ id: 'd3', number: 14, title: 'Orienteringsplan ikke oppdatert', severity: 1, status: 'utbedret', responsible_text: 'Styret',
+      actions: [{ performedAt: '2026-11-12T10:00:00Z', by: 'Øystein Eliassen', comment: 'Ny plan hengt opp ved sentralen.', newStatus: 'utbedret', photos: [{ src: images.green }] }] }),
+  ],
+  previousOpen: [
+    dev({ id: 'd0', number: 7, title: 'Manglende merking av sløyfer i sentral', severity: 1, inspection_id: 'gammel', created_at: '2025-11-02T10:00:00Z', due_date: '2026-03-01', description: 'Registrert ved forrige årskontroll.' }),
+  ],
+  generatedAt: '2026-11-29T12:00:00Z',
+};
+
+describe('kontrollrapport (PDF)', () => {
+  it('lager en gyldig PDF med alle deler', async () => {
+    const buf = await renderToBuffer(<ReportDocument data={fixture} />);
+    expect(buf.subarray(0, 4).toString()).toBe('%PDF');
+    expect(buf.length).toBeGreaterThan(20_000);
+    if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT, buf);
+  }, 30_000);
+
+  it('utkast uten logo, avvik eller bilder', async () => {
+    const buf = await renderToBuffer(
+      <ReportDocument data={{ ...fixture, org: { ...fixture.org, logo: null }, inspection: { ...fixture.inspection, status: 'utkast', completedAt: null },
+        deviations: [], previousOpen: [], results: fixture.results.map((r) => ({ ...r, photos: [] })) }} />,
+    );
+    expect(buf.subarray(0, 4).toString()).toBe('%PDF');
+    if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-utkast.pdf'), buf);
+  }, 30_000);
+});

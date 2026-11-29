@@ -260,9 +260,26 @@ android/app/src/main/java/no/oystein/internkontroll/
 - **Brukere:** Opprettelse av brukere og passordbytte går gjennom Edge Function `admin-users`. Den sjekker at kalleren er aktiv admin og bruker service role-nøkkelen på serveren. Brukeren opprettes i adminens organisasjon via `app_metadata`. Rolle, navn og aktiv-status endres direkte i `profiles` (RLS og `ik_guard_profile`).
 - **Bilder:** Bilder vises med signerte URL-er fra den private bucketen, gyldige i 1 time.
 
+### 6.1 Kontrollrapport (PDF)
+
+PDF-en lages i nettleseren med `@react-pdf/renderer` (lastes først ved bruk) og DejaVu Sans, som dekker æøå og Ω, ≥, ≤, °, Δ.
+Knappen **Last ned rapport (PDF)** ligger på kontrollsiden.
+
+Innholdet er avklart med Øystein:
+- **Topptekst:** firmalogo og firmaopplysninger (siden **Firma**, kun admin).
+- **Bunntekst:** sidetall.
+- **Grunnopplysninger:** kunde, bygg og anlegg, kontrolldato, kontrollør med sertifikat (`profiles.certificate_no`), og sammendrag med antall OK/Avvik/IA og avvik per alvorlighetsgrad.
+- **Sjekkpunkter:** **alle** sjekkpunkter med resultat, måling (med krav) og kommentar.
+- **Avvik:** avvik **fra denne kontrollen**, og i en egen seksjon **åpne avvik fra tidligere kontroller** på anlegget.
+- **Bilder:** **kun avviksbilder**, det vil si bilder på avvik, på utbedringer og på sjekkpunkter med resultat «Avvik». Bildene skaleres ned til ≤ 1000 px.
+- **Utkast:** Kontroller som ikke er fullført, får et tydelig «UTKAST»-merke.
+- **Lagring:** PDF-en **lastes bare ned**. Den arkiveres ikke i systemet.
+
+Rapportmalen (`web/src/lib/report/ReportDocument.tsx`) er ren data → PDF og testes i Node med `renderToBuffer` (`report.test.tsx`).
+
 ## 7. Videre trinn
 1. ~~**Web**~~ – levert i trinn 2 (se §6).
-2. **Rapport-PDF** med logo: Edge Function eller generering i web. Lagres som `attachments(kind=dokument)` på kontrollen.
+2. ~~**Rapport-PDF**~~ – levert (se §6.1). Mulig senere: arkivering på kontrollen, og rapport direkte fra appen.
 3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
 5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.

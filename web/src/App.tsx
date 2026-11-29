@@ -1,7 +1,7 @@
 import { Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Text, Title, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconLogout, IconUsers,
+  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconLogout, IconUsers,
 } from '@tabler/icons-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
@@ -16,6 +16,7 @@ import { LoginPage } from './pages/Login';
 import { SchedulePage } from './pages/Schedule';
 import { TemplateDetailPage, TemplatesPage } from './pages/Templates';
 import { UsersPage } from './pages/Users';
+import { CompanyPage } from './pages/Company';
 
 const NAV = [
   { to: '/', label: 'Oversikt', icon: IconHome, exact: true },
@@ -24,6 +25,7 @@ const NAV = [
   { to: '/arshjul', label: 'Årshjul', icon: IconCalendarRepeat },
   { to: '/maler', label: 'Maler', icon: IconChecklist },
   { to: '/brukere', label: 'Brukere', icon: IconUsers, adminOnly: true },
+  { to: '/firma', label: 'Firma', icon: IconBuilding, adminOnly: true },
 ];
 
 export function App() {
@@ -95,6 +97,7 @@ export function App() {
           <Route path="/maler" element={<TemplatesPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
+          <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </AppShell.Main>

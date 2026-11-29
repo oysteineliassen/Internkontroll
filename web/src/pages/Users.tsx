@@ -45,6 +45,7 @@ const createFields: Field[] = [
 const editFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
   { key: 'phone', label: 'Telefon', type: 'text' },
+  { key: 'certificate_no', label: 'Sertifikat / godkjenning', type: 'text', placeholder: 'F.eks. NEMKO-sertifikat nr 804.15-6564', description: 'Vises i kontrollrapporten' },
   { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true },
   { key: 'active', label: 'Aktiv (kan logge inn og se data)', type: 'checkbox' },
 ];
@@ -147,7 +148,7 @@ export function UsersPage() {
           }
         }} />
       <FormModal opened={editing != null} onClose={() => setEditing(null)} title="Rediger bruker" fields={editFields}
-        initial={{ full_name: editing?.full_name ?? '', phone: editing?.phone ?? '', role: editing?.role, active: editing?.active }}
+        initial={{ full_name: editing?.full_name ?? '', phone: editing?.phone ?? '', certificate_no: editing?.certificate_no ?? '', role: editing?.role, active: editing?.active }}
         onSubmit={async (v) => {
           if (editing?.id === me?.id && (v.role !== 'admin' || !v.active)) throw new Error('Du kan ikke fjerne din egen admin-tilgang.');
           await updateRow('profiles', editing!.id, blanksToNull(v));

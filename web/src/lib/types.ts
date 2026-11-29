@@ -24,6 +24,8 @@ export interface Profile extends Omit<Common, 'org_id'> {
   role: Role;
   customer_id: string | null;
   active: boolean;
+  /** Sertifikat/godkjenning, vises i kontrollrapporten. */
+  certificate_no: string | null;
 }
 
 export interface Organization extends Omit<Common, 'org_id'> {

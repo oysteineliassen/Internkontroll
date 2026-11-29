@@ -1,5 +1,7 @@
 import { Alert, Anchor, Badge, Button, Card, Group, Loader, Stack, Table, Text, Title } from '@mantine/core';
-import { IconPrinter } from '@tabler/icons-react';
+import { IconFileTypePdf } from '@tabler/icons-react';
+import { useState } from 'react';
+import { downloadInspectionReport } from '../lib/report/generate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
@@ -13,6 +15,7 @@ export function InspectionPage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const profiles = useProfiles();
+  const [making, setMaking] = useState(false);
   const insp = useQuery({
     queryKey: ['inspection', id],
     queryFn: () => q<Inspection & { installations: InstallationWithPlace }>(supabase.from('inspections').select(`*, installations(${PLACE_SELECT})`).eq('id', id).single()),
@@ -60,7 +63,10 @@ export function InspectionPage() {
         actions={<>
           {k.status === 'fullfort' ? <Badge color="green">Fullført</Badge> : <Badge color="gray">Utkast</Badge>}
           <Button variant="default" size="xs" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>
-          <Button variant="default" size="xs" leftSection={<IconPrinter size={14} />} onClick={() => window.print()}>Skriv ut</Button>
+          <Button size="xs" leftSection={<IconFileTypePdf size={14} />} loading={making}
+            onClick={async () => { setMaking(true); try { await downloadInspectionReport(id); } catch (e) { notifyError(e); } finally { setMaking(false); } }}>
+            Last ned rapport (PDF)
+          </Button>
         </>} />
       <Group mb="md">
         <Badge color="green" variant="light">OK: {counts.ok}</Badge>

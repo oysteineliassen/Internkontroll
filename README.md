@@ -112,6 +112,10 @@ Nettsiden bruker samme database, brukere og tilgangsregler som appen. Der kan du
 - planlegge årshjulet
 - administrere brukere (admin)
 
+**Kontrollrapport (PDF):** Åpne en kontroll og trykk **Last ned rapport (PDF)**.
+- Legg inn firmaopplysninger og logo under **Firma** (admin).
+- Legg inn sertifikatnummer per kontrollør under **Brukere → Rediger**.
+
 **Endringer på nettsiden lagres med en gang.** Telefonene får dem ved neste «Synkroniser nå».
 Avvik som er låst i appen, endres her.
 
@@ -174,6 +178,6 @@ Har du Docker, kan du alternativt bruke `supabase start` og `supabase db reset`.
 
 ## Kjente begrensninger i trinn 1
 
-- PDF-rapport, årshjul-varsler, fagspesifikke lister (nødlysliste osv.), Norik-import og kundeportal kommer i senere trinn. Datamodellen har plass til dem. Nettsiden har foreløpig en enkel «Skriv ut» på kontroller.
+- PDF-rapport, årshjul-varsler, fagspesifikke lister (nødlysliste osv.), Norik-import og kundeportal kommer i senere trinn. Datamodellen har plass til dem. 
 - Kontroller knyttes ikke automatisk til en årshjuloppgave fra appen ennå. Serverlogikken for å skrive fram neste forfall er klar.
 - Teksten i appen ligger direkte i koden på norsk. Den kan flyttes til `strings.xml` ved behov.
