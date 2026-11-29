@@ -145,7 +145,7 @@ function CoverPage({ data }: { data: ReportData }) {
         <Text style={{ fontSize: 16, color: C.dim }}>{data.building?.name ?? ''}</Text>
         <View style={s.coverMeta}>
           {k.performedBy && <Text>Kontrollør: {personLine(k.performedBy)}</Text>}
-          <Text style={{ marginTop: 6 }}>Kontrollnummer: {nr(k.number)}{d(k.completedAt ?? k.startedAt ?? k.plannedDate) ? ` · Dato: ${d(k.completedAt ?? k.startedAt ?? k.plannedDate)}` : ''}</Text>
+          <Text style={{ marginTop: 6 }}>Kontrollnummer: {k.controlNumber} Id: {nr(k.number)}{d(k.completedAt ?? k.startedAt ?? k.plannedDate) ? ` · Dato: ${d(k.completedAt ?? k.startedAt ?? k.plannedDate)}` : ''}</Text>
         </View>
       </View>
       {data.org.logo
@@ -174,7 +174,7 @@ function InfoPage({ data }: { data: ReportData }) {
       {/* Anleggsinformasjon kommer som eget vedlegg (trinn B), ikke her */}
       <KVSection title="Kontroll" rows={[
         ['Type kontroll', disciplineLabel(i.discipline)],
-        ['Kontrollnummer', nr(k.number)], ['Kontrolldato', d(k.completedAt ?? k.startedAt ?? k.plannedDate)],
+        ['Kontrollnummer', k.controlNumber], ['Id', nr(k.number)], ['Kontrolldato', d(k.completedAt ?? k.startedAt ?? k.plannedDate)],
         ['Referansenivå forskrift/norm', k.regulationLevel],
         ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
       ]} />
@@ -346,7 +346,7 @@ function ChecklistPage({ data }: { data: ReportData }) {
 
 export function ReportDocument({ data }: { data: ReportData }) {
   return (
-    <Document title={`Kontrollrapport ${nr(data.inspection.number)} – ${data.installation.name}`} author={data.org.name} creator="Internkontroll" language="nb">
+    <Document title={`Kontrollrapport ${data.inspection.controlNumber} – ${data.installation.name}`} author={data.org.name} creator="Internkontroll" language="nb">
       <CoverPage data={data} />
       <InfoPage data={data} />
       <OverviewPage data={data} />

@@ -62,6 +62,7 @@ import no.oystein.internkontroll.data.local.ResultValue
 import no.oystein.internkontroll.data.local.DeviationCategory
 import no.oystein.internkontroll.data.local.category
 import no.oystein.internkontroll.data.local.plannedLabel
+import no.oystein.internkontroll.data.local.controlNumber
 import no.oystein.internkontroll.data.repo.AttachmentOwner
 import no.oystein.internkontroll.data.repo.AttachmentRepository
 import no.oystein.internkontroll.data.repo.DeviationRepository
@@ -178,7 +179,8 @@ fun InstallationDetailScreen(
             }
             items(inspections, key = { it.id }) { insp ->
                 ListItem(
-                    headlineContent = { Text("${insp.number?.let { "#$it " } ?: ""}${insp.title ?: "Kontroll"}") },
+                    headlineContent = { Text("${insp.controlNumber} ${insp.title ?: "Kontroll"}") },
+                    overlineContent = { Text("Id ${insp.number ?: "ny"}") },
                     supportingContent = {
                         Text(when (insp.status) {
                             InspectionStatus.FULLFORT -> "Fullført ${formatDateTime(insp.completedAt)}"
@@ -334,7 +336,7 @@ fun InspectionScreen(
                 item {
                     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("Planlagt kontroll ${inspection?.number?.let { "#$it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
+                            Text("Planlagt kontroll ${inspection?.controlNumber ?: ""}", style = MaterialTheme.typography.titleMedium)
                             Text("Planlagt: ${inspection?.plannedLabel}")
                             inspection?.comment?.let { Text("Beskjed: $it") }
                             Text("Trykk «Start kontroll» for å begynne.", style = MaterialTheme.typography.bodySmall)

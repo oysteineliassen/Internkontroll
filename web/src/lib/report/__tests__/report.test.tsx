@@ -39,7 +39,7 @@ export const fixture: ReportData = {
   cover: images.cover,
   installation: { name: 'Brannalarm, AutroSafe', discipline: 'brannalarm', manufacturer: 'Autronica', model: 'AutroSafe 4', serialNo: 'AS-2015-0042', location: 'Kjeller, tekn. rom', installedYear: 2015, description: null },
   inspection: {
-    number: 2611, title: 'Brannalarm', status: 'fullfort', startedAt: '2026-11-10T08:00:00Z', completedAt: '2026-11-10T11:30:00Z', plannedDate: null,
+    number: 8717, controlNumber: '2611', title: 'Brannalarm', status: 'fullfort', startedAt: '2026-11-10T08:00:00Z', completedAt: '2026-11-10T11:30:00Z', plannedDate: null,
     isSelfCheck: false, purpose: 'Årlig kontroll iht. NS 3960', conclusion: 'Anlegget fungerer, med avvik som må utbedres.', condition: 'God',
     comment: 'Ett avvik som haster (detektor) må utbedres snarest.', regulationLevel: 'NS 3960:2019, TEK17', declaration: null,
     performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564', phone: '922 63 030', email: 'oystein@testfirma.no' },

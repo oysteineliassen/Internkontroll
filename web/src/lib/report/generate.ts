@@ -17,7 +17,7 @@ export async function downloadInspectionReport(inspectionId: string): Promise<vo
 
   const safe = (v: string | null | undefined) => (v ?? '').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
   const date = dayjs(data.inspection.completedAt ?? data.inspection.startedAt).format('YYYY-MM-DD');
-  const filename = ['Kontrollrapport', safe(data.customer?.name), safe(data.installation.name), date].filter(Boolean).join('_') + '.pdf';
+  const filename = [data.inspection.controlNumber, safe(data.inspection.title), safe(data.customer?.name), safe(data.installation.name), date].filter(Boolean).join('_') + '.pdf';
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

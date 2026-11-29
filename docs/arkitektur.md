@@ -289,7 +289,7 @@ Topptekst med seksjonstittel og logo, og bunntekst med tidspunkt og sidetall. Er
 Kontroller planlegges på nettsiden, enten fra fanen **Kontroller** eller fra **Ny kontroll** på anlegget.
 - **Ny kontroll:** Kontrollen opprettes med `status = planlagt`, sammen med alle sjekkpunktene (øyeblikksbilde av malen).
 - **Felt:** mal, tittel, kontrollmåned/-år, dato, «utføres av», ansvarlig, observatør, timeestimat, egenkontroll, kommentar til tekniker, kontrollerklæring og eventuell årshjuloppgave.
-- **Kontrollnummer:** settes av serveren (`ik_assign_number('inspection')`).
+- **Kontrollnummer og Id (som i Norik):** **Kontrollnummer** = ÅÅMM for kontrollmåneden (2611 = november 2026), regnet ut fra planlagt måned/år, eller ellers fra dato. **Id** = unikt løpenummer satt av serveren (`inspections.number`, `ik_assign_number('inspection')`).
 - **I appen:** Teknikeren ser kontrollen i appen etter synk og trykker **Start kontroll**. Da blir status `utkast` og `started_at` settes.
 
 ### 6.3 Avvikskategorier

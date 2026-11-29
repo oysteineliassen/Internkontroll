@@ -1,3 +1,4 @@
+import { controlNumber } from '../labels';
 import { PLACE_SELECT, q } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
@@ -125,7 +126,7 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
       serialNo: inst.serial_no, location: inst.location, installedYear: inst.installed_year, description: inst.description,
     },
     inspection: {
-      number: k.number, title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
+      number: k.number, controlNumber: controlNumber(k), title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
       plannedDate: k.planned_date, isSelfCheck: k.is_self_check, purpose: k.purpose, conclusion: k.conclusion,
       condition: k.condition, comment: k.summary, regulationLevel: k.regulation_level, declaration: k.declaration,
       performedBy: person(k.performed_by), observer: person(k.observer_id),

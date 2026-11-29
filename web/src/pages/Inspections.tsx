@@ -9,7 +9,7 @@ import { ScopeChip } from '../components/ClientTree';
 import { PageHeader, notifyError, notifyOk } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
-import { INSPECTION_STATUS, MONTHS, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -57,13 +57,14 @@ export function InspectionsPage() {
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
-                <Table.Th>Nr</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th><Table.Th>Status</Table.Th>
+                <Table.Th>Kontrollnr</Table.Th><Table.Th>Id</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th><Table.Th>Status</Table.Th>
                 <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td>{inspectionNumber(k)}</Table.Td>
+                    <Table.Td>{controlNumber(k)}</Table.Td>
+                    <Table.Td>{k.number ?? 'ny'}</Table.Td>
                     <Table.Td fw={500}>{k.title ?? 'Kontroll'}</Table.Td>
                     <Table.Td>{placeLabel(k.installations)}</Table.Td>
                     <Table.Td style={{ whiteSpace: 'nowrap' }}><Badge variant="light" color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge></Table.Td>
@@ -73,7 +74,7 @@ export function InspectionsPage() {
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>

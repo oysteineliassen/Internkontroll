@@ -65,7 +65,30 @@ export const MONTHS = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'jul
 export const plannedLabel = (k: { planned_month: number | null; planned_year: number | null; planned_date?: string | null }) =>
   k.planned_date ? dayjs(k.planned_date).format('DD.MM.YYYY')
     : k.planned_year ? `${k.planned_month ? MONTHS[k.planned_month - 1] + ' ' : ''}${k.planned_year}` : '–';
-export const inspectionNumber = (k: { number: number | null }) => (k.number != null ? `#${k.number}` : 'Ny');
+type NumberSource = {
+  number: number | null; planned_year?: number | null; planned_month?: number | null; planned_date?: string | null;
+  completed_at?: string | null; started_at?: string | null; created_at?: string | null;
+};
+
+/**
+ * Kontrollnummer som i Norik: ÅÅMM for kontrollmåneden (2611 = november 2026).
+ * Bruker planlagt måned/år, ellers planlagt dato, utført/startet/opprettet dato.
+ */
+export function controlNumber(k: NumberSource): string {
+  let y = k.planned_year ?? null;
+  let m = k.planned_month ?? null;
+  if (y == null || m == null) {
+    const src = k.planned_date ?? k.completed_at ?? k.started_at ?? k.created_at;
+    if (!src) return '–';
+    const dd = dayjs(src);
+    y = y ?? dd.year();
+    m = m ?? dd.month() + 1;
+  }
+  return `${String(y % 100).padStart(2, '0')}${String(m).padStart(2, '0')}`;
+}
+
+/** «2611 (id 12)» – kontrollnummer + unik id (løpenummer fra server). */
+export const inspectionNumber = (k: NumberSource) => `${controlNumber(k)} (id ${k.number ?? 'ny'})`;
 
 export const RESULTS: Record<ResultValue, { label: string; color: string }> = {
   ok: { label: 'OK', color: 'green' },

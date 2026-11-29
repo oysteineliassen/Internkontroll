@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blanksToNull, editable, statusPatch } from '../db';
 import { targetSize } from '../images';
-import { dueState, isOverdue } from '../labels';
+import { controlNumber, dueState, isOverdue } from '../labels';
 
 describe('statusPatch', () => {
   const open = { status: 'apen' as const, closed_at: null, closed_by: null };
@@ -48,4 +48,10 @@ describe('bildestørrelse', () => {
     expect(targetSize(4000, 3000)).toEqual({ width: 2000, height: 1500 });
     expect(targetSize(800, 600)).toEqual({ width: 800, height: 600 });
   });
+});
+
+describe('kontrollnummer (ÅÅMM som i Norik)', () => {
+  it('fra planlagt måned/år', () => expect(controlNumber({ number: 1, planned_year: 2026, planned_month: 11 })).toBe('2611'));
+  it('fra dato når plan mangler', () => expect(controlNumber({ number: 1, completed_at: '2027-03-05T10:00:00Z' })).toBe('2703'));
+  it('ensifret måned får null foran', () => expect(controlNumber({ number: 1, planned_year: 2030, planned_month: 1 })).toBe('3001'));
 });

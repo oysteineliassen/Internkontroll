@@ -24,7 +24,7 @@ export interface ReportData {
     serialNo: string | null; location: string | null; installedYear: number | null; description: string | null;
   };
   inspection: {
-    number: number | null; title: string; status: 'planlagt' | 'utkast' | 'fullfort';
+    number: number | null; controlNumber: string; title: string; status: 'planlagt' | 'utkast' | 'fullfort';
     startedAt: string | null; completedAt: string | null; plannedDate: string | null;
     isSelfCheck: boolean;
     purpose: string | null; conclusion: string | null; condition: string | null; comment: string | null;

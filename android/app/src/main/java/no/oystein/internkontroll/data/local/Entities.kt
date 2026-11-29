@@ -586,3 +586,19 @@ val InspectionEntity.plannedLabel: String
     get() = plannedDate?.let { runCatching { java.time.LocalDate.parse(it).let { d -> "%02d.%02d.%d".format(d.dayOfMonth, d.monthValue, d.year) } }.getOrNull() }
         ?: plannedYear?.let { y -> listOfNotNull(plannedMonth?.let { MONTHS.getOrNull(it - 1) }, y.toString()).joinToString(" ") }
         ?: "–"
+
+
+/** Kontrollnummer som i Norik: ÅÅMM for kontrollmåneden (2611 = november 2026). */
+val InspectionEntity.controlNumber: String
+    get() {
+        var y = plannedYear
+        var m = plannedMonth
+        if (y == null || m == null) {
+            val src = plannedDate ?: completedAt ?: startedAt ?: createdAt ?: return "–"
+            val date = runCatching { java.time.OffsetDateTime.parse(src).toLocalDate() }
+                .getOrElse { runCatching { java.time.LocalDate.parse(src.take(10)) }.getOrNull() } ?: return "–"
+            y = y ?: date.year
+            m = m ?: date.monthValue
+        }
+        return "%02d%02d".format(y % 100, m)
+    }
