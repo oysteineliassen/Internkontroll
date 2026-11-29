@@ -92,7 +92,7 @@ Krav: Android Studio (Ladybug eller nyere) eller JDK 17+ og Android SDK 35.
    ```bash
    cd android
    ./gradlew assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
-   ./gradlew :sync-core:test :app:testDebugUnitTest
+   ./gradlew :sync-core:jvmTest :app:testDebugUnitTest
    ```
 
 **Synkronisering skjer kun manuelt.** Trykk på sky-ikonet øverst, deretter **«Synkroniser nå»**. Appen synker aldri av seg selv,

@@ -1,8 +1,11 @@
 package no.oystein.internkontroll.sync
 
 import kotlinx.coroutines.CancellationException
-import java.time.Duration
-import java.time.Instant
+import kotlinx.datetime.Instant
+import kotlin.math.roundToInt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /** Filtilstand for et vedlegg på denne enheten. */
 enum class FileState {
@@ -51,13 +54,13 @@ interface LocalFiles {
 /** Eksponentiell backoff: 30 s, 1 min, 2 min … maks 1 time. */
 object RetryPolicy {
     const val MAX_UPLOAD_ATTEMPTS = 10
-    private val BASE: Duration = Duration.ofSeconds(30)
-    private val MAX: Duration = Duration.ofHours(1)
+    private val BASE: Duration = 30.seconds
+    private val MAX: Duration = 1.hours
 
     fun delayFor(attempts: Int): Duration {
         if (attempts <= 0) return Duration.ZERO
         val shift = (attempts - 1).coerceAtMost(20)
-        val d = BASE.multipliedBy(1L shl shift)
+        val d = BASE * (1L shl shift).toDouble()
         return if (d > MAX) MAX else d
     }
 }
@@ -106,7 +109,7 @@ class AttachmentTransfer(
                     val attempts = file.attempts + 1
                     queue.markAttemptFailed(
                         file.attachmentId, attempts,
-                        clock.now().plus(RetryPolicy.delayFor(attempts)),
+                        clock.now() + RetryPolicy.delayFor(attempts),
                         e.message ?: "Opplasting feilet",
                         permanent = attempts >= RetryPolicy.MAX_UPLOAD_ATTEMPTS,
                     )
@@ -138,7 +141,7 @@ class AttachmentTransfer(
                     val attempts = file.attempts + 1
                     queue.markAttemptFailed(
                         file.attachmentId, attempts,
-                        clock.now().plus(RetryPolicy.delayFor(attempts)),
+                        clock.now() + RetryPolicy.delayFor(attempts),
                         e.message ?: "Nedlasting feilet",
                         permanent = false,
                     )
@@ -166,6 +169,6 @@ object ImageSizing {
         val longest = maxOf(width, height)
         if (longest <= maxSide) return width to height
         val scale = maxSide.toDouble() / longest
-        return maxOf(1, Math.round(width * scale).toInt()) to maxOf(1, Math.round(height * scale).toInt())
+        return maxOf(1, (width * scale).roundToInt()) to maxOf(1, (height * scale).roundToInt())
     }
 }

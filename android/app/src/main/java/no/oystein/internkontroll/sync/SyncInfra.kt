@@ -28,7 +28,7 @@ import no.oystein.internkontroll.data.local.AttachmentEntity
 import no.oystein.internkontroll.data.local.SyncRunEntity
 import no.oystein.internkontroll.data.repo.SessionPrefs
 import java.io.File
-import java.time.Instant
+import kotlinx.datetime.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -215,10 +215,10 @@ class RoomAttachmentQueue(private val db: AppDatabase) : AttachmentQueue {
     private fun AttachmentEntity.toPending() = PendingFile(id, storagePath, localPath, mimeType, transferAttempts)
 
     override suspend fun pendingUploads(now: Instant, limit: Int) =
-        dao.pendingUploads(now.toEpochMilli(), limit).map { it.toPending() }
+        dao.pendingUploads(now.toEpochMilliseconds(), limit).map { it.toPending() }
 
     override suspend fun pendingDownloads(now: Instant, limit: Int) =
-        dao.pendingDownloads(now.toEpochMilli(), limit).map { it.toPending() }
+        dao.pendingDownloads(now.toEpochMilliseconds(), limit).map { it.toPending() }
 
     private suspend fun update(id: String, change: (AttachmentEntity) -> AttachmentEntity) {
         db.withTransaction { dao.byId(id)?.let { dao.upsert(change(it)) } }
@@ -242,7 +242,7 @@ class RoomAttachmentQueue(private val db: AppDatabase) : AttachmentQueue {
         val failed = permanent && it.fileState == FileState.LOCAL_PENDING.name
         it.copy(
             transferAttempts = attempts,
-            nextAttemptAt = nextAttemptAt.toEpochMilli(),
+            nextAttemptAt = nextAttemptAt.toEpochMilliseconds(),
             transferError = error,
             fileState = if (failed) FileState.FAILED.name else it.fileState,
         )

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.util.UUID
+import kotlin.uuid.Uuid
 
 /*
  * Vedlegg (skjema/tabell/sjekkliste) – samme JSON-format som nettsiden (web/src/lib/forms.ts):
@@ -83,7 +83,7 @@ object Forms {
 
     fun emptyData(kind: String): JsonObject = toJson(kind, FormData())
 
-    fun newRow() = FormRow(UUID.randomUUID().toString(), emptyMap(), null)
+    fun newRow() = FormRow(Uuid.random().toString(), emptyMap(), null)
 
     /**
      * Kopi til ny kontroll («Kopier tidligere kontroll»): verdier og rader beholdes,
@@ -93,7 +93,7 @@ object Forms {
         val d = data(json)
         return when (kind) {
             FormKind.FIELDS -> toJson(kind, FormData(values = d.values))
-            FormKind.TABLE -> toJson(kind, FormData(rows = d.rows.map { it.copy(id = UUID.randomUUID().toString(), status = null) }))
+            FormKind.TABLE -> toJson(kind, FormData(rows = d.rows.map { it.copy(id = Uuid.random().toString(), status = null) }))
             else -> toJson(kind, FormData())
         }
     }

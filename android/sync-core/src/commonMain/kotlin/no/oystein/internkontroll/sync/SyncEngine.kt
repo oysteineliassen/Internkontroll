@@ -4,7 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
-import java.time.Duration
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Synkmotoren. Én runde:
@@ -36,7 +37,7 @@ class SyncEngine(
         val pushBatchSize: Int = 200,
         val pullPageSize: Int = 500,
         /** Overlapp ved pull: dekker transaksjoner som committes etter senere transaksjoner. */
-        val pullOverlap: Duration = Duration.ofMinutes(2),
+        val pullOverlap: Duration = 2.minutes,
         /** Sikring mot evig løkke hvis noe er galt. */
         val maxBatchesPerTable: Int = 1_000,
     )

@@ -1,17 +1,18 @@
 package no.oystein.internkontroll.sync
 
-import java.time.Duration
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
+import kotlinx.datetime.Instant
+import kotlin.time.Duration
 
-/** Tidsstempler utveksles som ISO-8601-strenger. Postgres sender f.eks. "2026-11-27T18:55:00.123456+00:00". */
+/**
+ * Tidsstempler utveksles som ISO-8601-strenger. Postgres sender f.eks. "2026-11-27T18:55:00.123456+00:00".
+ * Bruker kotlinx-datetime, som virker på både Android (JVM) og iPhone (Kotlin/Native).
+ */
 object Timestamps {
     fun parse(value: String): Instant = try {
-        OffsetDateTime.parse(value).toInstant()
-    } catch (e: DateTimeParseException) {
+        Instant.parse(value)
+    } catch (e: IllegalArgumentException) {
         // Postgres kan sende "+00" uten minutter
-        OffsetDateTime.parse(value.replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant()
+        Instant.parse(value.replace(Regex("([+-]\\d{2})$"), "$1:00"))
     }
 
     fun format(instant: Instant): String = instant.toString()
@@ -26,7 +27,7 @@ object Timestamps {
 
     fun max(a: String?, b: String): String = if (compare(a, b) >= 0) a!! else b
 
-    fun minus(value: String, duration: Duration): String = format(parse(value).minus(duration))
+    fun minus(value: String, duration: Duration): String = format(parse(value) - duration)
 }
 
 /** Klokke som kan byttes ut i tester. */
@@ -34,6 +35,6 @@ fun interface Clock {
     fun now(): Instant
 
     companion object {
-        val SYSTEM = Clock { Instant.now() }
+        val SYSTEM = Clock { kotlinx.datetime.Clock.System.now() }
     }
 }

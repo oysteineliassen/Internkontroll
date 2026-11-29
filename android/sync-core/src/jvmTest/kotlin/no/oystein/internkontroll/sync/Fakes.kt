@@ -3,7 +3,8 @@ package no.oystein.internkontroll.sync
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.Instant
+import kotlinx.datetime.Instant
+import kotlin.time.Duration.Companion.seconds
 
 fun row(id: String, vararg fields: Pair<String, Any?>): JsonObject = JsonObject(
     mapOf("id" to JsonPrimitive(id)) + fields.associate { (k, v) ->
@@ -136,7 +137,7 @@ class FakeRemote : RemoteSource {
     fun rows(table: String) = tables.getOrPut(table) { linkedMapOf() }
 
     private fun tick(): String {
-        serverTime = serverTime.plusMillis(1000)
+        serverTime = serverTime + 1.seconds
         return serverTime.toString()
     }
 

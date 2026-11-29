@@ -307,7 +307,7 @@ fun formatDate(isoDate: String): String = runCatching { LocalDate.parse(isoDate)
 
 fun formatDateTime(iso: String?): String = iso?.let {
     runCatching {
-        no.oystein.internkontroll.sync.Timestamps.parse(it).atZone(ZoneId.systemDefault()).format(dateTimeFmt)
+        java.time.Instant.ofEpochMilli(no.oystein.internkontroll.sync.Timestamps.parse(it).toEpochMilliseconds()).atZone(ZoneId.systemDefault()).format(dateTimeFmt)
     }.getOrDefault(it)
 } ?: "–"
 

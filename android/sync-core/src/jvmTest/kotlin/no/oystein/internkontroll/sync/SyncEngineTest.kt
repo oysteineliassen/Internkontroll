@@ -8,7 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class SyncEngineTest {
 
@@ -177,7 +177,7 @@ class SyncEngineTest {
         val cursor = local.cursors["customers"]!!
 
         // En transaksjon som startet før forrige pull, men ble committet etterpå:
-        val lateTs = Timestamps.minus(cursor, Duration.ofSeconds(30))
+        val lateTs = Timestamps.minus(cursor, 30.seconds)
         remote.otherDeviceWrites("customers", row("late", "client_updated_at" to "2026-11-27T09:00:00Z"), updatedAt = lateTs)
 
         engine().sync()

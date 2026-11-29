@@ -6,8 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.time.Duration
-import java.time.Instant
+import kotlinx.datetime.Instant
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 class AttachmentTransferTest {
 
@@ -18,7 +19,7 @@ class AttachmentTransferTest {
         var state: FileState,
         var localPath: String?,
         var attempts: Int = 0,
-        var nextAttemptAt: Instant = Instant.EPOCH,
+        var nextAttemptAt: Instant = Instant.fromEpochMilliseconds(0),
         var error: String? = null,
     )
 
@@ -28,11 +29,11 @@ class AttachmentTransferTest {
         private fun toPending(i: Item) = PendingFile(i.id, "org/deviations/d1/${i.id}.jpg", i.localPath, "image/jpeg", i.attempts)
 
         override suspend fun pendingUploads(now: Instant, limit: Int) = items.values
-            .filter { it.state == FileState.LOCAL_PENDING && !it.nextAttemptAt.isAfter(now) }
+            .filter { it.state == FileState.LOCAL_PENDING && it.nextAttemptAt <= now }
             .take(limit).map(::toPending)
 
         override suspend fun pendingDownloads(now: Instant, limit: Int) = items.values
-            .filter { it.state == FileState.REMOTE_ONLY && !it.nextAttemptAt.isAfter(now) }
+            .filter { it.state == FileState.REMOTE_ONLY && it.nextAttemptAt <= now }
             .take(limit).map(::toPending)
 
         override suspend fun markUploaded(attachmentId: String) {
@@ -93,7 +94,7 @@ class AttachmentTransferTest {
 
         transfer.uploadPending()
         assertEquals(1, items["a1"]!!.attempts)
-        assertEquals(clock.instant.plusSeconds(30), items["a1"]!!.nextAttemptAt)
+        assertEquals(clock.instant + 30.seconds, items["a1"]!!.nextAttemptAt)
 
         // Før ventetiden: ingen nye forsøk
         transfer.uploadPending()
@@ -101,7 +102,7 @@ class AttachmentTransferTest {
 
         // Etter ventetiden, og serveren er frisk igjen
         storageFailure = null
-        clock.instant = clock.instant.plusSeconds(31)
+        clock.instant = clock.instant + 31.seconds
         transfer.uploadPending()
         assertEquals(FileState.UPLOADED, items["a1"]!!.state)
     }
@@ -160,10 +161,10 @@ class AttachmentTransferTest {
 
     @Test
     fun `backoff øker eksponentielt og er begrenset til en time`() {
-        assertEquals(Duration.ofSeconds(30), RetryPolicy.delayFor(1))
-        assertEquals(Duration.ofSeconds(60), RetryPolicy.delayFor(2))
-        assertEquals(Duration.ofSeconds(120), RetryPolicy.delayFor(3))
-        assertEquals(Duration.ofHours(1), RetryPolicy.delayFor(30))
+        assertEquals(30.seconds, RetryPolicy.delayFor(1))
+        assertEquals(60.seconds, RetryPolicy.delayFor(2))
+        assertEquals(120.seconds, RetryPolicy.delayFor(3))
+        assertEquals(1.hours, RetryPolicy.delayFor(30))
     }
 
     @Test
