@@ -101,7 +101,7 @@ export function TemplatesPage() {
                   <Table.Tbody>
                     {g.list.map((t) => (
                       <Table.Tr key={t.id}>
-                        <Table.Td><Link to={`/maler/${t.id}`}>{t.name}</Anchor></Table.Td>
+                        <Table.Td><Anchor component={Link} to={`/maler/${t.id}`} fw={500}>{t.name}</Anchor></Table.Td>
                         <Table.Td w={110}><Text size="sm" c="dimmed">{counts.data?.[t.id] ?? 0} punkter</Text></Table.Td>
                         <Table.Td w={80}><Text size="sm" c="dimmed">v{t.version}</Text></Table.Td>
                         <Table.Td w={110}>

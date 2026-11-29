@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Loader, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
 } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,7 +49,7 @@ export function FormTemplatesTab() {
             <Table.Tbody>
               {(templates.data ?? []).map((t) => (
                 <Table.Tr key={t.id}>
-                  <Table.Td><Link to={`/maler/vedlegg/${t.id}`}>{t.name}</Anchor></Table.Td>
+                  <Table.Td><Anchor component={Link} to={`/maler/vedlegg/${t.id}`} fw={500}>{t.name}</Anchor></Table.Td>
                   <Table.Td><Badge variant="light" color="gray">{formKindLabel(t.kind)}</Badge></Table.Td>
                   <Table.Td><Text size="sm">{t.disciplines.length ? t.disciplines.map(disciplineLabel).join(', ') : 'Alle fag'}</Text></Table.Td>
                   <Table.Td>{t.auto_add ? <Badge size="sm" variant="dot">Ja</Badge> : <Text size="sm" c="dimmed">–</Text>}</Table.Td>
