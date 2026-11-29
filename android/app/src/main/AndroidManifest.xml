@@ -24,6 +24,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false" />
+
         <!-- Kamerabilder skrives hit av systemkameraet før komprimering -->
         <provider
             android:name="androidx.core.content.FileProvider"

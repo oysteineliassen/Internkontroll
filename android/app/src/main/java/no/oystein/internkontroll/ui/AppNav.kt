@@ -52,7 +52,8 @@ fun AppNav(root: RootViewModel = hiltViewModel()) {
     val sync = { nav.navigate("sync") }
     val back: () -> Unit = { nav.popBackStack() }
 
-    NavHost(nav, startDestination = if (userId == null) "login" else "customers") {
+    val start = androidx.compose.runtime.remember { if (userId == null) "login" else "customers" }
+    NavHost(nav, startDestination = start) {
         composable("login") { LoginScreen() }
         composable("customers") {
             CustomerListScreen(

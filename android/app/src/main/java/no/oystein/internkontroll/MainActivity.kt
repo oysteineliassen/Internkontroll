@@ -12,6 +12,11 @@ import no.oystein.internkontroll.ui.theme.InternkontrollTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (CrashLog.read(this) != null) {
+            startActivity(android.content.Intent(this, CrashActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         setContent { InternkontrollTheme { AppNav() } }
     }

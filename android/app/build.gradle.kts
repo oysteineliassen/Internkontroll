@@ -17,6 +17,10 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Tål vanlige skrivefeil: mellomrom og anførselstegn rundt verdien.
+fun cleanProp(key: String): String =
+    localProps.getProperty(key, "").trim().trim('"', '\'').trim()
+
 android {
     namespace = "no.oystein.internkontroll"
     compileSdk = 35
@@ -25,10 +29,23 @@ android {
         applicationId = "no.oystein.internkontroll"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("supabase.url", "")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProps.getProperty("supabase.anonKey", "")}\"")
+        // På GitHub Actions brukes kjørenummeret, så nye bygg kan installeres over gamle.
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = runNumber ?: 1
+        versionName = "0.1." + (runNumber ?: 0)
+        buildConfigField("String", "SUPABASE_URL", "\"${cleanProp("supabase.url").trimEnd('/')}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${cleanProp("supabase.anonKey")}\"")
+    }
+
+    // Felles debug-nøkkel (sjekket inn), slik at APK fra GitHub og fra Android Studio
+    // kan installeres over hverandre. KUN for debug/intern testing – ikke Play Store.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("internkontroll-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

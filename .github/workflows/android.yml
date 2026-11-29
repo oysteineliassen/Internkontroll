@@ -1,0 +1,70 @@
+# Bygger Android-appen på GitHub og legger APK-en ut som en release som kan
+# lastes ned direkte på telefonen. Krever repo-secrets SUPABASE_URL og SUPABASE_ANON_KEY
+# (Settings → Secrets and variables → Actions).
+name: Bygg Android-app
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Sjekk at Supabase-secrets finnes
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Mangler secrets SUPABASE_URL og/eller SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          printf 'supabase.url=%s\nsupabase.anonKey=%s\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > local.properties
+
+      - name: Tester og bygg
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :sync-core:test :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Gi APK-en et lesbart navn
+        run: cp app/build/outputs/apk/debug/app-debug.apk "internkontroll-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internkontroll-${{ github.run_number }}
+          path: android/internkontroll-${{ github.run_number }}.apk
+
+      - name: Publiser som release (last ned på telefonen)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ github.run_number }}
+          name: Internkontroll bygg ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: android/internkontroll-${{ github.run_number }}.apk
+          body: |
+            Testbygg fra `${{ github.ref_name }}` (${{ github.sha }}).
+            Last ned APK-filen under «Assets» og åpne den på telefonen.

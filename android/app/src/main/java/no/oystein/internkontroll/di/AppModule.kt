@@ -35,10 +35,19 @@ object AppModule {
     @OptIn(SupabaseInternal::class)
     @Provides
     @Singleton
-    fun supabase(): SupabaseClient = createSupabaseClient(
+    fun supabase(): SupabaseClient = try {
+        build(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
+    } catch (e: Exception) {
+        // Ugyldig URL/nøkkel skal ikke krasje appen; innlogging feiler da med melding.
+        android.util.Log.e("Internkontroll", "Ugyldig Supabase-konfigurasjon", e)
+        build("", "")
+    }
+
+    @OptIn(SupabaseInternal::class)
+    private fun build(url: String, key: String): SupabaseClient = createSupabaseClient(
         // Uten konfigurasjon brukes en plassholder; innloggingsskjermen viser da en advarsel.
-        supabaseUrl = BuildConfig.SUPABASE_URL.ifBlank { "https://ikke-konfigurert.supabase.co" },
-        supabaseKey = BuildConfig.SUPABASE_ANON_KEY.ifBlank { "ikke-konfigurert" },
+        supabaseUrl = url.ifBlank { "https://ikke-konfigurert.supabase.co" },
+        supabaseKey = key.ifBlank { "ikke-konfigurert" },
     ) {
         install(Auth) {
             // Sesjonen lagres og fornyes automatisk. Uten nett feiler fornyelsen stille,
