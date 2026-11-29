@@ -60,6 +60,7 @@ alter table public.inspections add constraint inspections_status_check
   check (status in ('planlagt', 'utkast', 'fullfort'));
 alter table public.inspections alter column started_at drop not null;
 
+drop trigger if exists ik_20_inspection_number on public.inspections;
 create trigger ik_20_inspection_number before insert or update on public.inspections
   for each row execute function public.ik_assign_number('inspection');
 create unique index if not exists inspections_number_uq on public.inspections (org_id, number) where number is not null;

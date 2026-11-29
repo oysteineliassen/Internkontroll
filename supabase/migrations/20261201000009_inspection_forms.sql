@@ -67,6 +67,7 @@ begin
 end;
 $$;
 
+drop trigger if exists ik_07_guard_soft_delete on public.form_templates;
 create trigger ik_07_guard_soft_delete before insert or update on public.form_templates
   for each row execute function public.ik_guard_soft_delete();
 

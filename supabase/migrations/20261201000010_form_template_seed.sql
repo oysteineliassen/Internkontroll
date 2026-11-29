@@ -49,5 +49,6 @@ begin
 end;
 $$;
 
+drop trigger if exists ik_40_seed_forms on public.organizations;
 create trigger ik_40_seed_forms after insert on public.organizations
   for each row execute function public.ik_seed_new_org();
