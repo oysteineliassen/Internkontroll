@@ -55,3 +55,25 @@ export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File, 
     taken_at: new Date().toISOString(),
   });
 }
+
+/**
+ * «Last opp fil» på en kontroll: PDF lastes opp uendret, bilder komprimeres.
+ * Lagres som vedlegg (kind = dokument) på kontrollen. Filnavnet blir bildeteksten.
+ */
+export async function uploadDocument(orgId: string, inspectionId: string, file: File): Promise<Attachment> {
+  const id = newId();
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  let blob: Blob = file;
+  let width: number | null = null;
+  let height: number | null = null;
+  if (!isPdf) ({ blob, width, height } = await compressImage(file));
+  const ext = isPdf ? 'pdf' : 'jpg';
+  const mime = isPdf ? 'application/pdf' : 'image/jpeg';
+  const path = `${orgId}/inspections/${inspectionId}/${id}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: mime });
+  if (error) throw new Error(`Opplasting feilet: ${error.message}`);
+  return insertRow<Attachment>('attachments', orgId, {
+    id, inspection_id: inspectionId, kind: 'dokument', storage_path: path, mime_type: mime,
+    width, height, size_bytes: blob.size, caption: file.name.replace(/\.[^.]+$/, ''),
+  });
+}

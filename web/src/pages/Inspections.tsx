@@ -9,6 +9,7 @@ import { ScopeChip } from '../components/ClientTree';
 import { PageHeader, notifyError, notifyOk } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
+import { addInitialForms } from '../lib/forms';
 import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
@@ -135,7 +136,11 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
         ...v, installation_id: v.installation_id, template_id: v.template_id,
         title: v.title.trim(), comment: v.comment.trim() || null, declaration: v.declaration.trim() || null,
       });
-      notifyOk(`Kontroll ${inspectionNumber(k)} er planlagt`);
+      // Vedlegg: kopi fra forrige kontroll på anlegget, ellers standardvedlegg for faget
+      let forms = 0;
+      try { forms = await addInitialForms(orgId, k.id, k.installation_id, inst?.discipline ?? ''); }
+      catch (e) { notifyError(new Error(`Kontrollen er planlagt, men vedleggene kunne ikke legges til: ${e instanceof Error ? e.message : e}`)); }
+      notifyOk(`Kontroll ${inspectionNumber(k)} er planlagt${forms ? ` med ${forms} vedlegg` : ''}`);
       qc.invalidateQueries({ queryKey: ['inspections'] });
       onClose();
       nav(`/kontroller/${k.id}`);

@@ -2,7 +2,9 @@ import { ActionIcon, Alert, Badge, Button, Card, Group, Loader, Menu, Stack, Swi
 import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Tabs } from '@mantine/core';
+import { FormTemplatesTab } from './FormTemplates';
 import { FormModal, type Field } from '../components/FormModal';
 import { PageHeader, confirmDelete, notifyError, notifyOk } from '../components/Ui';
 import { useMe } from '../lib/auth';
@@ -50,6 +52,8 @@ export function TemplatesPage() {
   const templates = useTemplates();
   const counts = useItemCounts();
   const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('fane') === 'vedlegg' ? 'vedlegg' : 'sjekklister';
 
   const grouped = useMemo(() => DISCIPLINES.map((d) => ({ ...d, list: (templates.data ?? []).filter((t) => t.discipline === d.value) })), [templates.data]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['templates'] }); qc.invalidateQueries({ queryKey: ['template_item_counts'] }); };
@@ -73,9 +77,16 @@ export function TemplatesPage() {
 
   return (
     <>
-      <PageHeader title="Sjekklistemaler"
-        subtitle="Malene brukes når tekniker starter en kontroll i appen. Endringer gjelder bare nye kontroller."
-        actions={isAdmin && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny mal</Button>} />
+      <PageHeader title="Maler"
+        subtitle="Sjekklister brukes når kontroller planlegges/startes. Vedlegg er skjemaer og lister som følger kontrollen."
+        actions={isAdmin && tab === 'sjekklister' && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny mal</Button>} />
+      <Tabs value={tab} onChange={(v) => setParams(v === 'vedlegg' ? { fane: 'vedlegg' } : {})} mb="md">
+        <Tabs.List>
+          <Tabs.Tab value="sjekklister">Sjekklister</Tabs.Tab>
+          <Tabs.Tab value="vedlegg">Vedlegg</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
+      {tab === 'vedlegg' ? <FormTemplatesTab /> : <>
       <Alert color="yellow" mb="md">
         Startmalene er et utgangspunkt. Forskriftshenvisninger, grenseverdier og standardtekster må kvalitetssikres før bruk.
       </Alert>
@@ -118,6 +129,7 @@ export function TemplatesPage() {
           ))}
         </Stack>
       )}
+      </>}
       <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny mal" fields={templateFields}
         initial={{ discipline: 'elektro', name: '', description: '', is_active: true }}
         onSubmit={async (v) => {

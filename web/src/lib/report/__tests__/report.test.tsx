@@ -28,7 +28,8 @@ const items: [string, string, string | null, number | null, string | null, numbe
 
 const dev = (o: Partial<ReportDeviation>): ReportDeviation => ({
   ...base, id: 'd', installation_id: 'i', inspection_id: 'k', inspection_result_id: null, number: 1, title: '', description: null,
-  action_text: null, location: null, kind: 'avvik', severity: 2, cost_estimate: null, fromCheckpoint: null, responsible_profile_id: null, responsible_text: null,
+  action_text: null, location: null, kind: 'avvik', severity: 2, cost_estimate: null, fromCheckpoint: null, formRow: null,
+  form_id: null, form_row_id: null, responsible_profile_id: null, responsible_text: null,
   due_date: null, status: 'apen', closed_at: null, closed_by: null, responsibleName: null, photos: [], actions: [], ...o,
 });
 
@@ -57,11 +58,28 @@ export const fixture: ReportData = {
     dev({ id: 'd2', number: 13, title: 'For lavt lydnivå i kjeller', severity: 2, description: 'Målt 58,5 dB(A), krav ≥ 65 dB(A).', action_text: 'Supplere med sirene i kjellergang', cost_estimate: 6800, responsible_text: 'Driftsleder Kari Nordmann', photos: [{ src: images.blue }] }),
     dev({ id: 'd3', number: 14, title: 'Orienteringsplan ikke oppdatert', severity: null, status: 'utbedret', responsible_text: 'Styret',
       actions: [{ performedAt: '2026-11-12T10:00:00Z', by: 'Øystein Eliassen', comment: 'Ny plan hengt opp ved sentralen.', newStatus: 'utbedret', photos: [{ src: images.green }] }] }),
+    dev({ id: 'd5', number: 16, title: 'Nødlysliste: 2 · 2 · Korridor øst', severity: 2, form_id: 'f2', form_row_id: 'n2',
+      formRow: { formTitle: 'Nødlysliste', values: [['Nr', '2'], ['Etg', '2'], ['Plassering', 'Korridor øst'], ['Lystype', 'Markeringslys'], ['Batteri', 'NiMH 2019'], ['Kommentar', 'Brenntid 40 min']] } }),
     dev({ id: 'd4', number: 15, kind: 'anbefaling', severity: null, title: 'Vurder oppgradering til adresserbare detektorer i kjeller', description: 'Eldre konvensjonelle detektorer i kjeller bør byttes ved neste oppgradering.' }),
   ],
   previousOpen: [
     dev({ id: 'd0', number: 7, title: 'Manglende merking av sløyfer i sentral', severity: 1, inspection_id: 'gammel', created_at: '2025-11-02T10:00:00Z', due_date: '2026-03-01', description: 'Registrert ved forrige årskontroll.' }),
   ],
+  forms: [
+    { title: 'Brannalarmsentral', kind: 'fields', rowDeviations: {},
+      definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'tom', label: 'Tomt felt', type: 'text' }, { key: 'risikoklasse', label: 'Byggets risikoklasse', type: 'select' }] },
+      data: { values: { fabrikat: 'Autronica', plassering: 'Ved hovedinngang', tom: '', risikoklasse: 'Risikoklasse 5' } } },
+    { title: 'Nødlysliste', kind: 'table', rowDeviations: { n2: 16 },
+      definition: { columns: ['Nr', 'Etg', 'Plassering', 'Lystype', 'Armatur', 'Spenning', 'Fordeling', 'Kurs', 'Batteri', 'Kommentar'].map((l) => ({ key: l.toLowerCase(), label: l, type: 'text' as const })) },
+      data: { rows: [
+        { id: 'n1', values: { nr: '1', etg: '1', plassering: 'Trapp A ved utgang', lystype: 'Ledelys', armatur: 'LED-X', spenning: '230V', fordeling: 'U1', kurs: '12', batteri: 'NiMH 2024', kommentar: '' }, status: 'ok' },
+        { id: 'n2', values: { nr: '2', etg: '2', plassering: 'Korridor øst', lystype: 'Markeringslys', armatur: 'LED-Y', spenning: '230V', fordeling: 'U1', kurs: '12', batteri: 'NiMH 2019', kommentar: 'Brenntid 40 min' }, status: 'avvik' },
+      ] } },
+    { title: 'Brannøvelse', kind: 'checklist', rowDeviations: {},
+      definition: { items: [{ key: 'a', text: 'Er det gjennomført brannøvelse de siste 12 månedene?' }, { key: 'b', text: 'Er rømningsveier frie?' }] },
+      data: { answers: { a: { answer: 'nei', comment: 'Planlagt i januar' }, b: { answer: 'ja', comment: '' } } } },
+  ],
+  documents: [{ src: images.green }],
   generatedAt: '2026-11-29T12:00:00Z',
 };
 
@@ -76,7 +94,7 @@ describe('kontrollrapport (PDF)', () => {
   it('utkast uten logo, avvik eller bilder', async () => {
     const buf = await renderToBuffer(
       <ReportDocument data={{ ...fixture, org: { ...fixture.org, logo: null }, cover: null, inspection: { ...fixture.inspection, status: 'utkast', completedAt: null, purpose: null, conclusion: null, condition: null, comment: null },
-        deviations: [], previousOpen: [], results: fixture.results.map((r) => ({ ...r, deviationNumbers: [] })) }} />,
+        deviations: [], previousOpen: [], forms: [], documents: [], results: fixture.results.map((r) => ({ ...r, deviationNumbers: [] })) }} />,
     );
     expect(buf.subarray(0, 4).toString()).toBe('%PDF');
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-utkast.pdf'), buf);

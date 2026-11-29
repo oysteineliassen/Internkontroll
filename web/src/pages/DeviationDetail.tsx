@@ -14,7 +14,8 @@ import { CATEGORIES, STATUSES, categoryOf, categoryPatch, devNumber, fmtDateTime
 import { uploadPhoto } from '../lib/photos';
 import { profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
-import type { Attachment, Deviation, DeviationAction, DeviationStatus, DeviationWithPlace } from '../lib/types';
+import type { Attachment, Deviation, DeviationAction, DeviationStatus, DeviationWithPlace, InspectionForm } from '../lib/types';
+import { displayValue, fieldsOf } from '../lib/forms';
 import { DEVIATION_SELECT } from './Deviations';
 
 type Form = Pick<Deviation, 'title' | 'description' | 'action_text' | 'location' | 'kind' | 'severity' | 'cost_estimate' |
@@ -53,6 +54,11 @@ export function DeviationDetailPage() {
     enabled: actions.isSuccess,
   });
 
+  const sourceForm = useQuery({
+    queryKey: ['inspection_form', dev.data?.form_id],
+    enabled: !!dev.data?.form_id,
+    queryFn: () => q<InspectionForm>(supabase.from('inspection_forms').select('*').eq('id', dev.data!.form_id!).single()),
+  });
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
@@ -158,6 +164,15 @@ export function DeviationDetailPage() {
             {d.inspection_id && (
               <Text size="sm" mt="xs">Fra kontroll: <Anchor component={Link} to={`/kontroller/${d.inspection_id}`}>åpne kontrollen</Anchor></Text>
             )}
+            {sourceForm.data && (() => {
+              const row = sourceForm.data.data.rows?.find((r) => r.id === d.form_row_id);
+              const cols = fieldsOf(sourceForm.data.kind, sourceForm.data.definition);
+              return (
+                <Text size="sm" mt="xs">
+                  Fra vedlegg <b>{sourceForm.data.title}</b>{row ? `: ${cols.map((c) => [c.label, displayValue(c, row.values[c.key])]).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ' (raden er slettet)'}
+                </Text>
+              );
+            })()}
             <Title order={5} mt="md" mb="xs">Historikk</Title>
             {(actions.data ?? []).length === 0 ? <Text c="dimmed" size="sm">Ingen registrerte utbedringer</Text> : (
               <Timeline bulletSize={14} lineWidth={2}>

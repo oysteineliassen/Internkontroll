@@ -1,10 +1,11 @@
 import { controlNumber } from '../labels';
+import { displayValue, fieldsOf, isFormEmpty } from '../forms';
 import { PLACE_SELECT, q } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
-  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionResult, InstallationWithPlace, Organization, Profile,
+  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile,
 } from '../types';
-import type { ReportData, ReportDeviation, ReportPerson, ReportPhoto } from './types';
+import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
 /** Last ned bilde og skaler ned (rapporten trenger ikke full oppløsning). */
 async function toDataUrl(url: string, maxSide: number, keepPng = false): Promise<string | null> {
@@ -84,10 +85,24 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     atts.filter(pred).map((a) => photos.get(a.id)).filter((p): p is ReportPhoto => !!p);
 
   const resultText = new Map(results.map((r) => [r.id, r.item_text]));
+  const forms = await q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order').order('created_at'));
+  // Avvik kan også peke på rader i vedlegg fra tidligere kontroller
+  const formIds = [...new Set(reportDevs.map((x) => x.form_id).filter((x): x is string => !!x))].filter((fid) => !forms.some((f) => f.id === fid));
+  const otherForms = formIds.length ? await q<InspectionForm[]>(supabase.from('inspection_forms').select('*').in('id', formIds)) : [];
+  const formById = new Map([...forms, ...otherForms].map((f) => [f.id, f]));
+  const rowInfo = (x: Deviation): ReportDeviation['formRow'] => {
+    const f = x.form_id ? formById.get(x.form_id) : undefined;
+    const row = f?.data.rows?.find((r) => r.id === x.form_row_id);
+    if (!f || !row) return null;
+    return { formTitle: f.title, values: fieldsOf(f.kind, f.definition).map((c): [string, string] => [c.label, displayValue(c, row.values[c.key])]).filter(([, v]) => v) };
+  };
+  const docs = await q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', inspectionId).eq('kind', 'dokument').is('deleted_at', null).order('created_at'));
+  const docPhotos = await photosFor(docs.filter((a) => a.mime_type.startsWith('image/')));
   const toReportDev = (x: Deviation): ReportDeviation => ({
     ...x,
     responsibleName: name(x.responsible_profile_id),
     fromCheckpoint: x.inspection_result_id ? resultText.get(x.inspection_result_id) ?? null : null,
+    formRow: rowInfo(x),
     // Avviksbilder: bilder på avviket + bilder på sjekkpunktet avviket kom fra
     photos: [
       ...pick(devAtt, (a) => a.deviation_id === x.id),
@@ -136,6 +151,23 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     })),
     deviations: thisDevs.map(toReportDev),
     previousOpen: previous.map(toReportDev),
+    forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({
+      title: f.title, kind: f.kind, definition: f.definition, data: f.data,
+      rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),
+    })),
+    documents: docs.map((a) => docPhotos.get(a.id)).filter((p): p is ReportPhoto => !!p),
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** Opplastede PDF-er på kontrollen (flettes inn bakerst i rapporten). */
+export async function loadPdfAppendices(inspectionId: string): Promise<{ name: string; bytes: ArrayBuffer }[]> {
+  const docs = await q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', inspectionId).eq('kind', 'dokument')
+    .eq('mime_type', 'application/pdf').is('deleted_at', null).order('created_at'));
+  const out: { name: string; bytes: ArrayBuffer }[] = [];
+  for (const d of docs) {
+    const { data } = await supabase.storage.from(BUCKET).download(d.storage_path);
+    if (data) out.push({ name: d.caption ?? 'Vedlegg', bytes: await data.arrayBuffer() });
+  }
+  return out;
 }

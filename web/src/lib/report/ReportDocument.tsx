@@ -3,7 +3,8 @@ import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
 import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, statusLabel } from '../labels';
-import type { ReportData, ReportDeviation, ReportPerson, ReportPhoto } from './types';
+import { displayValue, fieldsOf } from '../forms';
+import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
 /*
  * Kontrollrapport – oppbygd som rapportene fra Norik:
@@ -13,6 +14,8 @@ import type { ReportData, ReportDeviation, ReportPerson, ReportPhoto } from './t
  *   3. Oversikt (avvik per kategori, lukket/åpne)
  *   4. Avvik – ett per side
  *   5. Sjekkliste
+ *   6. Vedlegg (skjema/tabell/sjekkliste – tomme utelates; brede tabeller liggende), opplastede bilder.
+ *      Opplastede PDF-er flettes inn bakerst (generate.ts).
  * «UTKAST» på skrå over alle sider når kontrollen ikke er fullført.
  */
 
@@ -109,10 +112,10 @@ const personLine = (p: ReportPerson | null) =>
   p ? [p.name, p.certificate, [p.phone && `Tlf: ${p.phone}`, p.email && `E-post: ${p.email}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : null;
 
 /** Felles ramme for innholdssider: topptekst, bunntekst og evt. «UTKAST». */
-function ContentPage({ data, title, children }: { data: ReportData; title: string; children: ReactNode }) {
+function ContentPage({ data, title, children, landscape }: { data: ReportData; title: string; children: ReactNode; landscape?: boolean }) {
   const draft = data.inspection.status !== 'fullfort';
   return (
-    <Page size="A4" style={s.page}>
+    <Page size="A4" orientation={landscape ? 'landscape' : 'portrait'} style={s.page}>
       <View style={s.header} fixed>
         <View>
           <Text style={s.headerTitle}>{title}</Text>
@@ -121,12 +124,12 @@ function ContentPage({ data, title, children }: { data: ReportData; title: strin
         </View>
         {data.org.logo ? <Image src={data.org.logo} style={s.logo} /> : <Text style={s.logoText}>{data.org.name}</Text>}
       </View>
-      <View style={s.footer} fixed>
+      <View style={landscape ? [s.footer, { top: 560 }] : s.footer} fixed>
         <Text>{dt(data.generatedAt)} · {data.org.name}</Text>
         <Text render={({ pageNumber, totalPages }) => `${pageNumber}/${totalPages}`} />
       </View>
       {children}
-      {draft && <Text style={s.watermark} fixed>UTKAST</Text>}
+      {draft && <Text style={landscape ? [s.watermark, { top: 230, left: 200 }] : s.watermark} fixed>UTKAST</Text>}
     </Page>
   );
 }
@@ -277,6 +280,8 @@ function DeviationPage({ data, dev, previous }: { data: ReportData; dev: ReportD
         <KV k="Kostnadsestimat" v={dev.cost_estimate != null ? fmtMoney(dev.cost_estimate) : null} />
         <KV k="Lokasjon" v={dev.location} />
         <KV k="Sjekkpunkt" v={dev.fromCheckpoint} />
+        <KV k="Vedlegg" v={dev.formRow?.formTitle} />
+        {dev.formRow?.values.map(([k, v]) => <KV key={k} k={k} v={v} />)}
         <KV k="Registrert" v={d(dev.created_at)} />
         <KV k="Lukket" v={d(dev.closed_at)} />
       </View>
@@ -344,6 +349,81 @@ function ChecklistPage({ data }: { data: ReportData }) {
   );
 }
 
+const STATUS_TXT: Record<string, [string, string]> = { ok: ['OK', C.ok], avvik: ['Avvik', C.avvik], ia: ['IA', C.ia] };
+
+function FormPage({ data, form }: { data: ReportData; form: ReportForm }) {
+  const fields = fieldsOf(form.kind, form.definition);
+  if (form.kind === 'fields') {
+    return (
+      <ContentPage data={data} title={form.title}>
+        <Text style={s.h2}>{placeTitle(data)}</Text>
+        <Text style={s.section}>{form.title.toUpperCase()}</Text>
+        {fields.map((f) => <KV key={f.key} k={f.label} v={displayValue(f, form.data.values?.[f.key])} />)}
+      </ContentPage>
+    );
+  }
+  if (form.kind === 'checklist') {
+    return (
+      <ContentPage data={data} title={form.title}>
+        <Text style={s.h2}>{placeTitle(data)}</Text>
+        <View style={s.th}>
+          <Text style={{ flex: 1, paddingLeft: 4 }}>Sjekkpunkt</Text><Text style={{ width: 32, textAlign: 'center' }}>Ja</Text>
+          <Text style={{ width: 32, textAlign: 'center' }}>Nei</Text><Text style={{ width: 180 }}>Kommentar</Text>
+        </View>
+        {(form.definition.items ?? []).map((it, i) => {
+          const a = form.data.answers?.[it.key];
+          return (
+            <View key={it.key} style={[s.tr, i % 2 ? { backgroundColor: C.row } : {}]} wrap={false}>
+              <View style={{ flex: 1, paddingLeft: 4, paddingRight: 6 }}><Lines text={it.text} /></View>
+              <Text style={{ width: 32, textAlign: 'center' }}>{a?.answer === 'ja' ? 'X' : ''}</Text>
+              <Text style={{ width: 32, textAlign: 'center', color: C.avvik }}>{a?.answer === 'nei' ? 'X' : ''}</Text>
+              <View style={{ width: 180 }}><Lines text={a?.comment} /></View>
+            </View>
+          );
+        })}
+      </ContentPage>
+    );
+  }
+  // Tabell: liggende når mange kolonner
+  const rows = form.data.rows ?? [];
+  const landscape = fields.length > 6;
+  return (
+    <ContentPage data={data} title={form.title} landscape={landscape}>
+      <Text style={s.h2}>{placeTitle(data)}</Text>
+      <View style={[s.th, { fontSize: 7.5 }]} fixed>
+        {fields.map((f) => <Text key={f.key} style={{ flex: f.type === 'textarea' || /kommentar|plassering/i.test(f.label) ? 2 : 1, paddingHorizontal: 3 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Text>)}
+        <Text style={{ width: 62, paddingHorizontal: 3 }}>Status</Text>
+      </View>
+      {rows.map((r, i) => {
+        const st = r.status ? STATUS_TXT[r.status] : null;
+        const devNr = form.rowDeviations[r.id];
+        return (
+          <View key={r.id} style={[s.tr, { fontSize: 8 }, i % 2 ? { backgroundColor: C.row } : {}]} wrap={false}>
+            {fields.map((f) => (
+              <View key={f.key} style={{ flex: f.type === 'textarea' || /kommentar|plassering/i.test(f.label) ? 2 : 1, paddingHorizontal: 3 }}>
+                <Lines text={displayValue(f, r.values[f.key])} />
+              </View>
+            ))}
+            <Text style={{ width: 62, paddingHorizontal: 3, color: st ? st[1] : C.dim }}>
+              {st ? st[0] : ''}{devNr != null ? ` ${devNr}` : ''}
+            </Text>
+          </View>
+        );
+      })}
+      <Text style={[s.small, { marginTop: 6 }]}>{rows.length} rader · status med tall viser til avvikets id</Text>
+    </ContentPage>
+  );
+}
+
+function DocumentsPage({ data }: { data: ReportData }) {
+  return (
+    <ContentPage data={data} title="Dokumenter">
+      <Text style={s.h2}>{placeTitle(data)}</Text>
+      <Photos photos={data.documents} />
+    </ContentPage>
+  );
+}
+
 export function ReportDocument({ data }: { data: ReportData }) {
   return (
     <Document title={`Kontrollrapport ${data.inspection.controlNumber} – ${data.installation.name}`} author={data.org.name} creator="Internkontroll" language="nb">
@@ -353,6 +433,8 @@ export function ReportDocument({ data }: { data: ReportData }) {
       {data.deviations.map((dev) => <DeviationPage key={dev.id} data={data} dev={dev} />)}
       {data.previousOpen.map((dev) => <DeviationPage key={dev.id} data={data} dev={dev} previous />)}
       <ChecklistPage data={data} />
+      {data.forms.map((f, i) => <FormPage key={i} data={data} form={f} />)}
+      {data.documents.length > 0 && <DocumentsPage data={data} />}
     </Document>
   );
 }

@@ -1,0 +1,320 @@
+import {
+  ActionIcon, Anchor, Badge, Button, Card, FileButton, Grid, Group, Menu, Modal, NumberInput, ScrollArea, SegmentedControl,
+  Select, Stack, Table, Text, TextInput, Textarea, Title, Tooltip,
+} from '@mantine/core';
+import { IconCopy, IconFile, IconPaperclip, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMe } from '../lib/auth';
+import { insertRow, softDelete, updateRow } from '../lib/db';
+import {
+  addFormFromTemplate, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, rowSummary, templatesFor,
+} from '../lib/forms';
+import { uploadDocument, useSignedUrls } from '../lib/photos';
+import { q } from '../lib/queries';
+import { supabase } from '../lib/supabase';
+import type {
+  Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, RowStatus,
+} from '../lib/types';
+import { confirmDelete, notifyError, notifyOk } from './Ui';
+
+// ============================================================================ felles
+
+export const useFormTemplates = () =>
+  useQuery({
+    queryKey: ['form_templates'],
+    queryFn: () => q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null).order('sort_order').order('name')),
+  });
+
+function FieldInput({ field, value, onChange, compact }: { field: FormField; value: string | undefined; onChange: (v: string) => void; compact?: boolean }) {
+  const label = compact ? undefined : field.label + (field.unit ? ` (${field.unit})` : '');
+  const size = compact ? 'xs' : 'sm';
+  switch (field.type) {
+    case 'textarea':
+      return compact
+        ? <TextInput size={size} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />
+        : <Textarea label={label} autosize minRows={2} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
+    case 'number':
+      return <NumberInput size={size} label={label} decimalSeparator="," hideControls value={value ?? ''} onChange={(v) => onChange(v === '' ? '' : String(v))} />;
+    case 'date':
+      return <TextInput size={size} label={label} type="date" value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
+    case 'select':
+      return <Select size={size} label={label} data={field.options ?? []} value={value || null} clearable searchable
+        onChange={(v) => onChange(v ?? '')} comboboxProps={{ withinPortal: true }} />;
+    case 'yesno':
+      return <Select size={size} label={label} data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }]} value={value || null} clearable
+        onChange={(v) => onChange(v ?? '')} comboboxProps={{ withinPortal: true }} />;
+    default:
+      return <TextInput size={size} label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
+  }
+}
+
+const STATUS_OPTIONS = [{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }];
+
+// ============================================================================ utfylling
+
+/** Fyll ut et vedlegg (skjema, tabell eller sjekkliste). Lagres med «Lagre». */
+export function FormEditor({ form, inspection, onClose }: { form: InspectionForm | null; inspection: Inspection; onClose: () => void }) {
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [data, setData] = useState<FormData>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (form) setData(structuredClone(form.data ?? {})); }, [form]);
+
+  const linked = useQuery({
+    queryKey: ['deviations', 'form', form?.id],
+    enabled: !!form && form.kind === 'table',
+    queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('form_id', form!.id).is('deleted_at', null)),
+  });
+  if (!form) return null;
+  const dirty = JSON.stringify(data) !== JSON.stringify(form.data ?? {});
+  const fields = fieldsOf(form.kind, form.definition);
+
+  async function save(next = data, close = true) {
+    setBusy(true);
+    try {
+      await updateRow('inspection_forms', form!.id, { data: next });
+      qc.invalidateQueries({ queryKey: ['inspection_forms', inspection.id] });
+      if (close) { notifyOk('Vedlegget er lagret'); onClose(); }
+    } catch (e) { notifyError(e); throw e; } finally { setBusy(false); }
+  }
+
+  /** Avvik fra en rad: lagre raden som «Avvik», opprett avviket og åpne det. */
+  async function deviationFromRow(row: FormRow) {
+    const rows = (data.rows ?? []).map((r) => (r.id === row.id ? { ...r, status: 'avvik' as RowStatus } : r));
+    const next = { ...data, rows };
+    try {
+      await save(next, false);
+      const desc = fields.map((f) => [f.label, displayValue(f, row.values[f.key])]).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
+      const dev = await insertRow<Deviation>('deviations', orgId, {
+        installation_id: inspection.installation_id, inspection_id: inspection.id, form_id: form!.id, form_row_id: row.id,
+        title: `${form!.title}: ${rowSummary(fields, row)}`, description: desc || null, kind: 'avvik', severity: null, status: 'apen',
+      });
+      qc.invalidateQueries({ queryKey: ['deviations'] });
+      onClose();
+      nav(`/avvik/${dev.id}`);
+    } catch (e) { notifyError(e); }
+  }
+
+  const setValue = (k: string, v: string) => setData((d) => ({ ...d, values: { ...(d.values ?? {}), [k]: v } }));
+  const setRow = (id: string, patch: Partial<FormRow>) =>
+    setData((d) => ({ ...d, rows: (d.rows ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
+  const setAnswer = (k: string, patch: Partial<ChecklistAnswer>) =>
+    setData((d) => ({ ...d, answers: { ...(d.answers ?? {}), [k]: { answer: null, comment: '', ...(d.answers?.[k] ?? {}), ...patch } } }));
+
+  return (
+    <Modal opened onClose={() => (dirty ? confirmLeave(onClose) : onClose())} size={form.kind === 'table' ? '100%' : 'xl'}
+      title={<Group gap="xs"><Text fw={600}>{form.title}</Text><Badge variant="light">{formKindLabel(form.kind)}</Badge></Group>}>
+      {form.kind === 'fields' && (
+        <Grid>
+          {fields.map((f) => (
+            <Grid.Col key={f.key} span={{ base: 12, sm: f.type === 'textarea' ? 12 : 6 }}>
+              <FieldInput field={f} value={data.values?.[f.key]} onChange={(v) => setValue(f.key, v)} />
+            </Grid.Col>
+          ))}
+        </Grid>
+      )}
+
+      {form.kind === 'table' && (
+        <Stack gap="xs">
+          <ScrollArea type="auto">
+            <Table withTableBorder withColumnBorders style={{ minWidth: 160 + fields.length * 130 }}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={36}>#</Table.Th>
+                  {fields.map((f) => <Table.Th key={f.key} style={{ minWidth: f.type === 'textarea' ? 200 : 120 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Table.Th>)}
+                  <Table.Th w={110}>Status</Table.Th>
+                  <Table.Th w={130} />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {(data.rows ?? []).map((r, i) => {
+                  const dev = linked.data?.find((x) => x.form_row_id === r.id);
+                  return (
+                    <Table.Tr key={r.id}>
+                      <Table.Td><Text size="xs" c="dimmed">{i + 1}</Text></Table.Td>
+                      {fields.map((f) => (
+                        <Table.Td key={f.key} p={4}>
+                          <FieldInput compact field={f} value={r.values[f.key]} onChange={(v) => setRow(r.id, { values: { ...r.values, [f.key]: v } })} />
+                        </Table.Td>
+                      ))}
+                      <Table.Td p={4}>
+                        <Select size="xs" data={STATUS_OPTIONS} value={r.status} clearable placeholder="–"
+                          onChange={(v) => setRow(r.id, { status: (v as RowStatus) ?? null })} comboboxProps={{ withinPortal: true }} />
+                      </Table.Td>
+                      <Table.Td p={4}>
+                        <Group gap={4} wrap="nowrap">
+                          {dev
+                            ? <Anchor size="xs" onClick={() => { onClose(); nav(`/avvik/${dev.id}`); }}>Avvik {dev.number ?? 'ny'}</Anchor>
+                            : <Button size="compact-xs" variant="light" color="red" onClick={() => deviationFromRow(r)}>Avvik</Button>}
+                          <Tooltip label="Slett rad">
+                            <ActionIcon size="sm" variant="subtle" color="red" disabled={!!dev}
+                              onClick={() => setData((d) => ({ ...d, rows: (d.rows ?? []).filter((x) => x.id !== r.id) }))}><IconTrash size={14} /></ActionIcon>
+                          </Tooltip>
+                        </Group>
+                      </Table.Td>
+                    </Table.Tr>
+                  );
+                })}
+              </Table.Tbody>
+            </Table>
+          </ScrollArea>
+          <Group>
+            <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setData((d) => ({ ...d, rows: [...(d.rows ?? []), newRow()] }))}>Ny rad</Button>
+            <Button size="xs" variant="subtle" onClick={() => setData((d) => ({ ...d, rows: [...(d.rows ?? []), ...Array.from({ length: 10 }, newRow)] }))}>+10 rader</Button>
+            <Text size="xs" c="dimmed">{(data.rows ?? []).length} rader · «Avvik» lagrer vedlegget og oppretter et avvik knyttet til raden</Text>
+          </Group>
+        </Stack>
+      )}
+
+      {form.kind === 'checklist' && (
+        <Table>
+          <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={130}>Svar</Table.Th><Table.Th w={260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {(form.definition.items ?? []).map((it) => {
+              const a = data.answers?.[it.key];
+              return (
+                <Table.Tr key={it.key}>
+                  <Table.Td><Text size="sm">{it.text}</Text></Table.Td>
+                  <Table.Td>
+                    <SegmentedControl size="xs" value={a?.answer ?? ''} onChange={(v) => setAnswer(it.key, { answer: (v || null) as ChecklistAnswer['answer'] })}
+                      data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }, { value: '', label: '–' }]} />
+                  </Table.Td>
+                  <Table.Td><TextInput size="xs" value={a?.comment ?? ''} onChange={(e) => setAnswer(it.key, { comment: e.currentTarget.value })} /></Table.Td>
+                </Table.Tr>
+              );
+            })}
+          </Table.Tbody>
+        </Table>
+      )}
+
+      <Group justify="flex-end" mt="md">
+        <Button variant="default" onClick={() => (dirty ? confirmLeave(onClose) : onClose())}>Lukk</Button>
+        <Button loading={busy} disabled={!dirty} onClick={() => save().catch(() => undefined)}>Lagre</Button>
+      </Group>
+    </Modal>
+  );
+}
+
+function confirmLeave(onClose: () => void) {
+  if (window.confirm('Du har endringer som ikke er lagret. Lukke uten å lagre?')) onClose();
+}
+
+// ============================================================================ seksjon på kontrollsiden
+
+const summaryOf = (f: InspectionForm) => {
+  if (isFormEmpty(f)) return 'Ikke utfylt';
+  if (f.kind === 'fields') return `${Object.values(f.data.values ?? {}).filter((v) => v && String(v).trim()).length} av ${fieldsOf(f.kind, f.definition).length} felt utfylt`;
+  if (f.kind === 'table') {
+    const rows = f.data.rows ?? [];
+    const av = rows.filter((r) => r.status === 'avvik').length;
+    return `${rows.length} rader${av ? ` · ${av} med avvik` : ''}`;
+  }
+  return `${Object.values(f.data.answers ?? {}).filter((a) => a.answer).length} av ${(f.definition.items ?? []).length} besvart`;
+};
+
+/** «Vedlegg» på kontrollsiden: utfylte skjemaer/lister + opplastede filer. */
+export function InspectionForms({ inspection, discipline }: { inspection: Inspection; discipline: string }) {
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const templates = useFormTemplates();
+  const [open, setOpen] = useState<InspectionForm | null>(null);
+  const forms = useQuery({
+    queryKey: ['inspection_forms', inspection.id],
+    queryFn: () => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', inspection.id).is('deleted_at', null).order('sort_order').order('created_at')),
+  });
+  const docs = useQuery({
+    queryKey: ['inspection_docs', inspection.id],
+    queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', inspection.id).eq('kind', 'dokument').is('deleted_at', null).order('created_at')),
+  });
+  const urls = useSignedUrls(docs.data);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['inspection_forms', inspection.id] }); qc.invalidateQueries({ queryKey: ['inspection_docs', inspection.id] }); };
+  const available = useMemo(() => templatesFor(templates.data ?? [], discipline), [templates.data, discipline]);
+  const maxOrder = Math.max(0, ...(forms.data ?? []).map((f) => f.sort_order));
+
+  return (
+    <Card withBorder mb="md">
+      <Group justify="space-between" mb="xs">
+        <div>
+          <Title order={4}>Vedlegg</Title>
+          <Text size="xs" c="dimmed">Skjemaer og lister som følger kontrollen. Utfylte vedlegg og opplastede PDF-er kommer med i rapporten.</Text>
+        </div>
+        <Group gap="xs">
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target><Button size="xs" leftSection={<IconPlus size={14} />}>Legg til vedlegg</Button></Menu.Target>
+            <Menu.Dropdown mah={420} style={{ overflowY: 'auto' }}>
+              <Menu.Item leftSection={<IconCopy size={14} />} onClick={async () => {
+                try {
+                  const n = await copyPreviousForms(orgId, inspection.id, inspection.installation_id);
+                  notifyOk(n ? `${n} vedlegg kopiert fra forrige kontroll` : 'Fant ingen tidligere kontroll med vedlegg');
+                  refresh();
+                } catch (e) { notifyError(e); }
+              }}>Kopier fra forrige kontroll</Menu.Item>
+              <Menu.Divider />
+              {available.map((t) => (
+                <Menu.Item key={t.id} onClick={async () => {
+                  try { const f = await addFormFromTemplate(orgId, inspection.id, t, maxOrder + 10); refresh(); setOpen(f); } catch (e) { notifyError(e); }
+                }}>
+                  {t.name} <Text span size="xs" c="dimmed">· {formKindLabel(t.kind)}</Text>
+                </Menu.Item>
+              ))}
+              {available.length === 0 && <Menu.Item disabled>Ingen vedleggsmaler for faget</Menu.Item>}
+            </Menu.Dropdown>
+          </Menu>
+          <FileButton accept="application/pdf,image/*" multiple onChange={async (files) => {
+            try {
+              for (const f of files) await uploadDocument(orgId, inspection.id, f);
+              notifyOk(`${files.length} fil(er) lastet opp`);
+              refresh();
+            } catch (e) { notifyError(e); }
+          }}>
+            {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconUpload size={14} />}>Last opp fil</Button>}
+          </FileButton>
+        </Group>
+      </Group>
+
+      <Table highlightOnHover>
+        <Table.Tbody>
+          {(forms.data ?? []).map((f) => (
+            <Table.Tr key={f.id}>
+              <Table.Td><Anchor onClick={() => setOpen(f)} fw={500}>{f.title}</Anchor></Table.Td>
+              <Table.Td w={110}><Badge variant="light" color="gray">{formKindLabel(f.kind)}</Badge></Table.Td>
+              <Table.Td><Text size="sm" c={isFormEmpty(f) ? 'dimmed' : undefined}>{summaryOf(f)}</Text></Table.Td>
+              <Table.Td w={90}>
+                <Group gap={4} justify="flex-end" wrap="nowrap">
+                  <Button size="compact-xs" variant="subtle" onClick={() => setOpen(f)}>Åpne</Button>
+                  <ActionIcon size="sm" variant="subtle" color="red" aria-label="Slett vedlegg"
+                    onClick={() => confirmDelete(`vedlegget «${f.title}»`, async () => { await softDelete('inspection_forms', f.id); refresh(); })}><IconTrash size={14} /></ActionIcon>
+                </Group>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+          {(docs.data ?? []).map((d) => (
+            <Table.Tr key={d.id}>
+              <Table.Td>
+                <Group gap={6} wrap="nowrap">
+                  {d.mime_type === 'application/pdf' ? <IconFile size={16} /> : <IconPaperclip size={16} />}
+                  <Anchor href={urls.data?.[d.storage_path]} target="_blank" rel="noreferrer">{d.caption ?? 'Fil'}</Anchor>
+                </Group>
+              </Table.Td>
+              <Table.Td><Badge variant="light" color="gray">Fil</Badge></Table.Td>
+              <Table.Td><Text size="sm" c="dimmed">{d.mime_type === 'application/pdf' ? 'PDF – legges bakerst i rapporten' : 'Bilde – vises i rapporten'}</Text></Table.Td>
+              <Table.Td>
+                <Group justify="flex-end">
+                  <ActionIcon size="sm" variant="subtle" color="red" aria-label="Slett fil"
+                    onClick={() => confirmDelete('filen', async () => { await softDelete('attachments', d.id); refresh(); })}><IconTrash size={14} /></ActionIcon>
+                </Group>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+          {(forms.data ?? []).length === 0 && (docs.data ?? []).length === 0 && (
+            <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen vedlegg. Bruk «Legg til vedlegg» eller «Kopier fra forrige kontroll».</Text></Table.Td></Table.Tr>
+          )}
+        </Table.Tbody>
+      </Table>
+      {open && <FormEditor form={open} inspection={inspection} onClose={() => setOpen(null)} />}
+    </Card>
+  );
+}

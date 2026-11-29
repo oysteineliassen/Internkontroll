@@ -298,10 +298,30 @@ Kontroller planlegges på nettsiden, enten fra fanen **Kontroller** eller fra **
 - I app og på nettside velges dette som ett felt, **Kategori**.
 - Oversikten (nettsiden og PDF-en) slår observasjoner og anbefalinger sammen med «Annet».
 
+### 6.4 Vedlegg på kontroller (trinn B)
+
+Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en kontroll.
+
+- **Maler** (`form_templates`, kun admin, under **Maler → Vedlegg**) finnes i tre typer:
+  - **Skjema** (`fields`): felt med verdier, f.eks. Anleggsinformasjon og Brannalarmsentral.
+  - **Tabell** (`table`): kolonner, og rader med status OK/Avvik/IA, f.eks. Detektorliste, Nødlysliste og Utstyr.
+  - **Sjekkliste** (`checklist`): spørsmål med Ja/Nei og kommentar, f.eks. Brannøvelse.
+
+  Hver mal har fag (tom = alle) og et valg om at den **legges til automatisk**. Startmaler legges inn av migrasjon 10, og for nye organisasjoner av en trigger. Felttypene er tekst, lang tekst, tall, dato, valgliste og Ja/Nei.
+- **Vedlegg på kontrollen** (`inspection_forms`) har en kopi av malens `definition` (øyeblikksbilde) og `data`.
+  - Når en kontroll planlegges, **kopieres vedleggene fra forrige kontroll på anlegget**. Verdier og rader beholdes, mens radstatus og svar nullstilles. Uten en tidligere kontroll legges malene merket «automatisk» for faget til.
+  - Knappen «Kopier fra forrige kontroll» finnes også på kontrollsiden.
+- **Avvik fra rad:** Knappen «Avvik» på en tabellrad setter raden til Avvik og oppretter et avvik med `deviations.form_id/form_row_id`.
+  - Avviket viser radens verdier, både på nettsiden og på avvikssiden i rapporten (som i Norik).
+  - Rapporttabellen viser «Avvik <id>» i statuskolonnen.
+- **Last opp fil:** PDF-er og bilder lagres som `attachments` (`kind = dokument`, `inspection_id`). Bilder vises på siden «Dokumenter» i rapporten, og PDF-er flettes inn bakerst med `pdf-lib`.
+- **I rapporten:** Vedleggene kommer etter sjekklisten. Tomme vedlegg utelates, og tabeller med mer enn 6 kolonner skrives ut liggende.
+- **Appen** synker ikke vedlegg ennå (trinn C). Vedlegg fylles ut på nettsiden.
+
 ## 7. Videre trinn
 1. ~~**Web**~~ – levert i trinn 2 (se §6).
 2. ~~**Rapport-PDF**~~ – levert (se §6.1–6.3).
-3. **Trinn B – vedlegg på kontrollen** (skjema/tabell/sjekkliste: Anleggsinformasjon, Brannalarmsentral, Detektorliste, Nødlysliste, Utstyr, Brannøvelse …), med «Kopier tidligere kontroll» og avvik koblet til rader. **Trinn C** – vedlegg i appen.
+3. ~~**Trinn B – vedlegg**~~ – levert (§6.4). **Trinn C** – vedlegg i appen (utfylling i felt, f.eks. nødlystest per armatur; IR-bilde + foto per termografipunkt).
 3. **Årshjul-varsler**: `pg_cron` og Edge Function, med e-post/push ved forfall.
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
 5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.

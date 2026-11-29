@@ -273,4 +273,27 @@ insert into public.attachments (org_id, building_id, kind, storage_path)
 values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'forside', 'x/buildings/b/f.jpg');
 select pg_temp.assert(true, 'forsidebilde på bygg');
 
+-- ============================================================================
+-- Trinn B: vedleggsmaler og vedlegg på kontroller
+-- ============================================================================
+select pg_temp.assert((select count(*) from public.form_templates) >= 15, 'startmaler for vedlegg finnes');
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, definition, data)
+values ('aaaaaaaa-0000-4000-8000-0000000f0f01', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f001',
+        'Utstyr', 'table', '{"columns":[{"key":"type","label":"Type","type":"text"}]}', '{"rows":[{"id":"r1","values":{"type":"Port"},"status":"avvik"}]}');
+update public.deviations set form_id = 'aaaaaaaa-0000-4000-8000-0000000f0f01', form_row_id = 'r1', client_updated_at = now() + interval '1 hour'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d003';
+select pg_temp.assert((select form_row_id = 'r1' from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d003'), 'avvik koblet til rad i vedlegg');
+
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.inspection_forms) = 1, 'tekniker ser vedlegg i egen org');
+update public.inspection_forms set data = '{"rows":[]}', client_updated_at = now() + interval '2 hours' where id = 'aaaaaaaa-0000-4000-8000-0000000f0f01';
+select pg_temp.assert(true, 'tekniker kan fylle ut vedlegg');
+do $$ begin
+  insert into public.form_templates (org_id, name, kind) values ('aaaaaaaa-0000-4000-8000-000000000000', 'x', 'fields');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke lage vedleggsmaler';
+end $$;
+select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.inspection_forms) = 0, 'annen org ser ikke vedlegg');
+
 reset role;

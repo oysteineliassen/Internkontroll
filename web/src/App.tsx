@@ -16,6 +16,7 @@ import { InspectionsPage } from './pages/Inspections';
 import { LoginPage } from './pages/Login';
 import { SchedulePage } from './pages/Schedule';
 import { TemplateDetailPage, TemplatesPage } from './pages/Templates';
+import { FormTemplateDetailPage } from './pages/FormTemplates';
 import { UsersPage } from './pages/Users';
 import { CompanyPage } from './pages/Company';
 
@@ -98,6 +99,7 @@ export function App() {
           <Route path="/kontroller/:id" element={<InspectionPage />} />
           <Route path="/arshjul" element={<SchedulePage />} />
           <Route path="/maler" element={<TemplatesPage />} />
+          <Route path="/maler/vedlegg/:id" element={<FormTemplateDetailPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />

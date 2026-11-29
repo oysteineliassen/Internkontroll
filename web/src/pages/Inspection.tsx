@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
+import { InspectionForms } from '../components/Forms';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
@@ -149,6 +150,7 @@ export function InspectionPage() {
           </Grid.Col>
         </Grid>
       </Card>
+      <InspectionForms inspection={k} discipline={k.installations.discipline} />
       <Card withBorder p={0} mb="md">
         <Table.ScrollContainer minWidth={700}>
           <Table>

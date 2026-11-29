@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { loadReportData } from './load';
+import { loadPdfAppendices, loadReportData } from './load';
 
 /** Lager PDF i nettleseren og laster den ned. Biblioteket lastes først ved bruk (holder resten av siden rask). */
 export async function downloadInspectionReport(inspectionId: string): Promise<void> {
@@ -13,7 +13,26 @@ export async function downloadInspectionReport(inspectionId: string): Promise<vo
   registerReportFonts(regular.default, bold.default);
   const { createElement } = await import('react');
   const doc = createElement(ReportDocument, { data }) as unknown as Parameters<typeof pdf>[0];
-  const blob = await pdf(doc).toBlob();
+  let blob = await pdf(doc).toBlob();
+
+  // Opplastede PDF-er («Last opp fil») legges bakerst i rapporten
+  const appendices = await loadPdfAppendices(inspectionId);
+  if (appendices.length) {
+    const { PDFDocument } = await import('pdf-lib');
+    const merged = await PDFDocument.load(await blob.arrayBuffer());
+    for (const a of appendices) {
+      try {
+        const src = await PDFDocument.load(a.bytes, { ignoreEncryption: true });
+        const pages = await merged.copyPages(src, src.getPageIndices());
+        pages.forEach((p) => merged.addPage(p));
+      } catch {
+        // En skadet/kryptert PDF skal ikke stoppe rapporten
+        console.warn('Kunne ikke flette inn', a.name);
+      }
+    }
+    const bytes = await merged.save();
+    blob = new Blob([bytes], { type: 'application/pdf' });
+  }
 
   const safe = (v: string | null | undefined) => (v ?? '').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
   const date = dayjs(data.inspection.completedAt ?? data.inspection.startedAt).format('YYYY-MM-DD');

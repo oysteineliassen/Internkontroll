@@ -173,6 +173,9 @@ export interface Deviation extends Common {
   status: DeviationStatus;
   closed_at: string | null;
   closed_by: string | null;
+  /** Avvik knyttet til en rad i et tabellvedlegg. */
+  form_id: string | null;
+  form_row_id: string | null;
 }
 
 export interface DeviationAction extends Common {
@@ -214,4 +217,48 @@ export interface DeviationWithPlace extends Deviation {
 
 export interface ScheduleTaskWithPlace extends ScheduleTask {
   installations: InstallationWithPlace | null;
+}
+
+// ------------------------------------------------------------------ vedlegg (trinn B)
+
+export type FormKind = 'fields' | 'table' | 'checklist';
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'yesno';
+
+export interface FormField { key: string; label: string; type: FormFieldType; options?: string[]; unit?: string }
+export interface ChecklistQuestion { key: string; text: string }
+
+export interface FormDefinition {
+  fields?: FormField[];          // kind = fields
+  columns?: FormField[];         // kind = table
+  items?: ChecklistQuestion[];   // kind = checklist
+}
+
+export type RowStatus = 'ok' | 'avvik' | 'ia' | null;
+export interface FormRow { id: string; values: Record<string, string>; status: RowStatus }
+export interface ChecklistAnswer { answer: 'ja' | 'nei' | null; comment: string }
+
+export interface FormData {
+  values?: Record<string, string>;                 // fields
+  rows?: FormRow[];                                // table
+  answers?: Record<string, ChecklistAnswer>;       // checklist
+}
+
+export interface FormTemplate extends Common {
+  name: string;
+  kind: FormKind;
+  disciplines: string[];
+  auto_add: boolean;
+  definition: FormDefinition;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface InspectionForm extends Common {
+  inspection_id: string;
+  template_id: string | null;
+  title: string;
+  kind: FormKind;
+  definition: FormDefinition;
+  data: FormData;
+  sort_order: number;
 }

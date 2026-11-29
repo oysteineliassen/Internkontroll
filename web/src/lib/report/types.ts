@@ -1,4 +1,4 @@
-import type { Deviation, InspectionResult } from '../types';
+import type { Deviation, FormData, FormDefinition, FormKind, InspectionResult } from '../types';
 
 /** Alt rapporten trenger, ferdig hentet (bilder som data-URL). Ren data – lett å teste. */
 export interface ReportPhoto { src: string; caption?: string | null }
@@ -7,6 +7,8 @@ export interface ReportDeviation extends Deviation {
   responsibleName: string | null;
   /** Teksten til sjekkpunktet avviket ble registrert fra. */
   fromCheckpoint: string | null;
+  /** Avvik fra en rad i et tabellvedlegg: vedleggets navn og radens verdier (som i Norik). */
+  formRow: { formTitle: string; values: [string, string][] } | null;
   photos: ReportPhoto[];
   actions: { performedAt: string; by: string; comment: string | null; newStatus: string | null; photos: ReportPhoto[] }[];
 }
@@ -34,5 +36,17 @@ export interface ReportData {
   results: (InspectionResult & { deviationNumbers: number[] })[];
   deviations: ReportDeviation[];
   previousOpen: ReportDeviation[];
+  /** Utfylte vedlegg (tomme er utelatt). rowDeviations: rad-id → avviks-id. */
+  forms: ReportForm[];
+  /** Opplastede bilder på kontrollen («Last opp fil»). PDF-er flettes inn bakerst i generate.ts. */
+  documents: ReportPhoto[];
   generatedAt: string;
+}
+
+export interface ReportForm {
+  title: string;
+  kind: FormKind;
+  definition: FormDefinition;
+  data: FormData;
+  rowDeviations: Record<string, number | null>;
 }
