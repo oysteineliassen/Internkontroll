@@ -13,6 +13,8 @@ import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './lib/auth';
+import { ScopeProvider } from './lib/scope';
+import './index.css';
 
 dayjs.locale('nb');
 
@@ -36,10 +38,12 @@ createRoot(document.getElementById('root')!).render(
           <Notifications position="top-right" />
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
-              {/* HashRouter: fungerer på GitHub Pages uten serveroppsett */}
-              <HashRouter>
-                <App />
-              </HashRouter>
+              <ScopeProvider>
+                {/* HashRouter: fungerer på GitHub Pages uten serveroppsett */}
+                <HashRouter>
+                  <App />
+                </HashRouter>
+              </ScopeProvider>
             </AuthProvider>
           </QueryClientProvider>
         </ModalsProvider>

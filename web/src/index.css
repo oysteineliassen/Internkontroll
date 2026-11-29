@@ -1,0 +1,23 @@
+/* Kundetre: «åpne»-ikonet vises ved hover (alltid på berøringsskjerm) */
+.ik-tree-row .ik-tree-open { opacity: 0; }
+.ik-tree-row:hover .ik-tree-open, .ik-tree-row:focus-within .ik-tree-open { opacity: 1; }
+.ik-tree-row:hover { background: var(--mantine-color-default-hover); }
+@media (hover: none) { .ik-tree-row .ik-tree-open { opacity: 1; } }
+
+/* Kontrollgraf – farger per rolle, valgt per tema (validert for fargeblindhet) */
+.ik-chart {
+  --series-1: #257de0;  /* Utført */
+  --series-2: #f47230;  /* Pågår */
+  --series-3: #00b894;  /* Planlagt */
+  --grid: #e6e6e6;
+}
+[data-mantine-color-scheme='dark'] .ik-chart {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --grid: #383838;
+}
+@media print {
+  .mantine-AppShell-navbar, .mantine-AppShell-header { display: none !important; }
+  .mantine-AppShell-main { padding: 0 !important; }
+}

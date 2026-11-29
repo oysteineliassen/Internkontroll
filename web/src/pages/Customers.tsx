@@ -264,35 +264,39 @@ export function InstallationPage() {
               <Title order={4}>Avvik</Title>
               <Button size="xs" variant="subtle" onClick={() => setShowClosed((s) => !s)}>{showClosed ? 'Skjul lukkede' : 'Vis lukkede'}</Button>
             </Group>
-            <Table highlightOnHover>
+            <Table.ScrollContainer minWidth={560}>
+            <Table highlightOnHover style={{ whiteSpace: 'nowrap' }}>
               <Table.Tbody>
                 {devs.map((d) => (
                   <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
-                    <Table.Td w={60}>{devNumber(d)}</Table.Td><Table.Td>{d.title}</Table.Td>
-                    <Table.Td w={130}><SeverityBadge severity={d.severity} /></Table.Td>
-                    <Table.Td w={100}><StatusBadge status={d.status} /></Table.Td>
-                    <Table.Td w={100}>{fmtDate(d.due_date)}</Table.Td>
+                    <Table.Td>{devNumber(d)}</Table.Td><Table.Td style={{ whiteSpace: 'normal' }}>{d.title}</Table.Td>
+                    <Table.Td><SeverityBadge severity={d.severity} /></Table.Td>
+                    <Table.Td><StatusBadge status={d.status} /></Table.Td>
+                    <Table.Td>{fmtDate(d.due_date)}</Table.Td>
                   </Table.Tr>
                 ))}
                 {devs.length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
+            </Table.ScrollContainer>
           </Card>
           <Card withBorder mt="md">
             <Title order={4} mb="xs">Kontroller</Title>
+            <Table.ScrollContainer minWidth={560}>
             <Table highlightOnHover>
               <Table.Tbody>
                 {(inspections.data ?? []).map((k) => (
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
                     <Table.Td>{k.title ?? 'Kontroll'}</Table.Td>
-                    <Table.Td>{k.status === 'fullfort' ? <Badge color="green" variant="light">Fullført</Badge> : <Badge color="gray" variant="light">Utkast</Badge>}</Table.Td>
-                    <Table.Td>{fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{k.status === 'fullfort' ? <Badge color="green" variant="light">Fullført</Badge> : <Badge color="gray" variant="light">Utkast</Badge>}</Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
                   </Table.Tr>
                 ))}
                 {(inspections.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen kontroller. Kontroller utføres i appen.</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
+            </Table.ScrollContainer>
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 5 }}>

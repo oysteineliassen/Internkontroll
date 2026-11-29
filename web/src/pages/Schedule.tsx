@@ -4,7 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FormModal, type Field } from '../components/FormModal';
+import { ScopeChip } from '../components/ClientTree';
 import { PageHeader, confirmDelete } from '../components/Ui';
+import { inScope, useScope } from '../lib/scope';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { disciplineLabel, dueState, fmtDate } from '../lib/labels';
@@ -76,21 +78,22 @@ export function SchedulePage() {
   const schedule = useSchedule();
   const profiles = useProfiles();
   const qc = useQueryClient();
+  const { scope } = useScope();
   const [filter, setFilter] = useState('soon');
   const [task, setTask] = useState<ScheduleTask | 'new' | null>(null);
 
-  const rows = useMemo(() => (schedule.data ?? []).filter((t) => {
+  const rows = useMemo(() => (schedule.data ?? []).filter((t) => inScope(scope, t.installations)).filter((t) => {
     const st = dueState(t.next_due, undefined, 60);
     if (filter === 'overdue') return t.active && st === 'overdue';
     if (filter === 'soon') return t.active && (st === 'overdue' || st === 'soon');
     if (filter === 'inactive') return !t.active;
     return true;
-  }), [schedule.data, filter]);
+  }), [schedule.data, filter, scope]);
 
   return (
     <>
       <PageHeader title="Årshjul" subtitle="Gjentakende kontroller og oppgaver per anlegg"
-        actions={<Button leftSection={<IconPlus size={16} />} onClick={() => setTask('new')}>Ny oppgave</Button>} />
+        actions={<><ScopeChip /><Button leftSection={<IconPlus size={16} />} onClick={() => setTask('new')}>Ny oppgave</Button></>} />
       <SegmentedControl mb="md" value={filter} onChange={setFilter}
         data={[{ value: 'soon', label: 'Neste 60 dager' }, { value: 'overdue', label: 'Forfalt' }, { value: 'all', label: 'Alle' }, { value: 'inactive', label: 'Inaktive' }]} />
       {schedule.isLoading ? <Loader /> : (

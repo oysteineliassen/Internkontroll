@@ -2,7 +2,9 @@ import { Badge, Checkbox, Group, Loader, MultiSelect, Paper, Select, Table, Text
 import { IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ScopeChip } from '../components/ClientTree';
+import { inScope, useScope } from '../lib/scope';
 import { PageHeader, SeverityBadge, StatusBadge } from '../components/Ui';
 import { DISCIPLINES, STATUSES, SEVERITIES, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
@@ -25,16 +27,20 @@ export function DeviationsPage() {
   const nav = useNavigate();
   const { data, isLoading, error } = useDeviations();
   const profiles = useProfiles();
+  const { scope } = useScope();
+  // Filtre kan komme fra oversikten via URL (?status=apen,utbedret&alvor=3&forfalt=1)
+  const [params] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [statuses, setStatuses] = useState<string[]>(['apen', 'utbedret']);
-  const [severity, setSeverity] = useState<string | null>(null);
+  const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? ['apen', 'utbedret']);
+  const [severity, setSeverity] = useState<string | null>(params.get('alvor'));
   const [discipline, setDiscipline] = useState<string | null>(null);
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(params.get('forfalt') === '1');
   const [sort, setSort] = useState<string>('severity');
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
     const list = (data ?? []).filter((d) =>
+      inScope(scope, d.installations) &&
       (statuses.length === 0 || statuses.includes(d.status)) &&
       (!severity || String(d.severity) === severity) &&
       (!discipline || d.installations?.discipline === discipline) &&
@@ -49,11 +55,11 @@ export function DeviationsPage() {
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, search, statuses, severity, discipline, overdueOnly, sort]);
+  }, [data, scope, search, statuses, severity, discipline, overdueOnly, sort]);
 
   return (
     <>
-      <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} />
+      <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} actions={<ScopeChip />} />
       <Paper withBorder p="sm" mb="md">
         <Group align="flex-end" wrap="wrap">
           <TextInput label="Søk" leftSection={<IconSearch size={16} />} placeholder="Tittel, kunde, sted, nr …"

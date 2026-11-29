@@ -1,0 +1,132 @@
+import { ActionIcon, Badge, Box, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
+import { IconChevronDown, IconChevronRight, IconExternalLink, IconSearch, IconX } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { disciplineLabel } from '../lib/labels';
+import { q, useCustomers, useInstallationsWithPlace } from '../lib/queries';
+import { useScope, type Scope } from '../lib/scope';
+import { supabase } from '../lib/supabase';
+import type { Building } from '../lib/types';
+import { useDeviations } from '../pages/Deviations';
+
+const useAllBuildings = () =>
+  useQuery({
+    queryKey: ['buildings', 'all'],
+    queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')),
+  });
+
+function Row({ depth, label, sub, selected, expanded, hasChildren, count, onToggle, onSelect, onOpen }: {
+  depth: number; label: ReactNode; sub?: string; selected: boolean; expanded?: boolean; hasChildren?: boolean; count?: number;
+  onToggle?: () => void; onSelect: () => void; onOpen?: () => void;
+}) {
+  return (
+    <Group gap={2} wrap="nowrap" pl={depth * 14} pr={4}
+      style={{ borderRadius: 6, background: selected ? 'var(--mantine-primary-color-light)' : undefined }}
+      className="ik-tree-row">
+      <ActionIcon variant="transparent" size="sm" c="dimmed" onClick={onToggle} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
+        aria-label={expanded ? 'Skjul innhold' : 'Vis innhold'}>
+        {expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+      </ActionIcon>
+      <UnstyledButton onClick={onSelect} py={5} style={{ flex: 1, minWidth: 0 }}>
+        <Text size="sm" truncate fw={selected ? 600 : 400}>{label}</Text>
+        {sub && <Text size="xs" c="dimmed" truncate>{sub}</Text>}
+      </UnstyledButton>
+      {count != null && count > 0 && (
+        <Tooltip label={`${count} åpne avvik`}><Badge size="xs" variant="light" color="red">{count}</Badge></Tooltip>
+      )}
+      {onOpen && (
+        <Tooltip label="Gå til siden"><ActionIcon variant="subtle" size="sm" className="ik-tree-open" onClick={onOpen} aria-label="Gå til siden"><IconExternalLink size={14} /></ActionIcon></Tooltip>
+      )}
+    </Group>
+  );
+}
+
+/** Kunde → bygg → anlegg med søk. Klikk velger utvalg; ↗ åpner siden. */
+export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
+  const nav = useNavigate();
+  const { scope, setScope } = useScope();
+  const customers = useCustomers();
+  const buildings = useAllBuildings();
+  const installations = useInstallationsWithPlace();
+  const deviations = useDeviations();
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+
+  const openCount = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const d of deviations.data ?? []) {
+      if (d.status === 'lukket' || !d.installations) continue;
+      const i = d.installations;
+      for (const k of [i.id, i.buildings?.id, i.buildings?.customer_id]) if (k) m[k] = (m[k] ?? 0) + 1;
+    }
+    return m;
+  }, [deviations.data]);
+
+  const s = search.trim().toLowerCase();
+  const tree = useMemo(() => {
+    const bByC: Record<string, Building[]> = {};
+    for (const b of buildings.data ?? []) (bByC[b.customer_id] ??= []).push(b);
+    const iByB: Record<string, NonNullable<typeof installations.data>> = {};
+    for (const i of installations.data ?? []) (iByB[i.building_id] ??= []).push(i);
+    const hit = (...xs: (string | null | undefined)[]) => !s || xs.some((x) => x?.toLowerCase().includes(s));
+    return (customers.data ?? []).map((c) => {
+      const bs = (bByC[c.id] ?? []).map((b) => {
+        const is = (iByB[b.id] ?? []).filter((i) => hit(c.name, b.name, b.address, i.name, i.manufacturer, i.model, disciplineLabel(i.discipline)));
+        return { b, is, match: hit(c.name, b.name, b.address, b.city) || is.length > 0 };
+      }).filter((x) => x.match);
+      return { c, bs, match: hit(c.name, c.org_no, c.contact_name) || bs.length > 0 };
+    }).filter((x) => x.match);
+  }, [customers.data, buildings.data, installations.data, s]);
+
+  const select = (sc: Scope) => { setScope(sc); onNavigate?.(); };
+  const go = (to: string) => { nav(to); onNavigate?.(); };
+  const isOpen = (id: string) => (s ? true : !!open[id]);
+  const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !o[id] }));
+
+  return (
+    <Stack gap="xs" h="100%">
+      <TextInput size="sm" placeholder="Søk kunde, bygg, adresse, anlegg" leftSection={<IconSearch size={16} />}
+        value={search} onChange={(e) => setSearch(e.currentTarget.value)}
+        rightSection={search ? <ActionIcon variant="subtle" size="sm" onClick={() => setSearch('')} aria-label="Tøm søk"><IconX size={14} /></ActionIcon> : null} />
+      <ScrollArea style={{ flex: 1 }} type="auto" offsetScrollbars>
+        <Row depth={0} label="(Alle kunder)" selected={scope.kind === 'all'} onSelect={() => select({ kind: 'all' })}
+          count={undefined} />
+        {tree.map(({ c, bs }) => (
+          <Box key={c.id}>
+            <Row depth={0} label={c.name} selected={scope.kind === 'customer' && scope.id === c.id}
+              hasChildren={bs.length > 0} expanded={isOpen(c.id)} onToggle={() => toggle(c.id)} count={openCount[c.id]}
+              onSelect={() => select({ kind: 'customer', id: c.id, label: c.name })} onOpen={() => go(`/kunder/${c.id}`)} />
+            {isOpen(c.id) && bs.map(({ b, is }) => (
+              <Box key={b.id}>
+                <Row depth={1} label={b.name} sub={b.address ?? undefined} selected={scope.kind === 'building' && scope.id === b.id}
+                  hasChildren={is.length > 0} expanded={isOpen(b.id)} onToggle={() => toggle(b.id)} count={openCount[b.id]}
+                  onSelect={() => select({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onOpen={() => go(`/bygg/${b.id}`)} />
+                {isOpen(b.id) && is.map((i) => (
+                  <Row key={i.id} depth={2} label={i.name} sub={disciplineLabel(i.discipline)}
+                    selected={scope.kind === 'installation' && scope.id === i.id} count={openCount[i.id]}
+                    onSelect={() => select({ kind: 'installation', id: i.id, label: `${c.name} › ${b.name} › ${i.name}` })}
+                    onOpen={() => go(`/anlegg/${i.id}`)} />
+                ))}
+              </Box>
+            ))}
+          </Box>
+        ))}
+        {customers.isSuccess && tree.length === 0 && <Text size="sm" c="dimmed" p="xs">Ingen treff</Text>}
+      </ScrollArea>
+      <Text size="xs" c="dimmed" ta="center">{tree.length} av {customers.data?.length ?? 0} kunder</Text>
+    </Stack>
+  );
+}
+
+/** Viser valgt utvalg som et merke med «fjern». */
+export function ScopeChip() {
+  const { scope, setScope } = useScope();
+  if (scope.kind === 'all') return null;
+  const kind = scope.kind === 'customer' ? 'Kunde' : scope.kind === 'building' ? 'Bygg' : 'Anlegg';
+  return (
+    <Badge size="lg" variant="light" radius="sm" rightSection={
+      <ActionIcon size="xs" variant="transparent" onClick={() => setScope({ kind: 'all' })} aria-label="Vis alle"><IconX size={12} /></ActionIcon>
+    }>{kind}: {scope.label}</Badge>
+  );
+}
