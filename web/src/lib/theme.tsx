@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 export type UiStyle = 'luftig' | 'kompakt';
 export const DEFAULT_PRIMARY = '#1b4f72';
 
-const STYLE_KEY = 'ik.ui.style';
+const STYLE_KEY = 'ik.ui.style'; // brukes ikke lenger til å lese – stilen er fast «luftig»
 const COLOR_KEY = 'ik.ui.primary';
 
 const read = (k: string, fallback: string) => {
@@ -63,7 +63,8 @@ export function buildTheme(style: UiStyle, primary: string): MantineThemeOverrid
 const UiContext = createContext<{ style: UiStyle; setStyle: (s: UiStyle) => void; primary: string; setPrimary: (c: string) => void } | null>(null);
 
 export function UiProvider({ children, render }: { children?: ReactNode; render: (theme: MantineThemeOverride, style: UiStyle) => ReactNode }) {
-  const [style, setStyleState] = useState<UiStyle>(() => (read(STYLE_KEY, 'kompakt') === 'luftig' ? 'luftig' : 'kompakt'));
+  // Valgt stil: «luftig» (avklart med Øystein). Kompakt beholdes i koden, men tilbys ikke i menyen.
+  const [style, setStyleState] = useState<UiStyle>('luftig');
   const [primary, setPrimaryState] = useState(() => read(COLOR_KEY, DEFAULT_PRIMARY));
   useEffect(() => { document.documentElement.dataset.ikStyle = style; }, [style]);
   const value = {

@@ -2,10 +2,10 @@ import { Badge, Button, Card, Group, Loader, SegmentedControl, Table, Text } fro
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { FormModal, type Field } from '../components/FormModal';
 import { ScopeChip } from '../components/ClientTree';
-import { PageHeader, confirmDelete } from '../components/Ui';
+import { PageHeader, TitleWithPlace, confirmDelete } from '../components/Ui';
+import { useNavigate } from 'react-router-dom';
 import { inScope, useScope } from '../lib/scope';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
@@ -79,6 +79,7 @@ export function SchedulePage() {
   const profiles = useProfiles();
   const qc = useQueryClient();
   const { scope } = useScope();
+  const nav = useNavigate();
   const [filter, setFilter] = useState('soon');
   const [task, setTask] = useState<ScheduleTask | 'new' | null>(null);
 
@@ -101,7 +102,7 @@ export function SchedulePage() {
           <Table.ScrollContainer minWidth={800}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
-                <Table.Th>Neste forfall</Table.Th><Table.Th>Oppgave</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th>
+                <Table.Th>Neste forfall</Table.Th><Table.Th>Oppgave</Table.Th>
                 <Table.Th>Intervall</Table.Th><Table.Th>Sist utført</Table.Th><Table.Th>Ansvarlig</Table.Th><Table.Th />
               </Table.Tr></Table.Thead>
               <Table.Tbody>
@@ -110,8 +111,7 @@ export function SchedulePage() {
                   return (
                     <Table.Tr key={t.id}>
                       <Table.Td><Badge color={st === 'overdue' ? 'red' : st === 'soon' ? 'orange' : 'gray'} variant="light">{fmtDate(t.next_due)}</Badge></Table.Td>
-                      <Table.Td fw={500} style={{ cursor: 'pointer' }} onClick={() => setTask(t)}>{t.title}</Table.Td>
-                      <Table.Td>{t.installations ? <Link to={`/anlegg/${t.installation_id}`}>{placeLabel(t.installations)}</Link> : '–'}</Table.Td>
+                      <Table.Td style={{ cursor: 'pointer', maxWidth: 380 }} onClick={() => nav(`/anlegg/${t.installation_id}`)}><TitleWithPlace title={t.title} place={t.installations} /></Table.Td>
                       <Table.Td>{t.interval_months} mnd</Table.Td>
                       <Table.Td>{fmtDate(t.last_done_at)}</Table.Td>
                       <Table.Td>{profileName(profiles.data, t.assigned_to)}</Table.Td>
@@ -125,7 +125,7 @@ export function SchedulePage() {
                     </Table.Tr>
                   );
                 })}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">Ingen oppgaver</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">Ingen oppgaver</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>

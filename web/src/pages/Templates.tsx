@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Badge, Button, Card, Group, Loader, Menu, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
+import { Anchor, ActionIcon, Alert, Badge, Button, Card, Group, Loader, Menu, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -93,7 +93,7 @@ export function TemplatesPage() {
       {!isAdmin && <Alert color="gray" mb="md">Kun admin kan endre maler.</Alert>}
       {templates.isLoading ? <Loader /> : (
         <Stack>
-          {grouped.map((g) => (
+          {grouped.filter((g) => g.list.length > 0).map((g) => (
             <Card key={g.value} withBorder>
               <Title order={4} mb="xs">{g.label}</Title>
               {g.list.length === 0 ? <Text c="dimmed" size="sm">Ingen maler</Text> : (
@@ -101,7 +101,7 @@ export function TemplatesPage() {
                   <Table.Tbody>
                     {g.list.map((t) => (
                       <Table.Tr key={t.id}>
-                        <Table.Td><Link to={`/maler/${t.id}`}>{t.name}</Link></Table.Td>
+                        <Table.Td><Link to={`/maler/${t.id}`}>{t.name}</Anchor></Table.Td>
                         <Table.Td w={110}><Text size="sm" c="dimmed">{counts.data?.[t.id] ?? 0} punkter</Text></Table.Td>
                         <Table.Td w={80}><Text size="sm" c="dimmed">v{t.version}</Text></Table.Td>
                         <Table.Td w={110}>
@@ -127,6 +127,12 @@ export function TemplatesPage() {
               )}
             </Card>
           ))}
+          {grouped.some((g) => g.list.length === 0) && (
+            <Text size="sm" c="dimmed">
+              Ingen maler for: {grouped.filter((g) => g.list.length === 0).map((g) => g.label).join(', ')}.
+              {isAdmin ? ' Bruk «Ny mal» for å lage en.' : ''}
+            </Text>
+          )}
         </Stack>
       )}
       </>}

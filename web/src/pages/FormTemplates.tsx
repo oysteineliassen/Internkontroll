@@ -49,7 +49,7 @@ export function FormTemplatesTab() {
             <Table.Tbody>
               {(templates.data ?? []).map((t) => (
                 <Table.Tr key={t.id}>
-                  <Table.Td><Link to={`/maler/vedlegg/${t.id}`}>{t.name}</Link></Table.Td>
+                  <Table.Td><Link to={`/maler/vedlegg/${t.id}`}>{t.name}</Anchor></Table.Td>
                   <Table.Td><Badge variant="light" color="gray">{formKindLabel(t.kind)}</Badge></Table.Td>
                   <Table.Td><Text size="sm">{t.disciplines.length ? t.disciplines.map(disciplineLabel).join(', ') : 'Alle fag'}</Text></Table.Td>
                   <Table.Td>{t.auto_add ? <Badge size="sm" variant="dot">Ja</Badge> : <Text size="sm" c="dimmed">–</Text>}</Table.Td>

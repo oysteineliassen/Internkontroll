@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, SeverityBadge, StatusBadge, confirmDelete } from '../components/Ui';
+import { InspectionStatusBadge, ListRow, PageHeader, SeverityBadge, StatusBadge, confirmDelete } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { DISCIPLINES, devNumber, disciplineLabel, dueState, fmtDate, fmtDateTime } from '../lib/labels';
@@ -18,7 +18,7 @@ import { FileButton } from '@mantine/core';
 import { IconCamera } from '@tabler/icons-react';
 import { PhotoGrid, notifyError, notifyOk } from '../components/Ui';
 import { uploadPhoto } from '../lib/photos';
-import { INSPECTION_STATUS, inspectionNumber, plannedLabel } from '../lib/labels';
+import { controlNumber, plannedLabel } from '../lib/labels';
 import type { Attachment } from '../lib/types';
 
 const customerFields: Field[] = [
@@ -296,42 +296,32 @@ export function InstallationPage() {
               <Title order={4}>Avvik</Title>
               <Button size="xs" variant="subtle" onClick={() => setShowClosed((s) => !s)}>{showClosed ? 'Skjul lukkede' : 'Vis lukkede'}</Button>
             </Group>
-            <Table.ScrollContainer minWidth={560}>
-            <Table highlightOnHover style={{ whiteSpace: 'nowrap' }}>
-              <Table.Tbody>
-                {devs.map((d) => (
-                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
-                    <Table.Td>{devNumber(d)}</Table.Td><Table.Td style={{ whiteSpace: 'normal' }}>{d.title}</Table.Td>
-                    <Table.Td><SeverityBadge d={d} /></Table.Td>
-                    <Table.Td><StatusBadge status={d.status} /></Table.Td>
-                    <Table.Td>{fmtDate(d.due_date)}</Table.Td>
-                  </Table.Tr>
-                ))}
-                {devs.length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text></Table.Td></Table.Tr>}
-              </Table.Tbody>
-            </Table>
-            </Table.ScrollContainer>
+            <Stack gap={4}>
+              {devs.map((d) => (
+                <ListRow key={d.id} onClick={() => nav(`/avvik/${d.id}`)}
+                  left={<Text size="sm" c="dimmed" w={44}>{devNumber(d)}</Text>}
+                  title={d.title}
+                  sub={d.due_date ? `Frist ${fmtDate(d.due_date)}` : undefined}
+                  right={<><SeverityBadge d={d} /><StatusBadge status={d.status} /></>} />
+              ))}
+              {devs.length === 0 && <Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text>}
+            </Stack>
           </Card>
           <Card withBorder mt="md">
             <Group justify="space-between" mb="xs">
               <Title order={4}>Kontroller</Title>
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setPlanning(true)}>Ny kontroll</Button>
             </Group>
-            <Table.ScrollContainer minWidth={560}>
-            <Table highlightOnHover>
-              <Table.Tbody>
-                {(inspections.data ?? []).map((k) => (
-                  <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td>{inspectionNumber(k)} {k.title ?? 'Kontroll'}</Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}><Badge color={INSPECTION_STATUS[k.status]?.color} variant="light">{INSPECTION_STATUS[k.status]?.label}</Badge></Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{k.status === 'planlagt' ? plannedLabel(k) : fmtDateTime(k.completed_at ?? k.started_at)}</Table.Td>
-                    <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
-                  </Table.Tr>
-                ))}
-                {(inspections.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen kontroller ennå.</Text></Table.Td></Table.Tr>}
-              </Table.Tbody>
-            </Table>
-            </Table.ScrollContainer>
+            <Stack gap={4}>
+              {(inspections.data ?? []).map((k) => (
+                <ListRow key={k.id} onClick={() => nav(`/kontroller/${k.id}`)}
+                  left={<Text size="sm" c="dimmed" w={44}>{controlNumber(k)}</Text>}
+                  title={k.title ?? 'Kontroll'}
+                  sub={`${k.status === 'planlagt' ? `Planlagt ${plannedLabel(k)}` : fmtDateTime(k.completed_at ?? k.started_at)} · ${profileName(profiles.data, k.performed_by)}`}
+                  right={<InspectionStatusBadge status={k.status} />} />
+              ))}
+              {(inspections.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen kontroller ennå.</Text>}
+            </Stack>
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 5 }}>

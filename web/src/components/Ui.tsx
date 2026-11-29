@@ -1,9 +1,11 @@
 import { Anchor, Badge, Breadcrumbs, Group, Image, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import classes from './Ui.module.css';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { categoryInfo, statusColor, statusLabel } from '../lib/labels';
+import { INSPECTION_STATUS, categoryInfo, statusColor, statusLabel } from '../lib/labels';
+import type { InstallationWithPlace } from '../lib/types';
 import { useSignedUrls } from '../lib/photos';
 import type { Attachment } from '../lib/types';
 
@@ -75,5 +77,48 @@ export function PhotoGrid({ photos, empty = 'Ingen bilder' }: { photos: Attachme
         {open && <Image src={open} alt="Bilde" />}
       </Modal>
     </>
+  );
+}
+
+export const InspectionStatusBadge = ({ status }: { status: string }) => (
+  <Badge color={INSPECTION_STATUS[status]?.color ?? 'gray'} variant="light" styles={NO_TRUNCATE}>{INSPECTION_STATUS[status]?.label ?? status}</Badge>
+);
+
+/** Kunde på første linje, «bygg › anlegg» dempet under – brekker pent i smale kolonner. */
+export function PlaceText({ place, withInstallation = true }: { place: InstallationWithPlace | null | undefined; withInstallation?: boolean }) {
+  if (!place) return <Text size="sm" c="dimmed">–</Text>;
+  return (
+    <div style={{ minWidth: 0 }}>
+      <Text size="sm" truncate>{place.buildings?.customers?.name ?? '–'}</Text>
+      <Text size="xs" c="dimmed" truncate>{[place.buildings?.name, withInstallation ? place.name : null].filter(Boolean).join(' › ')}</Text>
+    </div>
+  );
+}
+
+/** Tittel med sted under (brukes i lister med én hovedkolonne). */
+export function TitleWithPlace({ title, place }: { title: ReactNode; place: InstallationWithPlace | null | undefined }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <Text size="sm" fw={600} lineClamp={2}>{title}</Text>
+      <Text size="xs" c="dimmed" truncate>{place ? [place.buildings?.customers?.name, place.buildings?.name, place.name].filter(Boolean).join(' › ') : ''}</Text>
+    </div>
+  );
+}
+
+/** Klikkbar listerad (brukes i kort i stedet for trange tabeller). */
+export function ListRow({ left, title, sub, right, onClick }: { left?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) {
+  return (
+    <UnstyledButton onClick={onClick} className={classes.listRow}>
+      <Group gap="sm" wrap="nowrap" justify="space-between">
+        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+          {left}
+          <div style={{ minWidth: 0 }}>
+            <Text size="sm" fw={500} truncate>{title}</Text>
+            {sub && <Text size="xs" c="dimmed" truncate>{sub}</Text>}
+          </div>
+        </Group>
+        {right && <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>{right}</Group>}
+      </Group>
+    </UnstyledButton>
   );
 }

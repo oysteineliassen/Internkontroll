@@ -1,5 +1,5 @@
 import {
-  Avatar, Button, Group, Kbd, Menu, Modal, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton,
+  Avatar, Button, Group, Kbd, Menu, Modal, Select, Stack, Text, TextInput, UnstyledButton,
 } from '@mantine/core';
 import { Spotlight, spotlight, type SpotlightActionGroupData } from '@mantine/spotlight';
 import {
@@ -14,7 +14,6 @@ import { CATEGORIES, categoryPatch, controlNumber, devNumber, disciplineLabel, t
 import { placeLabel, q, useCustomers, useInstallationsWithPlace } from '../lib/queries';
 import { useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
-import { useUi } from '../lib/theme';
 import type { Building, Deviation } from '../lib/types';
 import { useDeviations } from '../pages/Deviations';
 import { PlanInspectionModal, useInspections } from '../pages/Inspections';
@@ -117,7 +116,6 @@ function NewDeviationModal({ opened, onClose }: { opened: boolean; onClose: () =
 /** Brukermeny: navn, rolle, utseende og logg ut. */
 export function UserMenu({ dark }: { dark: boolean }) {
   const { profile } = useAuth();
-  const { style, setStyle } = useUi();
   const name = profile?.full_name || profile?.email || '';
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('');
   return (
@@ -132,12 +130,6 @@ export function UserMenu({ dark }: { dark: boolean }) {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{name} · {profile?.role}</Menu.Label>
-        <Menu.Divider />
-        <Menu.Label>Utseende</Menu.Label>
-        <div style={{ padding: '0 8px 8px' }}>
-          <SegmentedControl fullWidth size="xs" value={style} onChange={(v) => setStyle(v as 'luftig' | 'kompakt')}
-            data={[{ value: 'kompakt', label: 'Kompakt' }, { value: 'luftig', label: 'Luftig' }]} />
-        </div>
         <Menu.Divider />
         <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut()} closeMenuOnClick>Logg ut</Menu.Item>
       </Menu.Dropdown>

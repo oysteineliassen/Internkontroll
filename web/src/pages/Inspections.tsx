@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Checkbox, Grid, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { Button, Card, Checkbox, Grid, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,11 +6,11 @@ import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ScopeChip } from '../components/ClientTree';
-import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { InspectionStatusBadge, PageHeader, TitleWithPlace, notifyError, notifyOk } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
-import { DISCIPLINES, INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { DISCIPLINES, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { insertRow } from '../lib/db';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
@@ -59,7 +59,7 @@ export function InspectionsPage() {
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
-                <Table.Th>Kontrollnr</Table.Th><Table.Th>Id</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th><Table.Th>Status</Table.Th>
+                <Table.Th>Kontrollnr</Table.Th><Table.Th>Id</Table.Th><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th>
                 <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
               </Table.Tr></Table.Thead>
               <Table.Tbody>
@@ -67,16 +67,15 @@ export function InspectionsPage() {
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
                     <Table.Td>{controlNumber(k)}</Table.Td>
                     <Table.Td>{k.number ?? 'ny'}</Table.Td>
-                    <Table.Td fw={500}>{k.title ?? 'Kontroll'}</Table.Td>
-                    <Table.Td>{placeLabel(k.installations)}</Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}><Badge variant="light" color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge></Table.Td>
+                    <Table.Td style={{ maxWidth: 380 }}><TitleWithPlace title={k.title ?? 'Kontroll'} place={k.installations} /></Table.Td>
+                    <Table.Td><InspectionStatusBadge status={k.status} /></Table.Td>
                     <Table.Td style={{ whiteSpace: 'nowrap' }}>{plannedLabel(k)}</Table.Td>
                     <Table.Td>{fmtDate(k.completed_at)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>

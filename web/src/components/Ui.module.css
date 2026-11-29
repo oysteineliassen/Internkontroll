@@ -1,0 +1,10 @@
+.listRow {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-md);
+  transition: background 120ms ease;
+}
+.listRow:hover {
+  background: var(--mantine-color-gray-0);
+}

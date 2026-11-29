@@ -1,4 +1,5 @@
-import { Alert, Anchor, Button, Center, Group, Modal, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Center, Group, Modal, Paper, PasswordInput, Stack, Text, TextInput, ThemeIcon, Title } from '@mantine/core';
+import { IconClipboardCheck } from '@tabler/icons-react';
 import { sendPasswordEmail } from '../lib/passwordEmail';
 import { useState } from 'react';
 import { isConfigured, supabase } from '../lib/supabase';
@@ -20,13 +21,16 @@ export function LoginPage() {
   }
 
   return (
-    <Center mih="100vh" p="md">
-      <Paper withBorder shadow="sm" p="xl" w={380} component="form" onSubmit={submit}>
+    <Center mih="100vh" p="md" bg="var(--mantine-color-gray-0)">
+      <Paper shadow="md" radius="lg" p={32} w={400} component="form" onSubmit={submit}>
         <Stack>
-          <div>
-            <Title order={2}>Internkontroll</Title>
-            <Text c="dimmed" size="sm">Logg inn med samme bruker som i appen</Text>
-          </div>
+          <Group gap="sm">
+            <ThemeIcon size={44} radius="md" variant="light"><IconClipboardCheck size={26} /></ThemeIcon>
+            <div>
+              <Title order={3}>Internkontroll</Title>
+              <Text c="dimmed" size="sm">Logg inn med samme bruker som i appen</Text>
+            </div>
+          </Group>
           {!isConfigured && <Alert color="red">Supabase-adresse/nøkkel mangler i byggekonfigurasjonen.</Alert>}
           <TextInput label="E-post" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} required />
           <PasswordInput label="Passord" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />

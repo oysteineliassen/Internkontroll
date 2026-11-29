@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ScopeChip } from '../components/ClientTree';
 import { inScope, useScope } from '../lib/scope';
-import { PageHeader, SeverityBadge, StatusBadge } from '../components/Ui';
+import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace } from '../components/Ui';
 import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -74,11 +74,11 @@ export function DeviationsPage() {
       </Paper>
       {isLoading ? <Loader /> : error ? <Text c="red">{String(error)}</Text> : (
         <Paper withBorder>
-          <Table.ScrollContainer minWidth={900}>
+          <Table.ScrollContainer minWidth={860}>
             <Table highlightOnHover striped>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Nr</Table.Th><Table.Th>Tittel</Table.Th><Table.Th>Kunde › bygg › anlegg</Table.Th>
+                  <Table.Th w={60}>Nr</Table.Th><Table.Th>Avvik</Table.Th>
                   <Table.Th>Fag</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Status</Table.Th>
                   <Table.Th>Frist</Table.Th><Table.Th>Ansvarlig</Table.Th><Table.Th ta="right">Kostnad</Table.Th>
                 </Table.Tr>
@@ -87,8 +87,7 @@ export function DeviationsPage() {
                 {rows.map((d) => (
                   <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
                     <Table.Td>{devNumber(d)}</Table.Td>
-                    <Table.Td fw={500}>{d.title}</Table.Td>
-                    <Table.Td>{placeLabel(d.installations)}</Table.Td>
+                    <Table.Td style={{ maxWidth: 380 }}><TitleWithPlace title={d.title} place={d.installations} /></Table.Td>
                     <Table.Td>{d.installations ? disciplineLabel(d.installations.discipline) : '–'}</Table.Td>
                     <Table.Td><SeverityBadge d={d} /></Table.Td>
                     <Table.Td><StatusBadge status={d.status} /></Table.Td>
@@ -99,7 +98,7 @@ export function DeviationsPage() {
                     <Table.Td ta="right">{fmtMoney(d.cost_estimate)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Ingen avvik med valgte filtre</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Ingen avvik med valgte filtre</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
