@@ -36,6 +36,8 @@ class SyncRunner(
 
     suspend fun run(): SyncReport? {
         if (prefs.userId.value == null) return null
+        // Database v4 har nye kolonner (ansvarlig på kontroll, ordre på avvik): hent disse tabellene på nytt én gang.
+        if (prefs.firstTime("resync_v4")) db.syncMeta().deleteCursors(listOf("inspections", "deviations"))
         _running.value = true
         try {
             val report = engine.sync()

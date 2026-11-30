@@ -246,25 +246,44 @@ drop policy if exists customers_select_utbedrer on public.customers;
 create policy customers_select_utbedrer on public.customers for select to authenticated
   using (public.is_utbedrer() and id in (select public.ik_my_order_customer_ids()));
 
--- Bilder i storage: les det utbedreren ser i attachments, last opp etter-bilder på egne handlinger
+-- Bilder i storage for utbedrer.
+-- Appen laster opp filen FØR handlingen (deviation_actions) er synket. Derfor tillates
+-- mappen til en handling som ikke finnes ennå, eller en handling i egne ordre.
+create or replace function public.ik_action_exists(p_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.deviation_actions where id = p_id)
+$$;
+
+create or replace function public.ik_utbedrer_action_folder(p_name text)
+returns boolean language plpgsql stable as $$
+declare
+  v_parts text[] := storage.foldername(p_name);
+  v_id uuid;
+begin
+  if not public.is_utbedrer() or v_parts[1] is distinct from public.auth_org_id()::text
+     or v_parts[2] is distinct from 'deviation_actions' then
+    return false;
+  end if;
+  begin
+    v_id := v_parts[3]::uuid;
+  exception when others then
+    return false;
+  end;
+  return not public.ik_action_exists(v_id) or v_id in (select public.ik_my_order_action_ids());
+end;
+$$;
+
 drop policy if exists attachments_storage_select_utbedrer on storage.objects;
 create policy attachments_storage_select_utbedrer on storage.objects for select to authenticated
   using (bucket_id = 'attachments' and public.is_utbedrer()
-         and name in (select a.storage_path from public.attachments a));
+         and (name in (select a.storage_path from public.attachments a) or public.ik_utbedrer_action_folder(name)));
 drop policy if exists attachments_storage_insert_utbedrer on storage.objects;
 create policy attachments_storage_insert_utbedrer on storage.objects for insert to authenticated
-  with check (bucket_id = 'attachments' and public.is_utbedrer()
-              and (storage.foldername(name))[1] = public.auth_org_id()::text
-              and (storage.foldername(name))[2] = 'deviation_actions'
-              and (storage.foldername(name))[3]::uuid in (select public.ik_my_order_action_ids()));
+  with check (bucket_id = 'attachments' and public.ik_utbedrer_action_folder(name));
 drop policy if exists attachments_storage_update_utbedrer on storage.objects;
 create policy attachments_storage_update_utbedrer on storage.objects for update to authenticated
-  using (bucket_id = 'attachments' and public.is_utbedrer()
-         and (storage.foldername(name))[1] = public.auth_org_id()::text
-         and (storage.foldername(name))[2] = 'deviation_actions'
-         and (storage.foldername(name))[3]::uuid in (select public.ik_my_order_action_ids()))
-  with check (bucket_id = 'attachments' and public.is_utbedrer()
-              and (storage.foldername(name))[1] = public.auth_org_id()::text);
+  using (bucket_id = 'attachments' and public.ik_utbedrer_action_folder(name))
+  with check (bucket_id = 'attachments' and public.ik_utbedrer_action_folder(name));
 
 -- Utbedrer kan bare endre status på avvik (samme regel som fra mobilappene)
 create or replace function public.ik_deviation_lock_from_app()

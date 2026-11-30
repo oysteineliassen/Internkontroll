@@ -27,6 +27,11 @@ import no.oystein.internkontroll.ui.master.CustomerEditScreen
 import no.oystein.internkontroll.ui.master.CustomerListScreen
 import no.oystein.internkontroll.ui.master.InstallationEditScreen
 import no.oystein.internkontroll.ui.sync.SyncStatusScreen
+import no.oystein.internkontroll.ui.home.HomeScreen
+import no.oystein.internkontroll.ui.inspection.CheckpointScreen
+import no.oystein.internkontroll.ui.inspection.InspectionInfoScreen
+import no.oystein.internkontroll.ui.inspection.MeasurementScreen
+import no.oystein.internkontroll.ui.orders.OrderScreen
 
 class RootViewModel(auth: AuthRepository) : ViewModel() {
     val userId = auth.userId
@@ -52,7 +57,7 @@ fun AppNav(root: RootViewModel = koinViewModel()) {
 
     // Inn-/utlogging styrer hvilken graf som vises
     LaunchedEffect(userId) {
-        val target = if (userId == null) "login" else "customers"
+        val target = if (userId == null) "login" else "home"
         if (nav.currentDestination?.route != target) {
             nav.navigate(target) { popUpTo(0) { inclusive = true } }
         }
@@ -61,11 +66,39 @@ fun AppNav(root: RootViewModel = koinViewModel()) {
     val sync = { nav.navigate("sync") }
     val back: () -> Unit = { nav.popBackStack() }
 
-    val start = androidx.compose.runtime.remember { if (userId == null) "login" else "customers" }
+    val start = androidx.compose.runtime.remember { if (userId == null) "login" else "home" }
     NavHost(nav, startDestination = start) {
         composable("login") { LoginScreen() }
+        composable("home") {
+            HomeScreen(
+                onOpenInspection = { nav.navigate("inspection/$it") },
+                onOpenDeviation = { nav.navigate("deviation/$it") },
+                onOpenOrder = { nav.navigate("order/$it") },
+                onCustomers = { nav.navigate("customers") },
+                onSync = sync,
+                onRelogin = { nav.navigate("login") },
+            )
+        }
+        composable("checkpoint/{id}") {
+            CheckpointScreen(
+                vm = it.vm("id"),
+                onBack = back,
+                onNavigate = { r -> nav.navigate(r) },
+                onReplace = { r -> nav.navigate(r) { popUpTo("checkpoint/{id}") { inclusive = true } } },
+            )
+        }
+        composable("measurement?id={id}&inspectionId={inspectionId}&resultId={resultId}", arguments = optionalArgs("id", "inspectionId", "resultId")) {
+            MeasurementScreen(onBack = back, vm = it.vm("id", "inspectionId", "resultId"))
+        }
+        composable("inspection_info/{id}") {
+            InspectionInfoScreen(onBack = back, onNavigate = { r -> nav.navigate(r) }, vm = it.vm("id"))
+        }
+        composable("order/{id}") {
+            OrderScreen(onBack = back, onNavigate = { r -> nav.navigate(r) }, onSync = sync, vm = it.vm("id"))
+        }
         composable("customers") {
             CustomerListScreen(
+                onBack = back,
                 onOpen = { nav.navigate("customer/$it") },
                 onNew = { nav.navigate("customer_edit") },
                 onSync = sync,

@@ -56,6 +56,11 @@ class KoinGraphTest {
             BuildingDetailViewModel::class to args, BuildingEditViewModel::class to newArgs,
             InstallationEditViewModel::class to newArgs, InstallationDetailViewModel::class to args,
             InspectionViewModel::class to args, DeviationViewModel::class to args, FormViewModel::class to args,
+            no.oystein.internkontroll.ui.home.HomeViewModel::class to null,
+            no.oystein.internkontroll.ui.inspection.CheckpointViewModel::class to args,
+            no.oystein.internkontroll.ui.inspection.InspectionInfoViewModel::class to args,
+            no.oystein.internkontroll.ui.inspection.MeasurementViewModel::class to NavArgs(mapOf("id" to null, "inspectionId" to "x", "resultId" to null)),
+            no.oystein.internkontroll.ui.orders.OrderViewModel::class to args,
         )
         viewModels.forEach { (type, a) ->
             val vm = koin.get<ViewModel>(type, parameters = a?.let { { parametersOf(it) } })

@@ -93,6 +93,7 @@ class CustomerListViewModel(
 
 @Composable
 fun CustomerListScreen(
+    onBack: (() -> Unit)? = null,
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onSync: () -> Unit,
@@ -111,7 +112,8 @@ fun CustomerListScreen(
     val themeMode by vm.themeMode.collectAsState()
 
     AppScaffold(
-        title = "Kunder",
+        title = "Kunder og anlegg",
+        onBack = onBack,
         message = vm.message,
         actions = {
             SyncAction(onSync)

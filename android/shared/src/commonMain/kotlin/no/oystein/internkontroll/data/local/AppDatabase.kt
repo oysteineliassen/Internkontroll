@@ -34,15 +34,18 @@ class Converters {
         ScheduleTaskEntity::class, InspectionEntity::class, InspectionResultEntity::class,
         DeviationEntity::class, DeviationActionEntity::class, AssetItemEntity::class, AttachmentEntity::class,
         FormTemplateEntity::class, InspectionFormEntity::class,
+        InspectionMeasurementEntity::class, WorkOrderEntity::class,
         SyncCursorEntity::class, SyncConflictEntity::class, SyncRunEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // v2: kategori/valgfri grad på avvik, planlagte kontroller (nr, plan), forsidebilde på bygg
         AutoMigration(from = 1, to = 2),
         // v3: vedlegg (maler + utfylte vedlegg), avvik/bilder knyttet til rad i vedlegg
         AutoMigration(from = 2, to = 3),
+        // v4: målinger, ordre for utbedring, ansvarlig/observatør på kontroll, avvik.createdBy/workOrderId
+        AutoMigration(from = 3, to = 4),
     ],
 )
 @TypeConverters(Converters::class)
@@ -65,6 +68,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun syncMeta(): SyncMetaDao
     abstract fun formTemplates(): FormTemplateDao
     abstract fun inspectionForms(): InspectionFormDao
+    abstract fun measurements(): InspectionMeasurementDao
+    abstract fun workOrders(): WorkOrderDao
 }
 
 /** Room genererer `actual` for hver plattform. */
@@ -83,6 +88,7 @@ private val ALL_TABLES = listOf(
     "organizations", "profiles", "customers", "buildings", "installations", "checklist_templates",
     "checklist_items", "schedule_tasks", "inspections", "inspection_results", "deviations",
     "deviation_actions", "asset_items", "attachments", "form_templates", "inspection_forms",
+    "inspection_measurements", "work_orders",
     "sync_cursors", "sync_conflicts", "sync_runs",
 )
 

@@ -365,6 +365,9 @@ insert into public.attachments (org_id, deviation_action_id, storage_path) value
 insert into storage.objects (bucket_id, name) values
   ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviation_actions/aaaaaaaa-0000-4000-8000-0000000ac101/b.jpg');
 select pg_temp.assert(true, 'utbedrer kan laste opp etter-bilde på egen handling');
+insert into storage.objects (bucket_id, name) values
+  ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviation_actions/aaaaaaaa-0000-4000-8000-0000000ac999/c.jpg');
+select pg_temp.assert(true, 'utbedrer kan laste opp før handlingen er synket');
 do $$ begin
   insert into storage.objects (bucket_id, name) values
     ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviations/aaaaaaaa-0000-4000-8000-00000000d102/x.jpg');

@@ -283,6 +283,9 @@ data class InspectionEntity(
     @SerialName("planned_date") val plannedDate: String? = null,
     /** Beskjed til teknikeren fra planleggingen på nettsiden. */
     @SerialName("comment") val comment: String? = null,
+    /** Ansvarlig og observatør (planlegges på nettsiden). «Mine kontroller» bruker disse + utførende. */
+    @SerialName("responsible_id") val responsibleId: String? = null,
+    @SerialName("observer_id") val observerId: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
     @SerialName("status") val status: String = InspectionStatus.UTKAST,
     @SerialName("summary") val summary: String? = null,
@@ -364,6 +367,10 @@ data class DeviationEntity(
     /** Avvik fra en rad i et tabellvedlegg. */
     @SerialName("form_id") val formId: String? = null,
     @SerialName("form_row_id") val formRowId: String? = null,
+    /** Ordre avviket er lagt i (opprettes på nettsiden). */
+    @SerialName("work_order_id") val workOrderId: String? = null,
+    /** Hvem som registrerte avviket (serveren setter dette ved første lagring). */
+    @SerialName("created_by") val createdBy: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") override val updatedAt: String? = null,
     @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
@@ -538,6 +545,80 @@ data class InspectionFormEntity(
         copy(clientUpdatedAt = clientUpdatedAt, dirty = true, localVersion = localVersion, syncError = null)
 }
 
+/** Måling på en kontroll; flere per sjekkpunkt (som i Norik). Uten sjekkpunkt = generell måling. */
+@Serializable
+@Entity(tableName = "inspection_measurements", indices = [Index("inspectionId"), Index("inspectionResultId")])
+data class InspectionMeasurementEntity(
+    @PrimaryKey @SerialName("id") override val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("inspection_id") val inspectionId: String,
+    @SerialName("inspection_result_id") val inspectionResultId: String? = null,
+    @SerialName("element") val element: String? = null,
+    @SerialName("type") val type: String? = null,
+    @SerialName("unit") val unit: String? = null,
+    @SerialName("result") val result: String? = null,
+    @SerialName("min_result") val minResult: String? = null,
+    @SerialName("max_result") val maxResult: String? = null,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") override val updatedAt: String? = null,
+    @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
+    @SerialName("updated_by") val updatedBy: String? = null,
+    @SerialName("deleted_at") override val deletedAt: String? = null,
+    @Transient override val dirty: Boolean = false,
+    @Transient override val localVersion: Long = 0,
+    @Transient override val syncError: String? = null,
+) : SyncEntity<InspectionMeasurementEntity> {
+    /** «Sentral · Spenning: 230 V (min 207, maks 253)» */
+    val summary: String
+        get() {
+            val what = listOfNotNull(element, type).filter { it.isNotBlank() }.joinToString(" · ")
+            val value = listOfNotNull(result, unit).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "–" }
+            val limits = listOfNotNull(
+                minResult?.takeIf { it.isNotBlank() }?.let { "min $it" },
+                maxResult?.takeIf { it.isNotBlank() }?.let { "maks $it" },
+            ).joinToString(", ")
+            return (if (what.isNotBlank()) "$what: " else "") + value + (if (limits.isNotBlank()) " ($limits)" else "")
+        }
+    override fun withSync(dirty: Boolean, localVersion: Long, syncError: String?) =
+        copy(dirty = dirty, localVersion = localVersion, syncError = syncError)
+    override fun touched(clientUpdatedAt: String, localVersion: Long) =
+        copy(clientUpdatedAt = clientUpdatedAt, dirty = true, localVersion = localVersion, syncError = null)
+}
+
+/** Ordre for utbedring av avvik. Opprettes på nettsiden; utførende lukker den i appen. */
+@Serializable
+@Entity(tableName = "work_orders", indices = [Index("assigneeId")])
+data class WorkOrderEntity(
+    @PrimaryKey @SerialName("id") override val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("number") val number: Long? = null,
+    @SerialName("building_id") val buildingId: String? = null,
+    @SerialName("title") val title: String = "",
+    @SerialName("description") val description: String? = null,
+    @SerialName("assignee_id") val assigneeId: String? = null,
+    @SerialName("due_date") val dueDate: String? = null,
+    @SerialName("status") val status: String = "apen",
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("closed_by") val closedBy: String? = null,
+    @SerialName("closing_comment") val closingComment: String? = null,
+    @SerialName("created_by") val createdBy: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") override val updatedAt: String? = null,
+    @SerialName("client_updated_at") override val clientUpdatedAt: String = "",
+    @SerialName("updated_by") val updatedBy: String? = null,
+    @SerialName("deleted_at") override val deletedAt: String? = null,
+    @Transient override val dirty: Boolean = false,
+    @Transient override val localVersion: Long = 0,
+    @Transient override val syncError: String? = null,
+) : SyncEntity<WorkOrderEntity> {
+    val label: String get() = number?.let { "O-$it" } ?: "Ny"
+    override fun withSync(dirty: Boolean, localVersion: Long, syncError: String?) =
+        copy(dirty = dirty, localVersion = localVersion, syncError = syncError)
+    override fun touched(clientUpdatedAt: String, localVersion: Long) =
+        copy(clientUpdatedAt = clientUpdatedAt, dirty = true, localVersion = localVersion, syncError = null)
+}
+
 // ---------------------------------------------------------------- lokale synktabeller
 
 @Entity(tableName = "sync_cursors")
@@ -607,6 +688,8 @@ object ResultValue {
     const val OK = "ok"
     const val AVVIK = "avvik"
     const val IA = "ia"
+    /** Ikke kontrollert */
+    const val IK = "ik"
 }
 
 enum class Discipline(val key: String, val label: String) {
@@ -651,6 +734,17 @@ val InspectionEntity.plannedLabel: String
         ?: plannedYear?.let { y -> listOfNotNull(plannedMonth?.let { MONTHS.getOrNull(it - 1) }, y.toString()).joinToString(" ") }
         ?: "–"
 
+
+private val SHORT_MONTHS = listOf("jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des")
+
+/** «nov '26» (kort kontrollmåned til lister). */
+val InspectionEntity.shortPlanned: String?
+    get() {
+        val d = plannedDate?.let { runCatching { kotlinx.datetime.LocalDate.parse(it) }.getOrNull() }
+        val y = d?.year ?: plannedYear ?: return null
+        val m = d?.monthNumber ?: plannedMonth ?: return y.toString()
+        return "${SHORT_MONTHS[m - 1]} '${pad2(y % 100)}"
+    }
 
 /** Kontrollnummer som i Norik: ÅÅMM for kontrollmåneden (2611 = november 2026). */
 val InspectionEntity.controlNumber: String

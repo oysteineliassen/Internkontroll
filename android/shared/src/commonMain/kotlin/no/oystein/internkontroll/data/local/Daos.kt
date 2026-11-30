@@ -4,6 +4,7 @@ package no.oystein.internkontroll.data.local
 // tabeller. Skjermspesifikke spørringer står under hver DAO.
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,9 @@ interface SyncDao<E> {
 
 @Dao
 interface OrganizationDao {
+    @Query("SELECT * FROM organizations WHERE deletedAt IS NULL LIMIT 1")
+    fun observeFirst(): Flow<OrganizationEntity?>
+
     @Query("SELECT * FROM organizations WHERE id = :id")
     suspend fun byId(id: String): OrganizationEntity?
 
@@ -191,7 +195,82 @@ interface InspectionDao {
 
     @Query("SELECT * FROM inspections WHERE installationId = :installationId AND deletedAt IS NULL ORDER BY createdAt DESC")
     suspend fun forInstallation(installationId: String): List<InspectionEntity>
+
+    /** Startskjermen: mine ikke-fullførte kontroller med kunde, bygg, forsidebilde og fremdrift. */
+    @Query(
+        """
+        SELECT i.*, c.id AS customerId, c.name AS customerName, b.id AS buildingId, b.name AS buildingName,
+          inst.name AS installationName, inst.discipline AS discipline,
+          (SELECT COUNT(*) FROM inspection_results r WHERE r.inspectionId = i.id AND r.deletedAt IS NULL) AS total,
+          (SELECT COUNT(*) FROM inspection_results r WHERE r.inspectionId = i.id AND r.deletedAt IS NULL AND r.result IS NOT NULL) AS answered,
+          (SELECT COUNT(*) FROM deviations d WHERE d.inspectionId = i.id AND d.deletedAt IS NULL AND d.status != 'lukket') AS deviationCount,
+          (SELECT a.localPath FROM attachments a WHERE a.buildingId = b.id AND a.kind = 'forside' AND a.deletedAt IS NULL
+             AND a.localPath IS NOT NULL ORDER BY a.createdAt DESC LIMIT 1) AS coverPath
+        FROM inspections i
+        JOIN installations inst ON inst.id = i.installationId
+        LEFT JOIN buildings b ON b.id = inst.buildingId
+        LEFT JOIN customers c ON c.id = b.customerId
+        WHERE i.deletedAt IS NULL AND i.status != 'fullfort'
+          AND (i.performedBy = :userId OR i.responsibleId = :userId OR i.observerId = :userId)
+        ORDER BY c.name COLLATE NOCASE, COALESCE(i.plannedDate, printf('%04d-%02d', i.plannedYear, i.plannedMonth), i.startedAt, i.createdAt)
+        """,
+    )
+    fun observeMine(userId: String): Flow<List<InspectionCard>>
+
+    /** Én kontroll med sted og forsidebilde (topp på kontrollsiden). */
+    @Query(
+        """
+        SELECT i.*, c.id AS customerId, c.name AS customerName, b.id AS buildingId, b.name AS buildingName,
+          inst.name AS installationName, inst.discipline AS discipline,
+          (SELECT COUNT(*) FROM inspection_results r WHERE r.inspectionId = i.id AND r.deletedAt IS NULL) AS total,
+          (SELECT COUNT(*) FROM inspection_results r WHERE r.inspectionId = i.id AND r.deletedAt IS NULL AND r.result IS NOT NULL) AS answered,
+          (SELECT COUNT(*) FROM deviations d WHERE d.inspectionId = i.id AND d.deletedAt IS NULL AND d.status != 'lukket') AS deviationCount,
+          (SELECT a.localPath FROM attachments a WHERE a.buildingId = b.id AND a.kind = 'forside' AND a.deletedAt IS NULL
+             AND a.localPath IS NOT NULL ORDER BY a.createdAt DESC LIMIT 1) AS coverPath
+        FROM inspections i
+        JOIN installations inst ON inst.id = i.installationId
+        LEFT JOIN buildings b ON b.id = inst.buildingId
+        LEFT JOIN customers c ON c.id = b.customerId
+        WHERE i.id = :id
+        """,
+    )
+    fun observeCard(id: String): Flow<InspectionCard?>
 }
+
+/** Kontroll med sted og fremdrift (startskjerm og toppen av kontrollsiden). */
+data class InspectionCard(
+    @Embedded val inspection: InspectionEntity,
+    val customerId: String?,
+    val customerName: String?,
+    val buildingId: String?,
+    val buildingName: String?,
+    val installationName: String?,
+    val discipline: String?,
+    val total: Int,
+    val answered: Int,
+    val deviationCount: Int,
+    val coverPath: String?,
+) {
+    val percentDone: Int get() = if (total == 0) 0 else answered * 100 / total
+}
+
+/** Avvik med sted (Tiltak-fanen). */
+data class DeviationCard(
+    @Embedded val deviation: DeviationEntity,
+    val customerName: String?,
+    val buildingName: String?,
+    val installationName: String?,
+    val discipline: String?,
+)
+
+/** Ordre med sted og antall avvik. */
+data class WorkOrderCard(
+    @Embedded val order: WorkOrderEntity,
+    val buildingName: String?,
+    val customerName: String?,
+    val total: Int,
+    val open: Int,
+)
 
 @Dao
 interface InspectionResultDao {
@@ -209,6 +288,9 @@ interface InspectionResultDao {
 
     @Query("SELECT * FROM inspection_results WHERE inspectionId = :inspectionId AND deletedAt IS NULL ORDER BY sortOrder")
     fun observeForInspection(inspectionId: String): Flow<List<InspectionResultEntity>>
+
+    @Query("SELECT * FROM inspection_results WHERE id = :id")
+    fun observe(id: String): Flow<InspectionResultEntity?>
 }
 
 @Dao
@@ -236,6 +318,41 @@ interface DeviationDao {
 
     @Query("SELECT * FROM deviations WHERE formId = :formId AND deletedAt IS NULL")
     fun observeForForm(formId: String): Flow<List<DeviationEntity>>
+
+    @Query("SELECT * FROM deviations WHERE inspectionResultId = :resultId AND deletedAt IS NULL ORDER BY createdAt")
+    fun observeForResult(resultId: String): Flow<List<DeviationEntity>>
+
+    @Query("SELECT * FROM deviations WHERE workOrderId = :orderId AND deletedAt IS NULL")
+    suspend fun forOrder(orderId: String): List<DeviationEntity>
+
+    /** Tiltak: åpne avvik jeg har registrert, eller som ligger i en åpen ordre der jeg er utførende. */
+    @Query(
+        """
+        SELECT d.*, c.name AS customerName, b.name AS buildingName, inst.name AS installationName, inst.discipline AS discipline
+        FROM deviations d
+        LEFT JOIN installations inst ON inst.id = d.installationId
+        LEFT JOIN buildings b ON b.id = inst.buildingId
+        LEFT JOIN customers c ON c.id = b.customerId
+        WHERE d.deletedAt IS NULL AND d.status != 'lukket'
+          AND (d.createdBy = :userId OR d.workOrderId IN
+               (SELECT w.id FROM work_orders w WHERE w.assigneeId = :userId AND w.deletedAt IS NULL AND w.status = 'apen'))
+        ORDER BY c.name COLLATE NOCASE, b.name COLLATE NOCASE, CASE d.kind WHEN 'avvik' THEN 1 ELSE 0 END DESC, COALESCE(d.severity, 0) DESC, d.createdAt
+        """,
+    )
+    fun observeMyOpen(userId: String): Flow<List<DeviationCard>>
+
+    @Query(
+        """
+        SELECT d.*, c.name AS customerName, b.name AS buildingName, inst.name AS installationName, inst.discipline AS discipline
+        FROM deviations d
+        LEFT JOIN installations inst ON inst.id = d.installationId
+        LEFT JOIN buildings b ON b.id = inst.buildingId
+        LEFT JOIN customers c ON c.id = b.customerId
+        WHERE d.deletedAt IS NULL AND d.workOrderId = :orderId
+        ORDER BY CASE d.status WHEN 'lukket' THEN 1 ELSE 0 END, COALESCE(d.number, 0)
+        """,
+    )
+    fun observeForOrder(orderId: String): Flow<List<DeviationCard>>
 }
 
 @Dao
@@ -329,6 +446,9 @@ data class RowErrorView(val tableName: String, val rowId: String, val message: S
 interface SyncMetaDao {
     @Query("SELECT cursor FROM sync_cursors WHERE tableName = :table")
     suspend fun cursor(table: String): String?
+
+    @Query("DELETE FROM sync_cursors WHERE tableName IN (:tables)")
+    suspend fun deleteCursors(tables: List<String>)
 
     @Upsert
     suspend fun setCursor(cursor: SyncCursorEntity)
@@ -505,6 +625,77 @@ interface InspectionFormDao {
 
     @Query("SELECT * FROM inspection_forms WHERE id = :id")
     fun observe(id: String): Flow<InspectionFormEntity?>
+}
+
+@Dao
+interface InspectionMeasurementDao {
+    @Query("SELECT * FROM inspection_measurements WHERE id = :id")
+    suspend fun byId(id: String): InspectionMeasurementEntity?
+
+    @Query("SELECT * FROM inspection_measurements WHERE dirty = 1 AND id NOT IN (:exclude) ORDER BY clientUpdatedAt LIMIT :limit")
+    suspend fun dirty(limit: Int, exclude: List<String>): List<InspectionMeasurementEntity>
+
+    @Query("SELECT COUNT(*) FROM inspection_measurements WHERE dirty = 1")
+    suspend fun countDirty(): Int
+
+    @Upsert
+    suspend fun upsert(entity: InspectionMeasurementEntity)
+
+    @Query("SELECT * FROM inspection_measurements WHERE inspectionId = :inspectionId AND deletedAt IS NULL ORDER BY sortOrder, createdAt")
+    fun observeForInspection(inspectionId: String): Flow<List<InspectionMeasurementEntity>>
+
+    @Query("SELECT * FROM inspection_measurements WHERE id = :id")
+    fun observe(id: String): Flow<InspectionMeasurementEntity?>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM inspection_measurements WHERE inspectionId = :inspectionId")
+    suspend fun maxSort(inspectionId: String): Int
+}
+
+@Dao
+interface WorkOrderDao {
+    @Query("SELECT * FROM work_orders WHERE id = :id")
+    suspend fun byId(id: String): WorkOrderEntity?
+
+    @Query("SELECT * FROM work_orders WHERE dirty = 1 AND id NOT IN (:exclude) ORDER BY clientUpdatedAt LIMIT :limit")
+    suspend fun dirty(limit: Int, exclude: List<String>): List<WorkOrderEntity>
+
+    @Query("SELECT COUNT(*) FROM work_orders WHERE dirty = 1")
+    suspend fun countDirty(): Int
+
+    @Upsert
+    suspend fun upsert(entity: WorkOrderEntity)
+
+    @Query("SELECT * FROM work_orders WHERE id = :id")
+    fun observe(id: String): Flow<WorkOrderEntity?>
+
+    /** Mine ordre (utførende), åpne først. */
+    @Query(
+        """
+        SELECT w.*, b.name AS buildingName, c.name AS customerName,
+          (SELECT COUNT(*) FROM deviations d WHERE d.workOrderId = w.id AND d.deletedAt IS NULL) AS total,
+          (SELECT COUNT(*) FROM deviations d WHERE d.workOrderId = w.id AND d.deletedAt IS NULL AND d.status != 'lukket') AS open
+        FROM work_orders w
+        LEFT JOIN buildings b ON b.id = w.buildingId
+        LEFT JOIN customers c ON c.id = b.customerId
+        WHERE w.deletedAt IS NULL AND w.assigneeId = :userId
+        ORDER BY CASE w.status WHEN 'apen' THEN 0 ELSE 1 END, COALESCE(w.dueDate, '9999'), w.number
+        """,
+    )
+    fun observeMine(userId: String): Flow<List<WorkOrderCard>>
+}
+
+fun InspectionMeasurementDao.asSyncDao(): SyncDao<InspectionMeasurementEntity> = object : SyncDao<InspectionMeasurementEntity> {
+    override suspend fun byId(id: String) = this@asSyncDao.byId(id)
+    override suspend fun dirty(limit: Int, exclude: List<String>) = this@asSyncDao.dirty(limit, exclude)
+    override suspend fun countDirty() = this@asSyncDao.countDirty()
+    override suspend fun upsert(entity: InspectionMeasurementEntity) = this@asSyncDao.upsert(entity)
+}
+
+fun WorkOrderDao.asSyncDao(): SyncDao<WorkOrderEntity> = object : SyncDao<WorkOrderEntity> {
+    override suspend fun byId(id: String) = this@asSyncDao.byId(id)
+    override suspend fun dirty(limit: Int, exclude: List<String>) = this@asSyncDao.dirty(limit, exclude)
+    override suspend fun countDirty() = this@asSyncDao.countDirty()
+    override suspend fun upsert(entity: WorkOrderEntity) = this@asSyncDao.upsert(entity)
 }
 
 fun FormTemplateDao.asSyncDao(): SyncDao<FormTemplateEntity> = object : SyncDao<FormTemplateEntity> {

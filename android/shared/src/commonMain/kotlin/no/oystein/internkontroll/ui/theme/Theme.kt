@@ -89,6 +89,15 @@ private val AppTypography = Base.copy(
 val OkColor = Color(0xFF2E7D32)
 val AvvikColor = Color(0xFFC62828)
 val IaColor = Color(0xFF616161)
+/** «Ikke kontrollert» */
+val IkColor = Color(0xFFB9770E)
+val ObservasjonColor = Color(0xFF2E86C1)
+val AnbefalingColor = Color(0xFF7D3C98)
+val MalingColor = Color(0xFF138D75)
+/** Mørk topplinje som i Norik (samme i lyst og mørkt tema). */
+val HeaderColor = Color(0xFF1E2B37)
+val OnHeaderColor = Color.White
+val OnHeaderDim = Color(0xFFB8C4CE)
 
 /** true når appen skal vises mørk (valgt i menyen, eller fra telefonen). */
 @Composable

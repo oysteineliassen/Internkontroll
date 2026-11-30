@@ -348,3 +348,28 @@ Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en k
 4. **Fagspesifikke lister**: UI for `asset_items` per `kind` og `inspection_asset_results`.
 5. **Import fra Norik-eksport**: skript som mapper til tabellene via `external_ref`, slik at import kan kjøres på nytt.
 6. **Kundeportal**: `kunde`-rolle med policyer på `auth_customer_id()`, med lesetilgang til egne anlegg, fullførte kontroller og avvik.
+
+## 7. Norik-lik app, målinger og ordre (migrasjon 13, database v4)
+
+- **Startskjerm:** Fanene «Kontroller» og «Tiltak».
+  - **Kontroller:** mine ikke-fullførte kontroller, gruppert per kunde. Kontrollen er «min» når jeg er utførende, ansvarlig eller observatør. Hver kontroll vises med forsidebilde, kontrollnummer, prosent ferdig, måned og antall avvik.
+  - **Tiltak:** mine ordre og åpne avvik jeg har registrert.
+  - **Bunnlinjen:** synk, «…»-meny og søk.
+- **Kontrollside:**
+  - Mørk topplinje med sted (forsidebilde, kunde/bygg, fag/anlegg).
+  - Fanene Sjekkliste, Vedlegg og Målinger.
+  - Fremdriften vises som «Besvart x / y», med tellere for avvik, observasjoner, anbefalinger og målinger.
+  - Grupperte sjekkpunkter med runde statusknapper. Trykk på knappen gir OK; trykk på gruppeknappen eller den doble haken setter alle ubesvarte til OK.
+- **Sjekkpunktside:** «12 / 19» med piler, svarene OK/Avvik/IA/Ikke kontrollert, kommentar, bilder, og fanene «Tiltak» og «Målinger». «…»-menyen har nytt avvik/anbefaling/observasjon, ny måling, «Importer fra sjekkpunkt», «Ikke aktuelt» og «Ikke kontrollert».
+- **Målinger:** Tabellen `inspection_measurements` har element, type, enhet, resultat og min/maks som tekst. En måling kan høre til et sjekkpunkt eller være generell. Målingene vises på kontrollsiden på nettet og i rapporten.
+- **Ikke kontrollert:** `inspection_results.result = 'ik'`.
+- **Ordre:** `work_orders` med utførende. Avvik merkes og legges i ordren på nettsiden («Opprett ordre»), som setter `deviations.work_order_id`.
+  - Den utførende lukker avvik med en utbedring (kommentar, bilder) og lukker ordren med kommentar, i appen eller på nettet.
+  - `deviations.created_by` settes av serveren.
+- **Rollen «utbedrer»:**
+  - Ser bare egne ordre med tilhørende avvik, handlinger, bilder og kunde/bygg/anlegg (RLS med security definer-funksjoner).
+  - Kan bare endre status på avvik og lukke/gjenåpne ordren.
+  - Har ikke tilgang til nettsiden.
+  - Bilder kan lastes opp i mappen til en handling som ikke er synket ennå.
+  - Når et avvik legges i en ordre, «berøres» rader slik at utførende henter dem ved neste synk.
+- **Appen etter oppdatering:** Etter oppdatering til database v4 hentes `inspections` og `deviations` på nytt én gang, slik at de nye kolonnene fylles.

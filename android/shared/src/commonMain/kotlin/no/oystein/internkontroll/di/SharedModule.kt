@@ -23,6 +23,8 @@ import no.oystein.internkontroll.data.repo.FormRepository
 import no.oystein.internkontroll.data.repo.InspectionRepository
 import no.oystein.internkontroll.data.repo.LocalWriter
 import no.oystein.internkontroll.data.repo.MasterDataRepository
+import no.oystein.internkontroll.data.repo.MeasurementRepository
+import no.oystein.internkontroll.data.repo.WorkOrderRepository
 import no.oystein.internkontroll.data.repo.SessionPrefs
 import no.oystein.internkontroll.platform.AppConfig
 import no.oystein.internkontroll.sync.AttachmentFiles
@@ -45,6 +47,11 @@ import no.oystein.internkontroll.ui.master.CustomerEditViewModel
 import no.oystein.internkontroll.ui.master.CustomerListViewModel
 import no.oystein.internkontroll.ui.master.InstallationEditViewModel
 import no.oystein.internkontroll.ui.sync.SyncStatusViewModel
+import no.oystein.internkontroll.ui.home.HomeViewModel
+import no.oystein.internkontroll.ui.inspection.CheckpointViewModel
+import no.oystein.internkontroll.ui.inspection.InspectionInfoViewModel
+import no.oystein.internkontroll.ui.inspection.MeasurementViewModel
+import no.oystein.internkontroll.ui.orders.OrderViewModel
 import no.oystein.internkontroll.ui.theme.ThemePrefs
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -84,6 +91,8 @@ val sharedModule = module {
     singleOf(::DeviationRepository)
     singleOf(::AttachmentRepository)
     singleOf(::FormRepository)
+    singleOf(::MeasurementRepository)
+    singleOf(::WorkOrderRepository)
     singleOf(::SyncRunner)
     singleOf(::SyncStatusRepository)
 
@@ -102,6 +111,11 @@ val sharedModule = module {
     viewModelOf(::InspectionViewModel)
     viewModelOf(::DeviationViewModel)
     viewModelOf(::FormViewModel)
+    viewModelOf(::HomeViewModel)
+    viewModelOf(::CheckpointViewModel)
+    viewModelOf(::MeasurementViewModel)
+    viewModelOf(::InspectionInfoViewModel)
+    viewModelOf(::OrderViewModel)
 }
 
 private fun supabase(config: AppConfig, settings: Settings): SupabaseClient = try {

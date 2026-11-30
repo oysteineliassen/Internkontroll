@@ -33,7 +33,9 @@ val SYNC_TABLES = listOf(
     SyncTableSpec("schedule_tasks"),
     SyncTableSpec("inspections"),
     SyncTableSpec("inspection_results"),
+    SyncTableSpec("inspection_measurements"),
     SyncTableSpec("inspection_forms"),  // før avvik (avvik kan peke på rad i vedlegg)
+    SyncTableSpec("work_orders"),       // før avvik (avvik peker på ordre)
     SyncTableSpec("deviations"),
     SyncTableSpec("deviation_actions"),
     SyncTableSpec("asset_items"),
@@ -135,11 +137,13 @@ class RoomLocalStore(val db: AppDatabase) : LocalStore {
     val attachments = RoomLocalTable("attachments", db, db.attachments().asSyncDao(), AttachmentEntity.serializer(), ::mergeAttachment)
     val formTemplates = RoomLocalTable("form_templates", db, db.formTemplates().asSyncDao(), FormTemplateEntity.serializer())
     val inspectionForms = RoomLocalTable("inspection_forms", db, db.inspectionForms().asSyncDao(), InspectionFormEntity.serializer())
+    val measurements = RoomLocalTable("inspection_measurements", db, db.measurements().asSyncDao(), InspectionMeasurementEntity.serializer())
+    val workOrders = RoomLocalTable("work_orders", db, db.workOrders().asSyncDao(), WorkOrderEntity.serializer())
 
     private val all: Map<String, RoomLocalTable<*>> = listOf(
         organizations, profiles, customers, buildings, installations, templates, templateItems,
         scheduleTasks, inspections, results, deviations, deviationActions, assetItems, attachments,
-        formTemplates, inspectionForms,
+        formTemplates, inspectionForms, measurements, workOrders,
     ).associateBy { it.name }
 
     init {

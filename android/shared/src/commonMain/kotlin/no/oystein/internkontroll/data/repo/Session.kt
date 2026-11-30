@@ -42,6 +42,13 @@ class SessionPrefs(private val prefs: Settings) {
         _userId.value = userId
     }
 
+    /** true første gang for [key] på denne enheten (engangsjobber etter oppdatering). */
+    fun firstTime(key: String): Boolean {
+        if (prefs.getBoolean(key, false)) return false
+        prefs.putBoolean(key, true)
+        return true
+    }
+
     fun setLoggedOut() {
         prefs.remove(KEY_USER)
         _userId.value = null

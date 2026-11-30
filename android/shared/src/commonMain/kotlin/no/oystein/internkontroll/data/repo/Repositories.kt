@@ -28,6 +28,9 @@ import no.oystein.internkontroll.data.local.tx
 import no.oystein.internkontroll.platform.ImageProcessor
 import no.oystein.internkontroll.platform.deleteFile
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.first
+import no.oystein.internkontroll.data.local.InspectionMeasurementEntity
+import no.oystein.internkontroll.data.local.WorkOrderEntity
 
 fun newId(): String = Uuid.random().toString()
 fun nowIso(): String = kotlinx.datetime.Clock.System.now().toString()
@@ -135,6 +138,19 @@ class InspectionRepository(
 
     suspend fun saveResult(result: InspectionResultEntity) = writer.write { now -> results.save(result, now) }
 
+    fun card(id: String) = db.inspections().observeCard(id)
+    suspend fun saveInspection(i: InspectionEntity) = writer.write { now -> inspections.save(i, now) }
+    fun mine(userId: String) = db.inspections().observeMine(userId)
+    fun measurements(inspectionId: String) = db.measurements().observeForInspection(inspectionId)
+
+    /** «Alle ubesvarte er OK» (som dobbel hake i Norik). Endrer ikke punkter som allerede er besvart. */
+    suspend fun setUnansweredOk(list: List<InspectionResultEntity>): Int {
+        val open = list.filter { it.result == null }
+        if (open.isEmpty()) return 0
+        writer.write { now -> open.forEach { results.save(it.copy(result = ResultValue.OK), now) } }
+        return open.size
+    }
+
     suspend fun complete(inspection: InspectionEntity, summary: String?) = writer.write { now ->
         inspections.save(
             inspection.copy(status = InspectionStatus.FULLFORT, completedAt = now, summary = summary, startedAt = inspection.startedAt ?: now),
@@ -155,13 +171,16 @@ class InspectionRepository(
         inspections.save(inspection.copy(status = InspectionStatus.UTKAST, completedAt = null), now)
     }
 
-    /** Oppretter avvik fra et sjekkpunkt, med standardtekst fra malen. Setter punktet til «Avvik». */
-    suspend fun createDeviationFrom(result: InspectionResultEntity): String {
+    /**
+     * Oppretter avvik/anbefaling/observasjon fra et sjekkpunkt, med standardtekst fra malen.
+     * Et avvik setter punktet til «Avvik»; anbefaling/observasjon endrer ikke svaret.
+     */
+    suspend fun createDeviationFrom(result: InspectionResultEntity, kind: String = "avvik"): String {
         val inspection = db.inspections().byId(result.inspectionId) ?: error("Kontrollen finnes ikke")
         val item = result.checklistItemId?.let { db.templateItems().byId(it) }
         val deviationId = newId()
         writer.write { now ->
-            results.save(result.copy(result = ResultValue.AVVIK), now)
+            if (kind == "avvik") results.save(result.copy(result = ResultValue.AVVIK), now)
             deviations.save(
                 DeviationEntity(
                     id = deviationId,
@@ -177,9 +196,10 @@ class InspectionRepository(
                         result.comment?.takeIf { it.isNotBlank() },
                     ).joinToString("\n"),
                     actionText = item?.defaultDeviationAction,
-                    kind = "avvik",
-                    severity = item?.defaultSeverity,
+                    kind = kind,
+                    severity = if (kind == "avvik") item?.defaultSeverity else null,
                     responsibleProfileId = null,
+                    createdBy = user.userId,
                     createdAt = now,
                 ),
                 now,
@@ -203,12 +223,14 @@ class DeviationRepository(
     fun staff(): Flow<List<ProfileEntity>> = db.profiles().observeStaff()
 
     /** Frittstående avvik på et anlegg (ikke knyttet til kontroll). */
-    suspend fun createStandalone(installationId: String): String {
+    suspend fun createStandalone(installationId: String, inspectionId: String? = null, kind: String = "avvik"): String {
         val orgId = user.requireOrgId()
         val id = newId()
+        val title = when (kind) { "anbefaling" -> "Ny anbefaling"; "observasjon" -> "Ny observasjon"; else -> "Nytt avvik" }
         writer.write { now ->
             deviations.save(
-                DeviationEntity(id = id, orgId = orgId, installationId = installationId, title = "Nytt avvik", createdAt = now),
+                DeviationEntity(id = id, orgId = orgId, installationId = installationId, inspectionId = inspectionId, kind = kind,
+                    title = title, createdBy = user.userId, createdAt = now),
                 now,
             )
         }
@@ -446,7 +468,7 @@ class FormRepository(
             deviations.save(
                 DeviationEntity(
                     id = deviationId, orgId = form.orgId, installationId = inspection.installationId, inspectionId = inspection.id,
-                    formId = formId, formRowId = rowId, kind = "avvik", severity = null,
+                    formId = formId, formRowId = rowId, kind = "avvik", severity = null, createdBy = user.userId,
                     title = "${form.title}: ${no.oystein.internkontroll.data.forms.Forms.rowSummary(def.fields, row)}",
                     description = def.fields.mapNotNull { f ->
                         no.oystein.internkontroll.data.forms.Forms.displayValue(f, row.values[f.key]).takeIf { it.isNotBlank() }?.let { "${f.label}: $it" }
@@ -457,5 +479,79 @@ class FormRepository(
             )
         }
         return deviationId
+    }
+}
+
+
+// =============================================================================== målinger
+
+class MeasurementRepository(
+    private val db: AppDatabase,
+    private val writer: LocalWriter,
+) {
+    fun measurement(id: String) = db.measurements().observe(id)
+
+    /** Ny eller endret måling. Returnerer id. */
+    suspend fun save(m: InspectionMeasurementEntity): String {
+        val sort = if (db.measurements().byId(m.id) == null) db.measurements().maxSort(m.inspectionId) + 10 else m.sortOrder
+        writer.write { now -> measurements.save(m.copy(sortOrder = sort, createdAt = m.createdAt ?: now), now) }
+        return m.id
+    }
+
+    fun new(inspection: InspectionEntity, resultId: String?) =
+        InspectionMeasurementEntity(id = newId(), orgId = inspection.orgId, inspectionId = inspection.id, inspectionResultId = resultId)
+
+    suspend fun delete(m: InspectionMeasurementEntity) = writer.write { now -> measurements.save(m.copy(deletedAt = now), now) }
+
+    /** «Importer fra sjekkpunkt»: kopier målingene fra et annet punkt (uten verdier). */
+    suspend fun copyFrom(fromResultId: String, toResultId: String, inspection: InspectionEntity): Int {
+        val source = db.measurements().observeForInspection(inspection.id).first().filter { it.inspectionResultId == fromResultId }
+        source.forEach { save(it.copy(id = newId(), inspectionResultId = toResultId, result = null, createdAt = null, updatedAt = null,
+            dirty = false, localVersion = 0, syncError = null)) }
+        return source.size
+    }
+}
+
+// =============================================================================== ordre (utbedring)
+
+class WorkOrderRepository(
+    private val db: AppDatabase,
+    private val writer: LocalWriter,
+    private val user: CurrentUser,
+) {
+    fun mine(userId: String) = db.workOrders().observeMine(userId)
+    fun order(id: String) = db.workOrders().observe(id)
+    fun deviations(orderId: String) = db.deviations().observeForOrder(orderId)
+    fun myOpenDeviations(userId: String) = db.deviations().observeMyOpen(userId)
+
+    /**
+     * Lukk ordren med kommentar. Med [closeDeviations] lukkes også avvik som fortsatt er åpne,
+     * med en utbedringslinje (kommentaren) på hvert avvik.
+     */
+    suspend fun close(order: WorkOrderEntity, comment: String, closeDeviations: Boolean) {
+        val userId = user.requireUserId()
+        val open = db.deviations().forOrder(order.id).filter { it.status != DeviationStatus.LUKKET }
+        writer.write { now ->
+            if (closeDeviations) {
+                for (d in open) {
+                    deviationActions.save(
+                        DeviationActionEntity(
+                            id = newId(), orgId = d.orgId, deviationId = d.id, performedBy = userId, performedAt = now,
+                            comment = comment.ifBlank { "Lukket med ordre ${order.label}" }, newStatus = DeviationStatus.LUKKET, createdAt = now,
+                        ),
+                        now,
+                    )
+                    val current = deviations.entity(d.id) ?: d
+                    deviations.save(current.copy(status = DeviationStatus.LUKKET, closedAt = now, closedBy = userId), now)
+                }
+            }
+            val current = workOrders.entity(order.id) ?: order
+            workOrders.save(current.copy(status = "lukket", closingComment = comment.ifBlank { null }, closedAt = now, closedBy = userId), now)
+        }
+    }
+
+    suspend fun reopen(order: WorkOrderEntity) = writer.write { now ->
+        val current = workOrders.entity(order.id) ?: order
+        workOrders.save(current.copy(status = "apen", closedAt = null, closedBy = null), now)
     }
 }
