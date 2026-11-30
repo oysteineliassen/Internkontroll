@@ -21,7 +21,7 @@ const items: [string, string, string | null, number | null, string | null, numbe
   ['Detektorer', 'Detektorer er ikke tildekket, skadet eller feilplassert', 'ok', null, null, null],
   ['Manuelle meldere', 'Manuelle brannmeldere funksjonstestet og godt synlige', 'ok', null, null, null],
   ['Alarmorganer', 'Alarmorganer (sirener/blitz) gir tilstrekkelig lydnivå', 'avvik', 58.5, 'For lavt i kjeller (Ω-test: isolasjon 0,8 MΩ, ΔT 4 °C)', 65],
-  ['Overføring', 'Overføring til alarmmottak/110-sentral testet og bekreftet', 'ok', null, null, null],
+  ['Overføring', 'Overføring til alarmmottak/110-sentral testet og bekreftet', 'ik', null, 'Alarmmottak ikke tilgjengelig under kontrollen', null],
   ['Styringer', 'Styringer ved alarm fungerer (branndører, ventilasjon, heis, adgang)', 'ia', null, 'Ingen styringer på anlegget', null],
   ['Nødstrøm', 'Batteri/nødstrøm: spenning og alder kontrollert', null, null, null, null],
 ];
@@ -97,6 +97,12 @@ describe('kontrollrapport (PDF)', () => {
     expect(buf.subarray(0, 4).toString()).toBe('%PDF');
     expect(buf.length).toBeGreaterThan(20_000);
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT, buf);
+  }, 30_000);
+
+  it('demo: utkast med blandede svar, nytt og overført avvik', async () => {
+    const buf = await renderToBuffer(<ReportDocument data={{ ...fixture, inspection: { ...fixture.inspection, status: 'utkast', completedAt: null } }} />);
+    expect(buf.subarray(0, 4).toString()).toBe('%PDF');
+    if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-demo-utkast.pdf'), buf);
   }, 30_000);
 
   it('utkast uten logo, avvik eller bilder', async () => {

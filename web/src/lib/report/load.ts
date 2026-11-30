@@ -103,8 +103,14 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     return p ? p.full_name || p.email || 'Ukjent' : null;
   };
 
-  const thisDevs = devs.filter((x) => x.inspection_id === inspectionId);
-  const previous = devs.filter((x) => x.inspection_id !== inspectionId && x.status !== 'lukket'
+  // Avvik fra denne kontrollen: knyttet til kontrollen, eller registrert på anlegget mens kontrollen pågikk
+  // (frittstående avvik uten kontroll-id), så de ikke feilaktig vises som «overført fra tidligere».
+  const begin = k.started_at ?? k.created_at ?? '';
+  const end = k.completed_at ?? new Date().toISOString();
+  const duringThis = (x: Deviation) => x.inspection_id === inspectionId
+    || (x.inspection_id == null && begin !== '' && (x.created_at ?? '') >= begin && (x.created_at ?? '') <= end);
+  const thisDevs = devs.filter(duringThis);
+  const previous = devs.filter((x) => !duringThis(x) && x.status !== 'lukket'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));
   // Utbedret siden forrige kontroll: lukket etter at forrige fullførte kontroll på anlegget ble avsluttet
   const prevDone = await src.lastCompleted(inst.id, inspectionId);
