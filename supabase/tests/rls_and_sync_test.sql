@@ -420,8 +420,12 @@ select pg_temp.assert((select updated_at > now() - interval '1 minute' from publ
 
 -- FG-790-sjekklister finnes for alle organisasjoner
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 90, 'FG-790 1.gangskontroll: 90 punkter');
+  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 101, 'FG-790 1.gangskontroll: 101 punkter');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 77, 'FG-790 rutinekontroll: 77 punkter');
+  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 87, 'FG-790 rutinekontroll: 87 punkter');
 select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
+select public.fg790_topup('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.deleted_at is null) = 87, 'FG-790 oppdatering legger ikke inn punkter dobbelt');
+select pg_temp.assert(not exists (select 1 from public.checklist_items where text = 'Testede detektorer gir alarm med riktig adresse og stedsangivelse'), 'FG-790: gammel ordlyd er oppdatert');
