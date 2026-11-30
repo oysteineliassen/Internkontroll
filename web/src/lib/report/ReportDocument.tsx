@@ -27,8 +27,9 @@ export function registerReportFonts(regular: string, bold: string) {
   Font.registerHyphenationCallback((word) => [word]); // ikke del ord
 }
 
+// Farger i stil med logoen: koksgrå hovedfarge og rød aksent
 const C = {
-  navy: '#16324a', accent: '#1f8a8a', text: '#1f2933', dim: '#667085', line: '#dfe3e8', soft: '#eef3f6', row: '#f8fafb',
+  navy: '#232326', accent: '#e30613', text: '#1f1f22', dim: '#6b6b72', line: '#e2e2e6', soft: '#f1f1f3', row: '#fafafa',
   ok: '#2e7d32', avvik: '#c62828', ia: '#616161', ik: '#b9770e',
 };
 const CAT_COLOR: Record<string, string> = { '3': '#c62828', '2': '#e65100', '1': '#b7950b', annet: '#616161', observasjon: '#1565c0', anbefaling: '#00796b' };
@@ -37,7 +38,7 @@ const RES: Record<string, [string, string]> = { ok: ['OK', C.ok], avvik: ['Avvik
 const s = StyleSheet.create({
   page: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, paddingTop: 88, paddingBottom: 54, paddingHorizontal: 40 },
   // Topptekst: farget strek, firma til venstre, rapport/kunde i midten, nr/dato til høyre
-  topRule: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: C.navy },
+  topRule: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: C.navy, borderBottomWidth: 2, borderBottomColor: C.accent },
   header: { position: 'absolute', top: 24, left: 40, right: 40, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 0.75, borderBottomColor: C.line, paddingBottom: 8 },
   logo: { maxHeight: 30, maxWidth: 120, objectFit: 'contain' },
   logoText: { fontSize: 11, fontWeight: 'bold', color: C.navy },
@@ -50,26 +51,26 @@ const s = StyleSheet.create({
   watermark: { position: 'absolute', top: 360, left: 90, fontSize: 96, color: '#e53935', opacity: 0.3, transform: 'rotate(-40deg)' },
   // Forside
   coverPage: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, padding: 0 },
-  coverPhoto: { width: '100%', height: 430, objectFit: 'cover' },
-  coverNoPhoto: { width: '100%', height: 430, backgroundColor: C.navy },
-  coverBand: { position: 'absolute', top: 330, left: 0, right: 0, height: 100, backgroundColor: C.navy, opacity: 0.88 },
-  coverBandText: { position: 'absolute', top: 348, left: 40, right: 40 },
-  coverKicker: { fontSize: 10, color: '#9fd3d3', letterSpacing: 2 },
-  coverTitle: { fontSize: 28, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
-  coverFacts: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 34, marginHorizontal: 40, borderTopWidth: 2, borderTopColor: C.accent },
+  coverPhoto: { width: '100%', height: 400, objectFit: 'cover' },
+  coverNoPhoto: { width: '100%', height: 400, backgroundColor: C.soft },
+  coverBand: { backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 22, paddingBottom: 24, borderTopWidth: 5, borderTopColor: C.accent },
+  coverKicker: { fontSize: 9.5, color: '#ff6b74', letterSpacing: 2 },
+  coverTitle: { fontSize: 26, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
+  coverSub: { fontSize: 12, color: '#c9c9cf', marginTop: 4 },
+  coverFacts: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 26, marginHorizontal: 40 },
   fact: { width: '50%', paddingVertical: 10, paddingRight: 14, borderBottomWidth: 0.5, borderBottomColor: C.line },
-  factLabel: { fontSize: 7.5, color: C.dim, letterSpacing: 0.8 },
+  factLabel: { fontSize: 7.5, color: C.accent, letterSpacing: 0.8 },
   factValue: { fontSize: 11, marginTop: 2 },
   coverFooter: { position: 'absolute', top: 770, left: 40, right: 40, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   // Innhold
-  h1: { fontSize: 15, fontWeight: 'bold', color: C.navy, marginBottom: 10 },
-  h2: { fontSize: 10.5, fontWeight: 'bold', color: C.navy, marginTop: 14, marginBottom: 6 },
-  card: { borderWidth: 0.75, borderColor: C.line, borderRadius: 3, padding: 10 },
-  kvRow: { flexDirection: 'row', marginBottom: 3 },
+  h1: { fontSize: 15, fontWeight: 'bold', color: C.navy, marginBottom: 10, borderLeftWidth: 3, borderLeftColor: C.accent, paddingLeft: 7 },
+  h2: { fontSize: 10.5, fontWeight: 'bold', color: C.navy, marginTop: 12, marginBottom: 5 },
+  card: { borderWidth: 0.75, borderColor: C.line, borderRadius: 3, padding: 8 },
+  kvRow: { flexDirection: 'row', marginBottom: 2 },
   kvKey: { width: 110, color: C.dim },
   kvVal: { flex: 1 },
   th: { flexDirection: 'row', paddingVertical: 4, fontSize: 7.5, color: '#ffffff', backgroundColor: C.navy },
-  tr: { flexDirection: 'row', paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: C.line },
+  tr: { flexDirection: 'row', paddingVertical: 3.5, borderBottomWidth: 0.5, borderBottomColor: C.line },
   sectionRow: { flexDirection: 'row', paddingVertical: 5, backgroundColor: C.soft, borderBottomWidth: 0.5, borderBottomColor: C.line, fontWeight: 'bold' },
   num: { width: 44, textAlign: 'center' },
   badge: { fontSize: 7, fontWeight: 'bold', color: '#fff', paddingVertical: 1.5, paddingHorizontal: 4, borderRadius: 2, alignSelf: 'flex-start' },
@@ -116,7 +117,7 @@ const hasAny = (rows: [string, unknown][]) => rows.some(([, v]) => v != null && 
 function InfoCard({ title, rows, style }: { title: string; rows: [string, string | number | null | undefined][]; style?: Style }) {
   if (!hasAny(rows)) return null;
   return (
-    <View style={[s.card, style ?? {}]} wrap={false}>
+    <View style={[s.card, { fontSize: 8.5 }, style ?? {}]} wrap={false}>
       <Text style={{ fontWeight: 'bold', color: C.navy, marginBottom: 5 }}>{title}</Text>
       {rows.map(([k, v]) => <KV key={k} k={k} v={v} w={86} />)}
     </View>
@@ -177,10 +178,16 @@ function numbered(data: ReportData): NumberedSection[] {
 
 function CoverPage({ data }: { data: ReportData }) {
   const k = data.inspection;
-  const address = [data.building?.address, data.building?.postal].filter(Boolean).join(', ');
+  const fag = disciplineLabel(data.installation.discipline);
+  const clean = (v: string | null | undefined) => (v ?? '').replace(/\s+,/g, ',').trim();
+  const address = [clean(data.building?.address), clean(data.building?.postal)].filter(Boolean).join(', ');
+  // Unngå «Vardevegen 9, Vardevegen 9, …» når bygget heter det samme som adressen
+  const object = [clean(data.building?.name), address].filter(Boolean)
+    .filter((v, i, a) => !(i === 1 && a[0] && v.toLowerCase().startsWith(a[0].toLowerCase()))).join(', ');
+  const title = k.title?.trim() || fag;
   const facts: [string, string | null | undefined][] = [
     ['KUNDE', data.customer?.name],
-    ['KONTROLLOBJEKT', [data.building?.name, address].filter(Boolean).join(', ')],
+    ['KONTROLLOBJEKT', object],
     ['ANLEGG', data.installation.name],
     ['KONTROLLDATO', reportDate(data)],
     ['RAPPORTNUMMER', reportNo(data)],
@@ -189,10 +196,10 @@ function CoverPage({ data }: { data: ReportData }) {
   return (
     <Page size="A4" style={s.coverPage}>
       {data.cover ? <Image src={data.cover} style={s.coverPhoto} /> : <View style={s.coverNoPhoto} />}
-      <View style={s.coverBand} />
-      <View style={s.coverBandText}>
-        <Text style={s.coverKicker}>KONTROLLRAPPORT{k.isSelfCheck ? ' · EGENKONTROLL' : ''}</Text>
-        <Text style={s.coverTitle}>{disciplineLabel(data.installation.discipline)}{k.title && k.title.toLowerCase() !== disciplineLabel(data.installation.discipline).toLowerCase() ? ` – ${k.title}` : ''}</Text>
+      <View style={s.coverBand}>
+        <Text style={s.coverKicker}>KONTROLLRAPPORT · {fag.toUpperCase()}{k.isSelfCheck ? ' · EGENKONTROLL' : ''}</Text>
+        <Text style={s.coverTitle}>{title}</Text>
+        {data.customer?.name && <Text style={s.coverSub}>{data.customer.name}</Text>}
       </View>
       <View style={s.coverFacts}>
         {facts.filter(([, v]) => v).map(([label, v]) => (
@@ -204,7 +211,7 @@ function CoverPage({ data }: { data: ReportData }) {
       </View>
       <View style={s.coverFooter}>
         <View>
-          {data.org.logo ? <Image src={data.org.logo} style={{ width: 160, height: 40, objectFit: 'contain', objectPosition: 'left' }} /> : <Text style={s.logoText}>{data.org.name}</Text>}
+          {data.org.logo ? <Image src={data.org.logo} style={{ width: 170, height: 42, objectFit: 'contain', objectPosition: 'left' }} /> : <Text style={s.logoText}>{data.org.name}</Text>}
         </View>
         <View>
           {[data.org.address, data.org.phone, data.org.email].filter(Boolean).map((v) => <Text key={v} style={[s.small, { textAlign: 'right' }]}>{v}</Text>)}
@@ -253,7 +260,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
         </View>
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <InfoCard style={{ flex: 1 }} title="Oppdragsgiver" rows={[
           ['Navn', c?.name], ['Org.nr.', c?.orgNo], ['Adresse', c?.address], ['Kontakt', c?.contactName], ['Telefon', c?.contactPhone], ['E-post', c?.contactEmail],
         ]} />
@@ -261,7 +268,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
           ['Navn', org.name], ['Org.nr.', org.orgNo], ['Adresse', org.address], ['Telefon', org.phone], ['E-post', org.email],
         ]} />
       </View>
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <InfoCard style={{ flex: 1 }} title="Kontrollobjekt" rows={[
           ['Bygg', b?.name], ['Adresse', b?.address], ['Postnr./sted', b?.postal], ['Gnr./bnr.', b?.gnrBnr],
           ['Anlegg', i.name], ['Fabrikat', [i.manufacturer, i.model].filter(Boolean).join(' ')], ['Installert', i.installedYear], ['Plassering', i.location],

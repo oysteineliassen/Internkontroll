@@ -65,7 +65,7 @@ export function InspectionPage() {
         <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
-        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header }, tab: { color: C.onHeaderDim } }} color="white">
+        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header }, tab: { color: C.onHeaderDim } }} color={C.accent}>
           <Tabs.List grow>
             <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
             <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length}</Tabs.Tab>

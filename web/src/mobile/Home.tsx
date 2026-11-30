@@ -47,7 +47,7 @@ export function HomePage({ userId }: { userId: string }) {
       top={<>
         <DarkHeader title={org ?? 'Internkontroll'} left={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => setMenu(true)} aria-label="Meny"><IconMenu2 /></ActionIcon>} />
         {!utbedrer ? (
-          <Tabs value={active} onChange={(v) => { setTab(v ?? 'kontroller'); sessionStorage.setItem('m.tab', v ?? 'kontroller'); }} bg="white">
+          <Tabs value={active} color={C.accent} onChange={(v) => { setTab(v ?? 'kontroller'); sessionStorage.setItem('m.tab', v ?? 'kontroller'); }} bg="white">
             <Tabs.List grow>
               <Tabs.Tab value="kontroller" fw={600}>Kontroller {inspections.length}</Tabs.Tab>
               <Tabs.Tab value="tiltak" fw={600}>Tiltak {deviations.length + openOrders}</Tabs.Tab>

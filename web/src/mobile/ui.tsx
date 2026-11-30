@@ -10,7 +10,7 @@ import { downloadOne } from '../offline/sync';
 import type { LocalAttachment } from '../offline/repo';
 
 export const C = {
-  header: '#1E2B37', onHeader: '#FFFFFF', onHeaderDim: '#B8C4CE', page: '#F5F7FA', line: '#E6EAEF',
+  header: '#232326', accent: '#E30613', onHeader: '#FFFFFF', onHeaderDim: '#BDBDC4', page: '#F5F7FA', line: '#E6EAEF',
   ok: '#2E7D32', avvik: '#C62828', ia: '#616161', ik: '#B9770E', obs: '#2E86C1', anb: '#7D3C98', maling: '#138D75', group: '#EEF1F5',
 };
 
@@ -28,7 +28,7 @@ export function Screen({ top, bottom, children }: { top: ReactNode; bottom?: Rea
 /** Mørk topplinje (som i Norik). */
 export function DarkHeader({ title, onBack, left, right }: { title: string; onBack?: () => void; left?: ReactNode; right?: ReactNode }) {
   return (
-    <Group h={56} px={8} gap={6} wrap="nowrap" style={{ background: C.header, color: C.onHeader, paddingTop: 'env(safe-area-inset-top)' }}>
+    <Group h={56} px={8} gap={6} wrap="nowrap" style={{ background: C.header, color: C.onHeader, paddingTop: 'env(safe-area-inset-top)', borderBottom: `2px solid ${C.accent}` }}>
       {onBack ? <ActionIcon variant="transparent" c="white" size="lg" onClick={onBack} aria-label="Tilbake"><IconArrowLeft /></ActionIcon> : left}
       <Text fw={600} size="lg" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} pl={onBack || left ? 0 : 8}>{title}</Text>
       {right}

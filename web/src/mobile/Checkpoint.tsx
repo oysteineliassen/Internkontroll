@@ -66,7 +66,7 @@ export function CheckpointPage() {
         <PhotoStrip photos={photos} onAdd={locked ? undefined : (f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError)}
           onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
       </Box>
-      <Tabs value={tab} onChange={(v) => setTab(v ?? 'tiltak')} bg="white">
+      <Tabs value={tab} color={C.accent} onChange={(v) => setTab(v ?? 'tiltak')} bg="white">
         <Tabs.List grow>
           <Tabs.Tab value="tiltak">Tiltak {deviations.length}</Tabs.Tab>
           <Tabs.Tab value="malinger">Målinger {measurements.length}</Tabs.Tab>
