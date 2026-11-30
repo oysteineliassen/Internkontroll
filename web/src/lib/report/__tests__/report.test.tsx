@@ -69,6 +69,14 @@ export const fixture: ReportData = {
   previousOpen: [
     dev({ id: 'd0', number: 7, title: 'Manglende merking av sløyfer i sentral', severity: 1, inspection_id: 'gammel', created_at: '2025-11-02T10:00:00Z', due_date: '2026-03-01', description: 'Registrert ved forrige årskontroll.' }),
   ],
+  carryover: {
+    previousDate: '2025-11-02T10:00:00Z', total: 3, checkedNow: 1, stillNot: 1,
+    byResult: {
+      r1: { comment: 'Journal ikke tilgjengelig', dates: ['2025-11-02T10:00:00Z'] },
+      r7: { comment: 'Alarmmottak stengt', dates: ['2025-11-02T10:00:00Z', '2024-11-05T10:00:00Z'] },
+      r9: { comment: null, dates: ['2025-11-02T10:00:00Z'] },
+    },
+  },
   recentlyClosed: [
     dev({ id: 'd9', number: 5, title: 'Sirene i trapp B defekt', severity: 2, status: 'lukket', closed_at: '2026-06-02T10:00:00Z', inspection_id: 'gammel',
       actions: [{ performedAt: '2026-06-02T10:00:00Z', by: 'Øystein Eliassen', comment: 'Sirene byttet og testet.', newStatus: 'lukket', photos: [] }] }),

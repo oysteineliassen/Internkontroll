@@ -55,6 +55,8 @@ export const localSource: ReportSource = {
   lastCompleted: async (instId, except) => alive(await rows<Inspection>('inspections', 'installation_id', instId))
     .filter((i) => i.id !== except && i.status === 'fullfort' && i.completed_at)
     .map((i) => i.completed_at!).sort().pop() ?? null,
+  inspectionsOn: async (id) => alive(await rows<Inspection>('inspections', 'installation_id', id)),
+  resultsOf: async (ids) => (ids.length ? alive((await db().t('inspection_results').where('inspection_id').anyOf(ids).toArray()).map((x) => strip<InspectionResult>(x))) : []),
   actions: async (ids) => {
     const set = new Set(ids);
     return alive(await rows<DeviationAction>('deviation_actions')).filter((a) => set.has(a.deviation_id)).sort((a, b) => a.performed_at.localeCompare(b.performed_at));

@@ -40,6 +40,11 @@ export interface ReportData {
   previousOpen: ReportDeviation[];
   /** Avvik på anlegget som er lukket siden forrige kontroll (ikke fra denne kontrollen). */
   recentlyClosed?: ReportDeviation[];
+  /** «Ikke kontrollert» ved forrige kontroll (FG-790 4.1.3). byResult: resultat-id på denne kontrollen → info. */
+  carryover?: {
+    previousDate: string; total: number; checkedNow: number; stillNot: number;
+    byResult: Record<string, { comment: string | null; dates: string[] }>;
+  } | null;
   /** Utfylte vedlegg (tomme er utelatt). rowDeviations: rad-id → avviks-id. */
   forms: ReportForm[];
   /** Opplastede bilder på kontrollen («Last opp fil»). PDF-er flettes inn bakerst i generate.ts. */

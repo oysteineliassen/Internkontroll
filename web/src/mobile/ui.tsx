@@ -213,3 +213,23 @@ function BigPhoto({ a }: { a: LocalAttachment }) {
 export function Empty({ children }: { children: ReactNode }) {
   return <Text c="dimmed" ta="center" p="xl" size="sm">{children}</Text>;
 }
+
+/** Merke på sjekkpunkt som ikke ble kontrollert ved forrige kontroll (rødt når det har skjedd flere ganger på rad). */
+export function CarryTag({ times }: { times: number }) {
+  const red = times >= 2;
+  return (
+    <Text span size="xs" fw={600} px={6} py={1} style={{ borderRadius: 4, display: 'inline-block', color: red ? C.avvik : C.ik, background: red ? '#FDECEC' : '#FFF6E5' }}>
+      {red ? `Ikke kontrollert ${times} ganger på rad` : 'Ikke kontrollert sist'}
+    </Text>
+  );
+}
+
+/** Filterknapp (pille). */
+export function Chip({ active, color = C.header, onClick, children }: { active: boolean; color?: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <UnstyledButton onClick={onClick} px={10} py={4} fz="xs"
+      style={{ borderRadius: 14, border: `1px solid ${active ? color : C.line}`, background: active ? color : 'white', color: active ? 'white' : undefined }}>
+      {children}
+    </UnstyledButton>
+  );
+}

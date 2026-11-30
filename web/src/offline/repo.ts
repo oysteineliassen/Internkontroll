@@ -154,20 +154,22 @@ export async function setUnansweredOk(list: Local<InspectionResult>[]): Promise<
 const titleFor = (kind: string) => (kind === 'anbefaling' ? 'Ny anbefaling' : kind === 'observasjon' ? 'Ny observasjon' : 'Nytt avvik');
 
 /** Avvik/anbefaling/observasjon fra sjekkpunkt. Avvik setter punktet til «Avvik». */
-export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avvik' | 'anbefaling' | 'observasjon' = 'avvik'): Promise<string> {
+/** [opts.keepResult]: behold svaret på punktet (f.eks. «Ikke kontrollert»); title/action/severity overstyrer malens forslag. */
+export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avvik' | 'anbefaling' | 'observasjon' = 'avvik',
+  opts: { keepResult?: boolean; title?: string; action?: string | null; severity?: number | null } = {}): Promise<string> {
   const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
   if (!insp) throw new Error('Kontrollen finnes ikke');
   const item = r.checklist_item_id ? ((await db().t('checklist_items').get(r.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined;
   const id = newId();
   await write(async (now) => {
-    if (kind === 'avvik') await save('inspection_results', { ...r, result: 'avvik' }, now);
+    if (kind === 'avvik' && !opts.keepResult) await save('inspection_results', { ...r, result: 'avvik' }, now);
     await save('deviations', {
       id, org_id: r.org_id, installation_id: insp.installation_id, inspection_id: insp.id, inspection_result_id: r.id,
-      title: (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text,
+      title: opts.title ?? (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text,
       description: [r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
         r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
-      action_text: kind === 'avvik' ? item?.default_deviation_action ?? null : null,
-      kind, severity: kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
+      action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
+      kind, severity: opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
       created_by: requireUserId(), created_at: now,
     }, now);
   });

@@ -1,14 +1,15 @@
-import { ActionIcon, Box, Group, Modal, SegmentedControl, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Group, Modal, SegmentedControl, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronRight, IconCircleMinus, IconDownload, IconEye, IconGauge,
   IconQuestionMark, IconThumbUp,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { categoryOf, CATEGORIES, statusLabel } from '../lib/labels';
+import { carriedFor } from '../lib/carryover';
+import { categoryOf, CATEGORIES, fmtDate, statusLabel } from '../lib/labels';
 import type { Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, saveResult } from '../offline/repo';
-import { usePhotos, useRow, useRows } from './data';
+import { useCarryover, usePhotos, useRow, useRows } from './data';
 import { measurementText } from './Measurement';
 import { ActionMenu, BottomBar, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
 import { notifyError, notifyOk } from './util';
@@ -27,6 +28,10 @@ export function CheckpointPage() {
   const [menu, setMenu] = useState(false);
   const [importing, setImporting] = useState(false);
   const [tab, setTab] = useState<string>('tiltak');
+  const carry = useCarryover(r?.inspection_id);
+  const [askIk, setAskIk] = useState(false);
+  const [reason, setReason] = useState('');
+  const [rev, setRev] = useState(0);
   const [openCamera, cameraInput] = useFilePicker((f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError));
 
   if (r === undefined) return null;
@@ -36,7 +41,29 @@ export function CheckpointPage() {
   const prev = siblings[index - 1];
   const next = siblings[index + 1];
   const go = (target?: { id: string }) => target && nav(`/m/punkt/${target.id}`, { replace: true });
-  const setResult = (value: string | null) => saveResult({ ...r, result: value as InspectionResult['result'] }).catch(notifyError);
+  const carried = carriedFor(carry, r);
+  const save = (value: string | null) => saveResult({ ...r, result: value as InspectionResult['result'] }).catch(notifyError);
+  // «Ikke kontrollert» spør alltid om årsak (forhåndsutfylt fra forrige kontroll)
+  const setResult = (value: string | null) => {
+    if (value === 'ik' && r.result !== 'ik') { setReason(r.comment ?? carried?.comment ?? ''); setAskIk(true); return Promise.resolve(); }
+    return save(value);
+  };
+  const saveIk = async (withDeviation: boolean) => {
+    setAskIk(false);
+    try {
+      const next = { ...r, result: 'ik' as const, comment: reason.trim() || null };
+      await saveResult(next);
+      setRev((x) => x + 1);
+      if (withDeviation) {
+        const dId = await createDeviationFrom(next, 'avvik', {
+          keepResult: true, severity: null,
+          title: `Ikke kontrollert ved ${(carried?.dates.length ?? 0) + 1} kontroller på rad: ${r.item_text}`,
+          action: 'Gi tilgang slik at punktet kan kontrolleres',
+        });
+        nav(`/m/avvik/${dId}`);
+      }
+    } catch (e) { notifyError(e); }
+  };
   const newDeviation = (kind: 'avvik' | 'anbefaling' | 'observasjon') => createDeviationFrom(r, kind).then((dId) => nav(`/m/avvik/${dId}`)).catch(notifyError);
 
   return (
@@ -58,11 +85,19 @@ export function CheckpointPage() {
         <Text fw={600} ta="center">{r.item_text}</Text>
         {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
       </Stack>
+      {carried && (
+        <Box mx={12} mt={12} p={10} style={{ borderLeft: `4px solid ${C.ik}`, background: '#FFF6E5', borderRadius: 6 }}>
+          <Text size="xs" fw={700} c={C.ik} tt="uppercase">Ikke kontrollert ved forrige kontroll</Text>
+          <Text size="sm">{fmtDate(carried.dates[0])}{carry?.performedByName ? ` · ${carry.performedByName}` : ''}</Text>
+          {carried.comment && <Text size="sm">«{carried.comment}»</Text>}
+          {carried.dates.length > 1 && <Text size="sm" fw={600} c={C.avvik}>Også ikke kontrollert {carried.dates.slice(1).map(fmtDate).join(', ')}</Text>}
+        </Box>
+      )}
       <Box p={12}>
         <SegmentedControl fullWidth disabled={locked} value={r.result ?? ''} color={r.result === 'avvik' ? 'red' : r.result === 'ok' ? 'green' : 'gray'}
           onChange={(v) => void setResult(v === r.result ? null : v)}
           data={[{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }, { value: 'ik', label: 'Ikke k.' }]} />
-        <Texts key={r.id} r={r} locked={locked} />
+        <Texts key={`${r.id}:${rev}`} r={r} locked={locked} />
         <PhotoStrip photos={photos} onAdd={locked ? undefined : (f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError)}
           onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
       </Box>
@@ -107,6 +142,19 @@ export function CheckpointPage() {
         { label: 'Ikke aktuelt', icon: IconCircleMinus, color: C.ia, disabled: locked, divider: true, onClick: () => void setResult('ia') },
         { label: 'Ikke kontrollert', icon: IconQuestionMark, color: C.ik, disabled: locked, onClick: () => void setResult('ik') },
       ]} />
+      <Modal opened={askIk} onClose={() => setAskIk(false)} title="Ikke kontrollert" centered>
+        {carried && (
+          <Text size="sm" c={C.avvik} fw={600} mb="xs">
+            Punktet ble heller ikke kontrollert {carried.dates.map(fmtDate).join(', ')}. Dette blir {carried.dates.length + 1}. gang på rad – vurder å registrere et avvik.
+          </Text>
+        )}
+        <Textarea label="Årsak (f.eks. rom låst, ikke tilgang)" autosize minRows={2} data-autofocus value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setAskIk(false)}>Avbryt</Button>
+          {carried && <Button color="red" variant="light" onClick={() => void saveIk(true)}>Lagre og registrer avvik</Button>}
+          <Button color="dark" onClick={() => void saveIk(false)}>Lagre</Button>
+        </Group>
+      </Modal>
       <Modal opened={importing} onClose={() => setImporting(false)} title="Importer målinger fra sjekkpunkt" centered>
         {(() => {
           const list = siblings.filter((s) => s.id !== id && allMeasurements.some((m) => m.inspection_result_id === s.id));

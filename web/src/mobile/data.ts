@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { Building, Customer, Deviation, Inspection, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
 import type { Local, LocalAttachment } from '../offline/repo';
+import { buildCarryover, priorInspections } from '../lib/carryover';
 
 const db = () => localDb();
 const alive = <T extends { deleted_at?: string | null }>(l: T[]) => l.filter((x) => x.deleted_at == null);
@@ -129,7 +130,22 @@ export function useTable<T>(table: string) {
 export const usePhotos = (index: string, value: string | null | undefined) =>
   useRows<LocalAttachment>('attachments', index, value, (a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
 
-export const usePlace = (installationId: string | null | undefined) => useLiveQuery(() => placeOf(installationId), [installationId]);
+/** «Ikke kontrollert» fra forrige kontroll på samme anlegg (se lib/carryover). */
+export const useCarryover = (inspectionId: string | null | undefined) =>
+  useLiveQuery(async () => {
+    if (!inspectionId) return null;
+    const i = (await db().t('inspections').get(inspectionId)) as unknown as Inspection | undefined;
+    if (!i) return null;
+    const onInst = (await db().t('inspections').where('installation_id').equals(i.installation_id).toArray()) as unknown as Inspection[];
+    const prior = priorInspections(i, onInst);
+    if (!prior.length) return { ...buildCarryover([], []), performedByName: null };
+    const results = (await db().t('inspection_results').where('inspection_id').anyOf(prior.map((p) => p.id)).toArray()) as unknown as InspectionResult[];
+    const c = buildCarryover(prior, results);
+    const by = c.previous?.performedBy ? ((await db().t('profiles').get(c.previous.performedBy)) as unknown as Profile | undefined) : undefined;
+    return { ...c, performedByName: by ? by.full_name || by.email || null : null };
+  }, [inspectionId]);
+
+export const usePlace =(installationId: string | null | undefined) => useLiveQuery(() => placeOf(installationId), [installationId]);
 
 /** Ventende endringer og bilder (synk-merket). */
 export const usePending = () =>

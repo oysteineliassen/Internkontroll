@@ -294,6 +294,14 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
       <View style={s.card} wrap={false}>
         <StatusLine label="DENNE KONTROLLEN" title={ctrl[0]} text={[ctrl[1], ctrlParts].filter(Boolean).join(' ')} color={ctrl[2]} />
         <StatusLine label="ÅPNE AVVIK" title={devTitle} text={devText} color={devColor} />
+        {data.carryover && data.carryover.total > 0 && (() => {
+          const co = data.carryover;
+          const unanswered = co.total - co.checkedNow - co.stillNot;
+          return <StatusLine label="FORRIGE KONTROLL" color={co.stillNot ? C.avvik : unanswered ? C.ik : C.ok}
+            title={`Ikke kontrollert sist (${d(co.previousDate)}): ${co.total} punkt${co.total === 1 ? '' : 'er'}`}
+            text={[`Kontrollert nå: ${co.checkedNow}`, co.stillNot && `fortsatt ikke kontrollert: ${co.stillNot}`, unanswered && `ikke besvart: ${unanswered}`]
+              .filter(Boolean).join(' · ') + '.'} />;
+        })()}
         {priority.length > 0 && (
           <View style={{ paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: C.line }}>
             <Text style={{ fontSize: 7.5, color: C.dim, marginBottom: 3 }}>FØLG OPP FØRST</Text>
@@ -401,6 +409,12 @@ function ChecklistPage({ data, sections }: { data: ReportData; sections: Numbere
                   <Lines text={r.item_text} />
                   {r.regulation_ref && <Text style={s.small}>Henvisning: {r.regulation_ref}</Text>}
                   {r.comment && <Lines text={`Merknad: ${r.comment}`} style={s.small} />}
+                  {(() => {
+                    const co = data.carryover?.byResult[r.id];
+                    if (!co) return null;
+                    if (r.result === 'ik') return <Text style={[s.small, { color: C.avvik }]}>Ikke kontrollert {co.dates.length + 1} ganger på rad – også {co.dates.map(d).join(' og ')}.</Text>;
+                    return <Text style={[s.small, { color: C.ik }]}>Ikke kontrollert ved forrige kontroll{r.result ? ' – kontrollert nå' : ''}.</Text>;
+                  })()}
                   {r.deviationNumbers.length > 0 && <Text style={[s.small, { color: C.avvik }]}>Se avvik nr. {r.deviationNumbers.join(', ')}</Text>}
                 </View>
                 {hasMeas && (

@@ -5,6 +5,7 @@ import { BUCKET, supabase } from '../supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement,
 } from '../types';
+import { buildCarryover, carriedFor, carryoverSummary, priorInspections } from '../carryover';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
 /** Last ned bilde og skaler ned (rapporten trenger ikke full oppløsning). */
@@ -37,6 +38,9 @@ export interface ReportSource {
   measurements(inspectionId: string): Promise<InspectionMeasurement[]>;
   /** Fullføringstidspunkt for forrige fullførte kontroll på anlegget (ekskl. denne). */
   lastCompleted(installationId: string, exceptInspectionId: string): Promise<string | null>;
+  /** Alle kontroller på anlegget (for videreføring av «Ikke kontrollert»). */
+  inspectionsOn(installationId: string): Promise<Inspection[]>;
+  resultsOf(inspectionIds: string[]): Promise<InspectionResult[]>;
   actions(deviationIds: string[]): Promise<DeviationAction[]>;
   attachments(column: string, ids: string[]): Promise<Attachment[]>;
   cover(buildingId: string): Promise<Attachment | null>;
@@ -63,6 +67,8 @@ export const onlineSource: ReportSource = {
   lastCompleted: async (instId, except) => (await q<{ completed_at: string | null }[]>(supabase.from('inspections').select('completed_at')
     .eq('installation_id', instId).eq('status', 'fullfort').neq('id', except).is('deleted_at', null)
     .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null,
+  inspectionsOn: (id) => q<Inspection[]>(supabase.from('inspections').select('*').eq('installation_id', id).is('deleted_at', null)),
+  resultsOf: (ids) => (ids.length ? q<InspectionResult[]>(supabase.from('inspection_results').select('*').in('inspection_id', ids).is('deleted_at', null)) : Promise.resolve([])),
   actions: (ids) => (ids.length ? q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', ids).is('deleted_at', null).order('performed_at')) : Promise.resolve([])),
   attachments: (col, ids) => (ids.length ? q<Attachment[]>(supabase.from('attachments').select('*').in(col, ids).is('deleted_at', null).order('created_at')) : Promise.resolve([])),
   cover: async (bId) => (await q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', bId)
@@ -117,6 +123,13 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
   const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status === 'lukket' && x.closed_at
     && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
   const reportDevs = [...thisDevs, ...previous, ...closedSince];
+  // «Ikke kontrollert» ved forrige kontroll
+  const prior = priorInspections(k, await src.inspectionsOn(inst.id));
+  const carry = buildCarryover(prior, await src.resultsOf(prior.map((p) => p.id)));
+  const carryover = carry.previous && carry.items.size ? {
+    previousDate: carry.previous.completedAt, ...carryoverSummary(carry, results),
+    byResult: Object.fromEntries(results.flatMap((r) => { const c = carriedFor(carry, r); return c ? [[r.id, c]] : []; })),
+  } : null;
   const actions = await src.actions(reportDevs.map((x) => x.id));
 
   const avvikResultIds = results.filter((r) => r.result === 'avvik').map((r) => r.id);
@@ -216,6 +229,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     deviations: thisDevs.map(toReportDev),
     previousOpen: previous.map(toReportDev),
     recentlyClosed: closedSince.map(toReportDev),
+    carryover,
     forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({
       title: f.title, kind: f.kind, definition: f.definition, data: f.data,
       rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),

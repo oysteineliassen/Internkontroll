@@ -7,14 +7,15 @@ import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
-import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDateTime, plannedLabel } from '../lib/labels';
+import { carriedFor, type Carryover } from '../lib/carryover';
+import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, plannedLabel } from '../lib/labels';
 import type { Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
 import {
   addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
 } from '../offline/repo';
 import { syncNow } from '../offline/sync';
-import { useCard, useRows, useTable } from './data';
-import { ActionMenu, BottomBar, C, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
+import { useCard, useCarryover, useRows, useTable } from './data';
+import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk, notifySync } from './util';
 import { measurementText } from './Measurement';
 
@@ -39,6 +40,8 @@ export function InspectionPage() {
   const [completing, setCompleting] = useState(false);
   const [summary, setSummary] = useState('');
   const [addingForm, setAddingForm] = useState(false);
+  const [filter, setFilter] = useState<'alle' | 'sist' | 'ubesvart'>('alle');
+  const carry = useCarryover(id);
 
   if (card === undefined) return null;
   if (card === null) return <Screen top={<DarkHeader title="Kontroll" onBack={() => nav(-1)} />}><Empty>Fant ikke kontrollen</Empty></Screen>;
@@ -51,7 +54,9 @@ export function InspectionPage() {
   deviations.filter((d) => d.inspection_result_id && d.kind === 'avvik').forEach((d) => devByResult.set(d.inspection_result_id!, (devByResult.get(d.inspection_result_id!) ?? 0) + 1));
   const measByResult = new Map<string, number>();
   measurements.filter((m) => m.inspection_result_id).forEach((m) => measByResult.set(m.inspection_result_id!, (measByResult.get(m.inspection_result_id!) ?? 0) + 1));
-  const shown = results.filter((r) => !q.trim() || r.item_text.toLowerCase().includes(q.trim().toLowerCase()));
+  const fromLast = results.filter((r) => carriedFor(carry, r));
+  const shown = results.filter((r) => (!q.trim() || r.item_text.toLowerCase().includes(q.trim().toLowerCase()))
+    && (filter === 'alle' || (filter === 'ubesvart' ? r.result == null : !!carriedFor(carry, r))));
   const groups = new Map<string, Local<InspectionResult>[]>();
   shown.forEach((r) => { const k = r.section?.trim() || NO_GROUP; groups.set(k, [...(groups.get(k) ?? []), r]); });
 
@@ -105,8 +110,22 @@ export function InspectionPage() {
             <CounterTile count={measurements.length} label="Målinger" icon={IconGauge} color={C.maling} onClick={() => setTab('malinger')} />
           </Group>
         </Box>
+        {fromLast.length > 0 && !completed && (
+          <Box m={12} mb={0} p={12} style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
+            <Text size="sm" fw={700} c="#5a3d00">{fromLast.length} {fromLast.length === 1 ? 'punkt' : 'punkter'} ble ikke kontrollert sist ({fmtDate(carry?.previous?.completedAt)})</Text>
+            <Text size="sm" c="#5a3d00">Disse bør kontrolleres nå. Trykk «Fra sist» for å se bare dem.</Text>
+          </Box>
+        )}
+        {results.length > 0 && (
+          <Group gap={6} px={12} py={10}>
+            <Chip active={filter === 'alle'} onClick={() => setFilter('alle')}>Alle ({results.length})</Chip>
+            {fromLast.length > 0 && <Chip active={filter === 'sist'} color={C.ik} onClick={() => setFilter('sist')}>Fra sist ({fromLast.length})</Chip>}
+            <Chip active={filter === 'ubesvart'} onClick={() => setFilter('ubesvart')}>Ubesvart ({results.length - answered})</Chip>
+          </Group>
+        )}
         {results.length === 0 && <Empty>Kontrollen har ingen sjekkpunkter.</Empty>}
-        <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult}
+        {results.length > 0 && shown.length === 0 && <Empty>Ingen punkter i dette utvalget.</Empty>}
+        <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
           onToggle={(r) => run(() => saveResult({ ...r, result: r.result === 'ok' ? null : 'ok' }))}
           onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
       </>}
@@ -208,8 +227,8 @@ export function PlaceStrip({ card, onClick }: { card: NonNullable<ReturnType<typ
   );
 }
 
-function Checklist({ groups, locked, devByResult, measByResult, onToggle, onGroupOk, onOpen }: {
-  groups: Map<string, Local<InspectionResult>[]>; locked: boolean; devByResult: Map<string, number>; measByResult: Map<string, number>;
+function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle, onGroupOk, onOpen }: {
+  groups: Map<string, Local<InspectionResult>[]>; locked: boolean; devByResult: Map<string, number>; measByResult: Map<string, number>; carry: Carryover | null | undefined;
   onToggle: (r: Local<InspectionResult>) => void; onGroupOk: (l: Local<InspectionResult>[]) => void; onOpen: (r: Local<InspectionResult>) => void;
 }) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
@@ -227,10 +246,14 @@ function Checklist({ groups, locked, devByResult, measByResult, onToggle, onGrou
         {!collapsed.includes(section) && list.map((r) => {
           const d = devByResult.get(r.id) ?? 0;
           const m = measByResult.get(r.id) ?? 0;
+          const carried = carriedFor(carry, r);
+          // Teller med denne kontrollen hvis punktet heller ikke er kontrollert nå
+          const times = carried ? carried.dates.length + (r.result === 'ik' ? 1 : 0) : 0;
           return (
             <Row key={r.id} pl={20} onClick={() => onOpen(r)}>
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <Text>{r.item_text}</Text>
+                {carried && <CarryTag times={times} />}
                 {(d > 0 || m > 0 || r.comment) && (
                   <Group gap={10} mt={2}>
                     {d > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{d}</Text></Group>}
