@@ -38,6 +38,8 @@ export interface ReportData {
   measurements: InspectionMeasurement[];
   deviations: ReportDeviation[];
   previousOpen: ReportDeviation[];
+  /** Avvik på anlegget som er lukket siden forrige kontroll (ikke fra denne kontrollen). */
+  recentlyClosed?: ReportDeviation[];
   /** Utfylte vedlegg (tomme er utelatt). rowDeviations: rad-id → avviks-id. */
   forms: ReportForm[];
   /** Opplastede bilder på kontrollen («Last opp fil»). PDF-er flettes inn bakerst i generate.ts. */

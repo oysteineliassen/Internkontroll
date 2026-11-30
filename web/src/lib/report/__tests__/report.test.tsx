@@ -69,6 +69,10 @@ export const fixture: ReportData = {
   previousOpen: [
     dev({ id: 'd0', number: 7, title: 'Manglende merking av sløyfer i sentral', severity: 1, inspection_id: 'gammel', created_at: '2025-11-02T10:00:00Z', due_date: '2026-03-01', description: 'Registrert ved forrige årskontroll.' }),
   ],
+  recentlyClosed: [
+    dev({ id: 'd9', number: 5, title: 'Sirene i trapp B defekt', severity: 2, status: 'lukket', closed_at: '2026-06-02T10:00:00Z', inspection_id: 'gammel',
+      actions: [{ performedAt: '2026-06-02T10:00:00Z', by: 'Øystein Eliassen', comment: 'Sirene byttet og testet.', newStatus: 'lukket', photos: [] }] }),
+  ],
   forms: [
     { title: 'Brannalarmsentral', kind: 'fields', rowDeviations: {}, rowPhotos: {},
       definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'tom', label: 'Tomt felt', type: 'text' }, { key: 'risikoklasse', label: 'Byggets risikoklasse', type: 'select' }] },

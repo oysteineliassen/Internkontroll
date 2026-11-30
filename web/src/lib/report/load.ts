@@ -68,7 +68,13 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
   const thisDevs = devs.filter((x) => x.inspection_id === inspectionId);
   const previous = devs.filter((x) => x.inspection_id !== inspectionId && x.status !== 'lukket'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));
-  const reportDevs = [...thisDevs, ...previous];
+  // Utbedret siden forrige kontroll: lukket etter at forrige fullførte kontroll på anlegget ble avsluttet
+  const prevDone = (await q<{ completed_at: string | null }[]>(supabase.from('inspections').select('completed_at')
+    .eq('installation_id', inst.id).eq('status', 'fullfort').neq('id', inspectionId).is('deleted_at', null)
+    .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null;
+  const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status === 'lukket' && x.closed_at
+    && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
+  const reportDevs = [...thisDevs, ...previous, ...closedSince];
   const actions = reportDevs.length
     ? await q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', reportDevs.map((x) => x.id)).is('deleted_at', null).order('performed_at'))
     : [];
@@ -164,6 +170,7 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     measurements,
     deviations: thisDevs.map(toReportDev),
     previousOpen: previous.map(toReportDev),
+    recentlyClosed: closedSince.map(toReportDev),
     forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({
       title: f.title, kind: f.kind, definition: f.definition, data: f.data,
       rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),
