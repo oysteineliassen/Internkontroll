@@ -1,14 +1,18 @@
 import dayjs from 'dayjs';
-import { loadPdfAppendices, loadReportData } from './load';
+import { loadPdfAppendices, loadReportData, type ReportSource } from './load';
 
 /** Lager PDF i nettleseren og laster den ned. Biblioteket lastes først ved bruk (holder resten av siden rask). */
-export async function downloadInspectionReport(inspectionId: string): Promise<void> {
+/**
+ * [source]: nettsiden henter fra Supabase; mobilappen fra telefonens lokale database (virker uten nett).
+ * Opplastede PDF-er flettes bare inn når de hentes fra Supabase.
+ */
+export async function downloadInspectionReport(inspectionId: string, source?: ReportSource): Promise<void> {
   const [{ pdf }, { ReportDocument, registerReportFonts }, regular, bold, data] = await Promise.all([
     import('@react-pdf/renderer'),
     import('./ReportDocument'),
     import('dejavu-fonts-ttf/ttf/DejaVuSans.ttf?url'),
     import('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf?url'),
-    loadReportData(inspectionId),
+    loadReportData(inspectionId, source),
   ]);
   registerReportFonts(regular.default, bold.default);
   const { createElement } = await import('react');
@@ -16,7 +20,7 @@ export async function downloadInspectionReport(inspectionId: string): Promise<vo
   let blob = await pdf(doc).toBlob();
 
   // Opplastede PDF-er («Last opp fil») legges bakerst i rapporten
-  const appendices = await loadPdfAppendices(inspectionId);
+  const appendices = source ? [] : await loadPdfAppendices(inspectionId);
   if (appendices.length) {
     const { PDFDocument } = await import('pdf-lib');
     const merged = await PDFDocument.load(await blob.arrayBuffer());

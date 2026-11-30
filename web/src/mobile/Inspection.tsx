@@ -1,8 +1,9 @@
 import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
-  IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+  IconFileTypePdf, IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
 } from '@tabler/icons-react';
+import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
@@ -144,7 +145,8 @@ export function InspectionPage() {
         { label: 'Ny observasjon', icon: IconEye, color: C.obs, disabled: locked, onClick: () => newDeviation('observasjon') },
         { label: 'Ny måling', icon: IconGauge, color: C.maling, disabled: locked, onClick: () => nav(`/m/maling?inspectionId=${id}`) },
         { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: locked, onClick: () => setAddingForm(true) },
-        { label: 'Detaljer og forsidebilde', icon: IconCamera, divider: true, onClick: () => nav(`/m/detaljer/${id}`) },
+        { label: 'Last ned rapport (PDF)', icon: IconFileTypePdf, divider: true, onClick: () => void downloadReport(id) },
+        { label: 'Detaljer og forsidebilde', icon: IconCamera, onClick: () => nav(`/m/detaljer/${id}`) },
         { label: 'Synkroniser', icon: IconRefresh, onClick: async () => notifySync(await syncNow()) },
       ]} />
 
@@ -244,4 +246,16 @@ function Checklist({ groups, locked, devByResult, measByResult, onToggle, onGrou
       </Box>
     );
   })}</>;
+}
+
+/** PDF-rapport laget på telefonen fra lokale data (virker uten nett). */
+async function downloadReport(inspectionId: string) {
+  const nid = notifications.show({ loading: true, autoClose: false, withCloseButton: false, position: 'top-center', message: 'Lager rapport …' });
+  try {
+    const [{ downloadInspectionReport }, { localSource }] = await Promise.all([import('../lib/report/generate'), import('../offline/report')]);
+    await downloadInspectionReport(inspectionId, localSource);
+    notifications.update({ id: nid, loading: false, autoClose: 2500, color: 'green', message: 'Rapporten er laget' });
+  } catch (e) {
+    notifications.update({ id: nid, loading: false, autoClose: 5000, color: 'red', message: e instanceof Error ? e.message : String(e) });
+  }
 }

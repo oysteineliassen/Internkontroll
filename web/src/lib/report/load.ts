@@ -8,7 +8,7 @@ import type {
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
 /** Last ned bilde og skaler ned (rapporten trenger ikke full oppløsning). */
-async function toDataUrl(url: string, maxSide: number, keepPng = false): Promise<string | null> {
+export async function toDataUrl(url: string, maxSide: number, keepPng = false): Promise<string | null> {
   try {
     const blob = await (await fetch(url)).blob();
     const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
@@ -24,41 +24,79 @@ async function toDataUrl(url: string, maxSide: number, keepPng = false): Promise
   }
 }
 
-async function photosFor(attachments: Attachment[]): Promise<Map<string, ReportPhoto>> {
-  const images = attachments.filter((a) => a.mime_type.startsWith('image/'));
-  const out = new Map<string, ReportPhoto>();
-  if (!images.length) return out;
-  const { data } = await supabase.storage.from(BUCKET).createSignedUrls(images.map((a) => a.storage_path), 600);
-  const urls = new Map((data ?? []).map((d) => [d.path, d.signedUrl]));
-  await Promise.all(images.map(async (a) => {
-    const url = urls.get(a.storage_path);
-    const src = url ? await toDataUrl(url, 1000) : null;
-    if (src) out.set(a.id, { src, caption: a.caption });
-  }));
-  return out;
+/** Datakilde for rapporten: Supabase (nettsiden) eller telefonens lokale database (mobilappen). */
+export interface ReportSource {
+  inspection(id: string): Promise<Inspection>;
+  organization(id: string): Promise<Organization>;
+  installation(id: string): Promise<InstallationWithPlace>;
+  customer(id: string): Promise<Customer | null>;
+  building(id: string): Promise<Building>;
+  results(inspectionId: string): Promise<InspectionResult[]>;
+  profiles(): Promise<Profile[]>;
+  deviationsForInstallation(installationId: string): Promise<Deviation[]>;
+  measurements(inspectionId: string): Promise<InspectionMeasurement[]>;
+  /** Fullføringstidspunkt for forrige fullførte kontroll på anlegget (ekskl. denne). */
+  lastCompleted(installationId: string, exceptInspectionId: string): Promise<string | null>;
+  actions(deviationIds: string[]): Promise<DeviationAction[]>;
+  attachments(column: string, ids: string[]): Promise<Attachment[]>;
+  cover(buildingId: string): Promise<Attachment | null>;
+  forms(inspectionId: string): Promise<InspectionForm[]>;
+  formsByIds(ids: string[]): Promise<InspectionForm[]>;
+  documents(inspectionId: string): Promise<Attachment[]>;
+  /** Bilde som data-URL, nedskalert til maxSide (null hvis det ikke finnes). */
+  image(a: Attachment, maxSide: number): Promise<string | null>;
+  logo(path: string | null): Promise<string | null>;
 }
 
-const ATT = (col: string, ids: string[]) =>
-  ids.length ? q<Attachment[]>(supabase.from('attachments').select('*').in(col, ids).is('deleted_at', null).order('created_at')) : Promise.resolve([] as Attachment[]);
+
+/** Supabase-kilde (nettsiden). */
+export const onlineSource: ReportSource = {
+  inspection: (id) => q<Inspection>(supabase.from('inspections').select('*').eq('id', id).single()),
+  organization: (id) => q<Organization>(supabase.from('organizations').select('*').eq('id', id).single()),
+  installation: (id) => q<InstallationWithPlace>(supabase.from('installations').select(PLACE_SELECT).eq('id', id).single()),
+  customer: (id) => q<Customer>(supabase.from('customers').select('*').eq('id', id).single()),
+  building: (id) => q<Building>(supabase.from('buildings').select('*').eq('id', id).single()),
+  results: (id) => q<InspectionResult[]>(supabase.from('inspection_results').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order')),
+  profiles: () => q<Profile[]>(supabase.from('profiles').select('*')),
+  deviationsForInstallation: (id) => q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', id).is('deleted_at', null).order('number')),
+  measurements: (id) => q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order')),
+  lastCompleted: async (instId, except) => (await q<{ completed_at: string | null }[]>(supabase.from('inspections').select('completed_at')
+    .eq('installation_id', instId).eq('status', 'fullfort').neq('id', except).is('deleted_at', null)
+    .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null,
+  actions: (ids) => (ids.length ? q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', ids).is('deleted_at', null).order('performed_at')) : Promise.resolve([])),
+  attachments: (col, ids) => (ids.length ? q<Attachment[]>(supabase.from('attachments').select('*').in(col, ids).is('deleted_at', null).order('created_at')) : Promise.resolve([])),
+  cover: async (bId) => (await q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', bId)
+    .eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)))[0] ?? null,
+  forms: (id) => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order').order('created_at')),
+  formsByIds: (ids) => (ids.length ? q<InspectionForm[]>(supabase.from('inspection_forms').select('*').in('id', ids)) : Promise.resolve([])),
+  documents: (id) => q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', id).eq('kind', 'dokument').is('deleted_at', null).order('created_at')),
+  image: async (a, max) => {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(a.storage_path, 600);
+    return data?.signedUrl ? toDataUrl(data.signedUrl, max) : null;
+  },
+  logo: async (path) => {
+    if (!path) return null;
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600);
+    return data?.signedUrl ? toDataUrl(data.signedUrl, 600, true) : null;
+  },
+};
 
 /**
  * Henter alt til rapporten.
  * Valg (avklart): alle sjekkpunkter · avvik fra kontrollen + åpne avvik fra før på anlegget ·
  * bilder kun på avvik (inkl. bilder på sjekkpunktet avviket kom fra) · forsidebilde per bygg.
  */
-export async function loadReportData(inspectionId: string): Promise<ReportData> {
-  const k = await q<Inspection & { installations: InstallationWithPlace }>(
-    supabase.from('inspections').select(`*, installations(${PLACE_SELECT})`).eq('id', inspectionId).single(),
-  );
-  const inst = k.installations;
+export async function loadReportData(inspectionId: string, src: ReportSource = onlineSource): Promise<ReportData> {
+  const k = await src.inspection(inspectionId);
+  const inst = await src.installation(k.installation_id);
   const [org, customer, building, results, profiles, devs, measurements] = await Promise.all([
-    q<Organization>(supabase.from('organizations').select('*').eq('id', k.org_id).single()),
-    inst.buildings?.customer_id ? q<Customer>(supabase.from('customers').select('*').eq('id', inst.buildings.customer_id).single()) : null,
-    q<Building>(supabase.from('buildings').select('*').eq('id', inst.building_id).single()),
-    q<InspectionResult[]>(supabase.from('inspection_results').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order')),
-    q<Profile[]>(supabase.from('profiles').select('*')),
-    q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', inst.id).is('deleted_at', null).order('number')),
-    q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order')),
+    src.organization(k.org_id),
+    inst.buildings?.customer_id ? src.customer(inst.buildings.customer_id) : Promise.resolve(null),
+    src.building(inst.building_id),
+    src.results(inspectionId),
+    src.profiles(),
+    src.deviationsForInstallation(inst.id),
+    src.measurements(inspectionId),
   ]);
   const name = (id: string | null) => {
     const p = profiles.find((x) => x.id === id);
@@ -69,33 +107,36 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
   const previous = devs.filter((x) => x.inspection_id !== inspectionId && x.status !== 'lukket'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));
   // Utbedret siden forrige kontroll: lukket etter at forrige fullførte kontroll på anlegget ble avsluttet
-  const prevDone = (await q<{ completed_at: string | null }[]>(supabase.from('inspections').select('completed_at')
-    .eq('installation_id', inst.id).eq('status', 'fullfort').neq('id', inspectionId).is('deleted_at', null)
-    .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null;
+  const prevDone = await src.lastCompleted(inst.id, inspectionId);
   const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status === 'lukket' && x.closed_at
     && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
   const reportDevs = [...thisDevs, ...previous, ...closedSince];
-  const actions = reportDevs.length
-    ? await q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', reportDevs.map((x) => x.id)).is('deleted_at', null).order('performed_at'))
-    : [];
+  const actions = await src.actions(reportDevs.map((x) => x.id));
 
   const avvikResultIds = results.filter((r) => r.result === 'avvik').map((r) => r.id);
   const [resultAtt, devAtt, actionAtt] = await Promise.all([
-    ATT('inspection_result_id', avvikResultIds),
-    ATT('deviation_id', reportDevs.map((x) => x.id)),
-    ATT('deviation_action_id', actions.map((a) => a.id)),
+    src.attachments('inspection_result_id', avvikResultIds),
+    src.attachments('deviation_id', reportDevs.map((x) => x.id)),
+    src.attachments('deviation_action_id', actions.map((a) => a.id)),
   ]);
-  const coverAtt = (await q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', inst.building_id)
-    .eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)))[0];
+  const coverAtt = await src.cover(inst.building_id);
+  const photosFor = async (atts: Attachment[], max = 1000) => {
+    const out = new Map<string, ReportPhoto>();
+    await Promise.all(atts.filter((a) => a.mime_type.startsWith('image/')).map(async (a) => {
+      const img = await src.image(a, max).catch(() => null);
+      if (img) out.set(a.id, { src: img, caption: a.caption });
+    }));
+    return out;
+  };
   const photos = await photosFor([...resultAtt, ...devAtt, ...actionAtt]);
   const pick = (atts: Attachment[], pred: (a: Attachment) => boolean) =>
     atts.filter(pred).map((a) => photos.get(a.id)).filter((p): p is ReportPhoto => !!p);
 
   const resultText = new Map(results.map((r) => [r.id, r.item_text]));
-  const forms = await q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order').order('created_at'));
+  const forms = await src.forms(inspectionId);
   // Avvik kan også peke på rader i vedlegg fra tidligere kontroller
   const formIds = [...new Set(reportDevs.map((x) => x.form_id).filter((x): x is string => !!x))].filter((fid) => !forms.some((f) => f.id === fid));
-  const otherForms = formIds.length ? await q<InspectionForm[]>(supabase.from('inspection_forms').select('*').in('id', formIds)) : [];
+  const otherForms = await src.formsByIds(formIds);
   const formById = new Map([...forms, ...otherForms].map((f) => [f.id, f]));
   const rowInfo = (x: Deviation): ReportDeviation['formRow'] => {
     const f = x.form_id ? formById.get(x.form_id) : undefined;
@@ -103,19 +144,19 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     if (!f || !row) return null;
     return { formTitle: f.title, values: fieldsOf(f.kind, f.definition).map((c): [string, string] => [c.label, displayValue(c, row.values[c.key])]).filter(([, v]) => v) };
   };
-  const docs = await q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', inspectionId).eq('kind', 'dokument').is('deleted_at', null).order('created_at'));
-  const formAtt = forms.length ? await q<Attachment[]>(supabase.from('attachments').select('*').in('inspection_form_id', forms.map((f) => f.id)).is('deleted_at', null).order('created_at')) : [];
+  const docs = await src.documents(inspectionId);
+  const formAtt = await src.attachments('inspection_form_id', forms.map((f) => f.id));
   const formPhotos = await photosFor(formAtt);
   const rowPhotosOf = (formId: string) => {
     const out: Record<string, ReportPhoto[]> = {};
-    // IR-bilde først, så foto (som i Norik: IR-bilde + foto per termografipunkt)
+    // IR-bilde først, så foto (IR-bilde + foto per termografipunkt)
     for (const a of [...formAtt].filter((x) => x.inspection_form_id === formId).sort((x, y) => (x.kind === 'ir' ? 0 : 1) - (y.kind === 'ir' ? 0 : 1))) {
       const p = formPhotos.get(a.id);
       if (p && a.form_row_id) (out[a.form_row_id] ??= []).push({ ...p, caption: a.kind === 'ir' ? 'IR' : 'Foto' });
     }
     return out;
   };
-  const docPhotos = await photosFor(docs.filter((a) => a.mime_type.startsWith('image/')));
+  const docPhotos = await photosFor(docs);
   const toReportDev = (x: Deviation): ReportDeviation => ({
     ...x,
     responsibleName: name(x.responsible_profile_id),
@@ -132,12 +173,10 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     })),
   });
 
-  const signed = async (path: string | null | undefined, max: number, png = false) => {
-    if (!path) return null;
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600);
-    return data?.signedUrl ? toDataUrl(data.signedUrl, max, png) : null;
-  };
-  const [logo, cover] = await Promise.all([signed(org.logo_path, 600, true), signed(coverAtt?.storage_path, 1600)]);
+  const [logo, cover] = await Promise.all([
+    src.logo(org.logo_path).catch(() => null),
+    coverAtt ? src.image(coverAtt, 1600).catch(() => null) : Promise.resolve(null),
+  ]);
   const person = (id: string | null): ReportPerson | null => {
     const p = profiles.find((x) => x.id === id);
     return p ? { name: p.full_name || p.email || 'Ukjent', certificate: p.certificate_no, phone: p.phone, email: p.email } : null;
