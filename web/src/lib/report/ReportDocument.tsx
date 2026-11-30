@@ -17,8 +17,7 @@ import type { InspectionMeasurement } from '../types';
  *   5. Avvikslogg og tiltaksplan – ett kort per avvik med bilder; deretter åpne avvik fra tidligere kontroller
  *   6. Utbedret siden forrige kontroll
  *   7. Merknader og målinger
- *   8. Erklæring og underskrift
- *   9. Dokumenter (opplastede bilder). Opplastede PDF-er flettes inn bakerst (generate.ts).
+ *   8. Dokumenter (opplastede bilder). Opplastede PDF-er flettes inn bakerst (generate.ts).
  * «UTKAST» på skrå over alle sider når kontrollen ikke er fullført.
  */
 
@@ -249,6 +248,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
             <KV k="Konklusjon" v={k.conclusion} />
             <KV k="Formål" v={k.purpose} />
             <KV k="Kommentar" v={k.comment} />
+            <KV k="Erklæring" v={k.declaration} />
           </View>
         </View>
       </View>
@@ -581,30 +581,6 @@ function NotesPage({ data, sections }: { data: ReportData; sections: NumberedSec
   );
 }
 
-// ------------------------------------------------------------------ 8. erklæring
-
-function SignaturePage({ data }: { data: ReportData }) {
-  const k = data.inspection;
-  return (
-    <ContentPage data={data}>
-      <Text style={s.h1}>Erklæring</Text>
-      <View style={s.card} wrap={false}>
-        <Lines text={k.declaration ?? `Kontrollen er utført i henhold til ${k.regulationLevel ?? 'gjeldende forskrifter og normer'}. Resultatet gjelder anlegget slik det var på kontrolltidspunktet.`} />
-        <View style={{ flexDirection: 'row', marginTop: 40, gap: 30 }}>
-          <View style={{ flex: 1, borderTopWidth: 0.75, borderTopColor: C.text, paddingTop: 4 }}>
-            <Text>{personText(k.performedBy) ?? 'Kontrollør'}</Text>
-            <Text style={s.small}>Kontrollør · {reportDate(data)}</Text>
-          </View>
-          <View style={{ flex: 1, borderTopWidth: 0.75, borderTopColor: C.text, paddingTop: 4 }}>
-            <Text>{data.customer?.contactName ?? ' '}</Text>
-            <Text style={s.small}>For oppdragsgiver (mottatt)</Text>
-          </View>
-        </View>
-      </View>
-    </ContentPage>
-  );
-}
-
 function DocumentsPage({ data }: { data: ReportData }) {
   return (
     <ContentPage data={data}>
@@ -627,7 +603,6 @@ export function ReportDocument({ data }: { data: ReportData }) {
       <DeviationLogPage data={data} codeOf={codeOf} />
       <ClosedPage data={data} />
       <NotesPage data={data} sections={sections} />
-      <SignaturePage data={data} />
       {data.documents.length > 0 && <DocumentsPage data={data} />}
     </Document>
   );
