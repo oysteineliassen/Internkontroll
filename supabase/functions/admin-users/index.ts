@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
 
   if (body.action === 'create') {
     const email = String(body.email ?? '').trim().toLowerCase();
-    const role = body.role === 'admin' ? 'admin' : 'tekniker';
+    const role = ['admin', 'utbedrer'].includes(body.role) ? body.role : 'tekniker';
     if (!email.includes('@')) return json({ error: 'Ugyldig e-post' }, 400);
     const password = body.password ? String(body.password) : crypto.randomUUID() + crypto.randomUUID();
     if (password.length < 8) return json({ error: 'Passordet må ha minst 8 tegn' }, 400);

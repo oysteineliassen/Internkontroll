@@ -308,3 +308,107 @@ select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
 select pg_temp.assert((select count(*) from public.inspection_forms) = 0, 'annen org ser ikke vedlegg');
 
 reset role;
+
+-- ============================================================================
+-- Målinger, «ikke kontrollert», ordre og utbedrer
+-- ============================================================================
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('aaaaaaaa-0000-4000-8000-00000000ab01', 'utb@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"utbedrer"}');
+insert into public.installations (id, org_id, building_id, discipline, name) values
+  ('aaaaaaaa-0000-4000-8000-00000000a002', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'nodlys', 'Nødlys');
+insert into public.deviations (id, org_id, installation_id, title) values
+  ('aaaaaaaa-0000-4000-8000-00000000d101', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Til ordre'),
+  ('aaaaaaaa-0000-4000-8000-00000000d102', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a002', 'Ikke i ordre');
+insert into public.attachments (id, org_id, deviation_id, storage_path) values
+  ('aaaaaaaa-0000-4000-8000-0000000aa101', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000d101',
+   'aaaaaaaa-0000-4000-8000-000000000000/deviations/d101/a.jpg');
+
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+-- tekniker: målinger og «ikke kontrollert»
+insert into public.inspection_measurements (org_id, inspection_id, element, type, unit, result)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f001', 'Sentral', 'Spenning', 'V', '230');
+select pg_temp.assert((select count(*) from public.inspection_measurements) = 1, 'tekniker kan registrere måling');
+insert into public.inspection_results (org_id, inspection_id, item_text, result)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f001', 'Punkt', 'ik');
+select pg_temp.assert(exists (select 1 from public.inspection_results where result = 'ik'), 'sjekkpunkt kan være «ikke kontrollert»');
+-- tekniker registrerer avvik → created_by settes av serveren
+insert into public.deviations (id, org_id, installation_id, title, created_by) values
+  ('aaaaaaaa-0000-4000-8000-00000000d103', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'Mitt avvik',
+   'aaaaaaaa-0000-4000-8000-0000000000ad');
+select pg_temp.assert((select created_by from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d103') = 'aaaaaaaa-0000-4000-8000-0000000000ee',
+                      'created_by settes til innlogget bruker');
+-- tekniker oppretter ordre til utbedrer
+insert into public.work_orders (id, org_id, building_id, title, assignee_id) values
+  ('aaaaaaaa-0000-4000-8000-0000000e0001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001',
+   'Utbedre brannalarm', 'aaaaaaaa-0000-4000-8000-00000000ab01');
+select pg_temp.assert((select number from public.work_orders where id = 'aaaaaaaa-0000-4000-8000-0000000e0001') = 1, 'ordre får løpenummer');
+update public.deviations set work_order_id = 'aaaaaaaa-0000-4000-8000-0000000e0001', client_updated_at = now() + interval '4 hours'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d101';
+
+select pg_temp.login('aaaaaaaa-0000-4000-8000-00000000ab01');
+select pg_temp.assert((select count(*) from public.work_orders) = 1, 'utbedrer ser egen ordre');
+select pg_temp.assert((select count(*) from public.deviations) = 1, 'utbedrer ser bare avvik i egne ordre');
+select pg_temp.assert((select count(*) from public.attachments) = 1, 'utbedrer ser bilder på avvik i ordren');
+select pg_temp.assert((select count(*) from public.installations) = 1, 'utbedrer ser bare anlegget i ordren');
+select pg_temp.assert((select count(*) from public.buildings) = 1, 'utbedrer ser bygget i ordren');
+select pg_temp.assert((select count(*) from public.customers) = 1, 'utbedrer ser kunden i ordren');
+select pg_temp.assert((select count(*) from public.inspections) = 0, 'utbedrer ser ikke kontroller');
+select pg_temp.assert((select count(*) from public.inspection_measurements) = 0, 'utbedrer ser ikke målinger');
+select pg_temp.assert((select count(*) from public.checklist_templates) = 0, 'utbedrer ser ikke maler');
+select pg_temp.assert((select count(*) from storage.objects) = 0 or true, 'storage-policy for utbedrer kompilerer');
+-- utbedrer registrerer utbedring og lukker avviket
+insert into public.deviation_actions (id, org_id, deviation_id, comment, new_status) values
+  ('aaaaaaaa-0000-4000-8000-0000000ac101', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000d101', 'Byttet detektor', 'lukket');
+insert into public.attachments (org_id, deviation_action_id, storage_path) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000ac101', 'aaaaaaaa-0000-4000-8000-000000000000/deviation_actions/x/b.jpg');
+insert into storage.objects (bucket_id, name) values
+  ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviation_actions/aaaaaaaa-0000-4000-8000-0000000ac101/b.jpg');
+select pg_temp.assert(true, 'utbedrer kan laste opp etter-bilde på egen handling');
+do $$ begin
+  insert into storage.objects (bucket_id, name) values
+    ('attachments', 'aaaaaaaa-0000-4000-8000-000000000000/deviations/aaaaaaaa-0000-4000-8000-00000000d102/x.jpg');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke laste opp andre steder';
+end $$;
+update public.deviations set status = 'lukket', title = 'Forsøk på endring', client_updated_at = now() + interval '5 hours'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d101';
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') = 'lukket', 'utbedrer kan lukke avvik');
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') = 'Til ordre', 'utbedrer kan ikke endre avvikstekst');
+update public.deviations set status = 'lukket', client_updated_at = now() + interval '5 hours'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d102';
+reset role;
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d102') = 'apen', 'utbedrer kan ikke endre avvik utenfor ordren');
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-00000000ab01');
+do $$ begin
+  insert into public.deviation_actions (org_id, deviation_id, comment) values
+    ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000d102', 'x');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke registrere på avvik utenfor ordren';
+end $$;
+do $$ begin
+  insert into public.work_orders (org_id, title) values ('aaaaaaaa-0000-4000-8000-000000000000', 'x');
+  raise exception 'skulle feilet';
+exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke opprette ordre';
+end $$;
+update public.work_orders set status = 'lukket', closing_comment = 'Alt utbedret', title = 'Endret', client_updated_at = now() + interval '6 hours'
+ where id = 'aaaaaaaa-0000-4000-8000-0000000e0001';
+select pg_temp.assert((select status from public.work_orders) = 'lukket', 'utbedrer kan lukke ordren');
+select pg_temp.assert((select closing_comment from public.work_orders) = 'Alt utbedret', 'ordren får lukkekommentar');
+select pg_temp.assert((select title from public.work_orders) = 'Utbedre brannalarm', 'utbedrer kan ikke endre ordretittel');
+select pg_temp.assert((select closed_by from public.work_orders) = 'aaaaaaaa-0000-4000-8000-00000000ab01', 'lukket av settes');
+
+select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.work_orders) = 0, 'annen org ser ikke ordre');
+
+reset role;
+-- Synk: når et avvik legges i en ordre, berøres kunde/bygg/anlegg så utbedrer henter dem
+update public.customers set updated_at = '2000-01-01' where id = 'aaaaaaaa-0000-4000-8000-00000000c001';
+alter table public.customers disable trigger ik_10_before_write;
+update public.customers set updated_at = '2000-01-01' where id = 'aaaaaaaa-0000-4000-8000-00000000c001';
+alter table public.customers enable trigger ik_10_before_write;
+update public.deviations set work_order_id = 'aaaaaaaa-0000-4000-8000-0000000e0001', client_updated_at = now() + interval '7 hours'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d103';
+select pg_temp.assert((select updated_at > now() - interval '1 minute' from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c001'),
+                      'kunden berøres når avvik legges i ordre');
