@@ -1,0 +1,114 @@
+import { Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { IconCamera, IconLock } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { CATEGORIES, categoryOf, categoryPatch, fmtDateTime, STATUSES, statusLabel, type CategoryValue } from '../lib/labels';
+import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
+import { addPhoto, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
+import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
+import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
+import { notifyError, notifyOk } from './util';
+
+/** Avvik: felt kan endres til første synk (deretter bare på web); utbedring/status kan alltid registreres. */
+export function DeviationPage({ userId }: { userId: string }) {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const stored = useRow<Local<Deviation>>('deviations', id);
+  const place = usePlace(stored?.installation_id);
+  const actions = useRows<Local<DeviationAction>>('deviation_actions', 'deviation_id', id, (a, b) => b.performed_at.localeCompare(a.performed_at)) ?? [];
+  const before = usePhotos('deviation_id', id) ?? [];
+  const profiles = useTable<Profile>('profiles') ?? [];
+  const me = profiles.find((p) => p.id === userId);
+  const utbedrer = me?.role === 'utbedrer';
+  const [draft, setDraft] = useState<Local<Deviation> | null>(null);
+  const [acting, setActing] = useState(false);
+  useEffect(() => { if (stored && (!draft || draft.id !== stored.id)) setDraft(stored); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (stored === undefined) return null;
+  if (stored === null || !draft) return <Screen top={<DarkHeader title="Avvik" onBack={() => nav(-1)} />}><Empty>Fant ikke avviket</Empty></Screen>;
+  const locked = isLocked(stored) || utbedrer;
+  const d = locked ? stored : draft;
+  const set = (patch: Partial<Deviation>) => setDraft({ ...draft, ...patch });
+  const staff = profiles.filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const changed = JSON.stringify(draft) !== JSON.stringify(stored);
+  const kindName = d.kind === 'anbefaling' ? 'Anbefaling' : d.kind === 'observasjon' ? 'Observasjon' : 'Avvik';
+
+  return (
+    <Screen top={<DarkHeader title={`${kindName} ${d.number != null ? `#${d.number}` : '(ny)'}`} onBack={() => nav(-1)}
+      right={!locked && changed ? <Button variant="transparent" c="white" onClick={() => saveDeviation(draft).then(() => notifyOk('Lagret')).catch(notifyError)}>Lagre</Button> : undefined} />}>
+      <Stack p={12} gap="sm">
+        <Box p={12} bg="white" style={{ borderRadius: 12 }}>
+          <Text fw={600}>Status: {statusLabel(stored.status)}</Text>
+          {stored.closed_at && <Text size="sm">Lukket {fmtDateTime(stored.closed_at)}</Text>}
+          <Text size="xs" c="dimmed">{[place?.customer?.name, place?.building?.name, place?.installation?.name].filter(Boolean).join(' › ')}</Text>
+          {locked
+            ? <Group gap={4} mt={4}><IconLock size={14} /><Text size="xs">{utbedrer ? 'Du kan registrere utbedring og endre status.' : 'Synket – kan kun endres på web. Du kan registrere utbedring og endre status her.'}</Text></Group>
+            : <Text size="xs" c="dimmed" mt={4}>Ikke synket – kan endres fritt til du synkroniserer.</Text>}
+          <Button mt="sm" color="dark" onClick={() => setActing(true)}>Registrer utbedring / endre status</Button>
+        </Box>
+        <TextInput label="Tittel" required disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
+        <Textarea label="Beskrivelse" autosize minRows={2} disabled={locked} value={d.description ?? ''} onChange={(e) => set({ description: e.currentTarget.value || null })} />
+        <Textarea label="Foreslått tiltak" autosize minRows={1} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
+        <TextInput label="Lokasjon" disabled={locked} value={d.location ?? ''} onChange={(e) => set({ location: e.currentTarget.value || null })} />
+        <Select label="Kategori" disabled={locked} allowDeselect={false} value={categoryOf(d)} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
+          onChange={(v) => v && set(categoryPatch(v as CategoryValue))} comboboxProps={{ withinPortal: true }} />
+        {!utbedrer && <>
+          <NumberInput label="Kostnadsestimat (kr)" disabled={locked} hideControls decimalSeparator="," value={d.cost_estimate ?? ''} onChange={(v) => set({ cost_estimate: v === '' ? null : Number(v) })} />
+          <Select label="Ansvarlig (bruker)" disabled={locked} clearable data={staff} value={d.responsible_profile_id} onChange={(v) => set({ responsible_profile_id: v })} comboboxProps={{ withinPortal: true }} />
+          <TextInput label="Ansvarlig (fritekst, f.eks. kundens driftsleder)" disabled={locked} value={d.responsible_text ?? ''} onChange={(e) => set({ responsible_text: e.currentTarget.value || null })} />
+          <TextInput label="Frist" type="date" disabled={locked} value={d.due_date ?? ''} onChange={(e) => set({ due_date: e.currentTarget.value || null })} />
+        </>}
+        {!locked && changed && <Button color="dark" onClick={() => saveDeviation(draft).then(() => notifyOk('Lagret')).catch(notifyError)}>Lagre</Button>}
+
+        <Text fw={600} c={C.header} mt="sm">Bilder (før)</Text>
+        <PhotoStrip photos={before} onAdd={locked ? undefined : (f) => addPhoto({ table: 'deviations', id }, f).catch(notifyError)}
+          onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
+
+        <Text fw={600} c={C.header} mt="sm">Utbedringer og historikk</Text>
+        {actions.length === 0 && <Text size="sm" c="dimmed">Ingen registrerte utbedringer</Text>}
+        {actions.map((a) => <ActionCard key={a.id} a={a} who={profiles.find((p) => p.id === a.performed_by)} />)}
+      </Stack>
+      <ActionModal opened={acting} onClose={() => setActing(false)} status={stored.status}
+        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(false); notifyOk('Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
+    </Screen>
+  );
+}
+
+function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
+  const photos = usePhotos('deviation_action_id', a.id) ?? [];
+  return (
+    <Box p={12} bg="white" style={{ borderRadius: 12 }}>
+      <Text size="xs" c="dimmed">{fmtDateTime(a.performed_at)} · {who?.full_name || who?.email || 'Ukjent'}</Text>
+      {a.new_status && <Text size="sm" fw={600}>Status → {statusLabel(a.new_status)}</Text>}
+      {a.comment && <Text size="sm">{a.comment}</Text>}
+      {photos.length > 0 && <PhotoStrip photos={photos} />}
+    </Box>
+  );
+}
+
+function ActionModal({ opened, onClose, status, onSave }: {
+  opened: boolean; onClose: () => void; status: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: File[]) => void;
+}) {
+  const [comment, setComment] = useState('');
+  const [newStatus, setNewStatus] = useState<DeviationStatus>(status);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [open, input] = useFilePicker((f) => setPhotos((p) => [...p, f]));
+  useEffect(() => { if (opened) { setComment(''); setNewStatus(status); setPhotos([]); } }, [opened, status]);
+  const can = comment.trim() !== '' || newStatus !== status || photos.length > 0;
+  return (
+    <Modal opened={opened} onClose={onClose} title="Registrer utbedring" centered>
+      {input}
+      <Stack>
+        <Textarea label="Hva er gjort?" autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+        <Select label="Ny status" allowDeselect={false} value={newStatus} data={STATUSES.map((s) => ({ value: s.value, label: s.label }))}
+          onChange={(v) => v && setNewStatus(v as DeviationStatus)} comboboxProps={{ withinPortal: true }} />
+        <Group><Button variant="default" leftSection={<IconCamera size={16} />} onClick={open}>Ta bilde (etter)</Button><Text size="sm">{photos.length} bilde(r)</Text></Group>
+        {newStatus === 'lukket' && <Alert color="green" p="xs">Avviket lukkes når du lagrer.</Alert>}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Avbryt</Button>
+          <Button color="dark" disabled={!can} onClick={() => onSave(comment, newStatus !== status ? newStatus : null, photos)}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

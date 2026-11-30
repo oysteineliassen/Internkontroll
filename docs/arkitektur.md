@@ -373,3 +373,35 @@ Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en k
   - Bilder kan lastes opp i mappen til en handling som ikke er synket ennå.
   - Når et avvik legges i en ordre, «berøres» rader slik at utførende henter dem ved neste synk.
 - **Appen etter oppdatering:** Etter oppdatering til database v4 hentes `inspections` og `deviations` på nytt én gang, slik at de nye kolonnene fylles.
+
+## 8. Mobilappen som PWA (erstatter Android-/iPhone-appen)
+
+Mobilappen er nå en del av nettsiden: adressen `…/Internkontroll/#/m`, lagt på hjemskjermen. Én kodebase (React) for nett og mobil. Oppdateringer kommer automatisk: GitHub Pages publiserer, service workeren laster ned ny versjon, og appen viser «Ny versjon – Oppdater».
+
+- **Virker uten nett:**
+  - Service workeren (vite-plugin-pwa/workbox) cacher hele appen.
+  - Innloggingen leses fra nettleserens lagring, uten nettverkskall.
+  - Alle data ligger i IndexedDB (Dexie, `web/src/offline/localdb.ts`). Tabellene speiler Supabase 1:1. Lokale felt starter med `_`: `_dirty`, `_v`, `_err`, og for vedlegg `_file`, `_attempts`, `_next`, `_terr`. Bildene ligger som Blob i tabellen `files`.
+- **Synk:** Synkmotoren (`web/src/offline/engine.ts`) er en direkte port av Kotlin-motoren, med samme regler:
+  - Filer lastes opp før metadata.
+  - Push skjer i FK-rekkefølge, og rader avvist av LWW hentes på nytt (serveren vinner, konflikten logges).
+  - `_v` beskytter mot endringer gjort mens push pågår.
+  - En avvist rad isoleres uten å stoppe resten.
+  - Pull går sidevis med 2 minutters overlapp, og cursor skrives i samme transaksjon som radene.
+  - Backoff ved opplasting: 30 s til 1 t, maks 10 forsøk.
+  - Synk skjer kun manuelt. Testene ligger i `web/src/offline/__tests__`, med fake-indexeddb.
+- **Låste avvik:** Mobilappen sender `x-ik-client: pwa`, og serveren låser synkede avvik (migrasjon 14).
+- **Skrivevei:** `web/src/offline/repo.ts` har samme forretningsregler som Android-appen. Det gjelder:
+  - start av kontroll (sjekkpunkter og vedlegg)
+  - planlagt kontroll, fullfør og gjenåpne
+  - svar og «alle ubesvarte OK»
+  - avvik fra sjekkpunkt og fra rad i vedlegg
+  - lås etter synk
+  - utbedring med status og bilder
+  - målinger og «importer fra sjekkpunkt»
+  - ordre
+  - bilder: komprimert lokalt (≤ 2000 px, JPEG 80 %) og lagt i kø
+- **Skjermer** (`web/src/mobile`): Norik-oppsettet fra Android-appen, med hjem (Kontroller/Tiltak), kontroll, sjekkpunkt, måling, detaljer, avvik, ordre, vedlegg, kunder/bygg/anlegg og synkstatus.
+- **Ny bruker på enheten:** lokale data tømmes, som i appen. Ved utlogging beholdes dataene.
+- **Lagring:** Appen ber om varig lagring (`navigator.storage.persist`). Synkstatus viser bruk og om varig lagring er på. Data som ikke er synket, går tapt hvis noen sletter nettleserdata manuelt.
+- **Android-appen** fungerer fortsatt, men utvikles ikke videre når PWA-en er tatt i bruk. iPhone-appen (milepæl 3) blir ikke laget.

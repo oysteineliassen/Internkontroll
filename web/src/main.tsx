@@ -20,6 +20,26 @@ import { isPasswordLink, passwordLinkError } from './lib/passwordEmail';
 import { SetPasswordPage } from './pages/SetPassword';
 import './index.css';
 import { UiProvider } from './lib/theme';
+import { useEffect, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
+import { MobileApp } from './mobile/MobileApp';
+import { announceUpdate } from './mobile/Update';
+
+// Service worker (PWA): appen virker uten nett. Ny versjon → «Oppdater» i mobilappen.
+const updateSW = registerSW({ onNeedRefresh: () => announceUpdate(updateSW) });
+
+const isMobileHash = () => window.location.hash.startsWith('#/m');
+
+/** Mobilappen (#/m) virker uten nett og har egen innlogging; resten er nettsiden. */
+function Root({ desktop }: { desktop: React.ReactNode }) {
+  const [mobile, setMobile] = useState(isMobileHash());
+  useEffect(() => {
+    const on = () => setMobile(isMobileHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return mobile ? <HashRouter><MobileApp /></HashRouter> : <>{desktop}</>;
+}
 
 dayjs.locale('nb');
 
@@ -41,14 +61,14 @@ createRoot(document.getElementById('root')!).render(
         <ModalsProvider>
           <Notifications position="top-right" />
           <QueryClientProvider client={queryClient}>
-            {passwordMode ? <SetPasswordPage initialError={linkError} /> : <AuthProvider>
+            {passwordMode ? <SetPasswordPage initialError={linkError} /> : <Root desktop={<AuthProvider>
               <ScopeProvider>
                 {/* HashRouter: fungerer på GitHub Pages uten serveroppsett */}
                 <HashRouter>
                   <App />
                 </HashRouter>
               </ScopeProvider>
-            </AuthProvider>}
+            </AuthProvider>} />}
           </QueryClientProvider>
         </ModalsProvider>
       </DatesProvider>

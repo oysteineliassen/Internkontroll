@@ -1,0 +1,363 @@
+import { compressImage } from '../lib/images';
+import { dataForNewInspection, emptyData, fieldsOf, displayValue, rowSummary } from '../lib/forms';
+import type {
+  Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
+  Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer,
+} from '../lib/types';
+import { type AttachmentRow, localDb, type Row } from './localdb';
+import { nowIso } from './time';
+
+/*
+ * Skrivevei for mobilappen (PWA). Alt lagres lokalt i IndexedDB først (dirty) og sendes
+ * først når brukeren trykker «Synkroniser». Samme forretningsregler som Android-appen.
+ */
+
+export const newId = () => crypto.randomUUID();
+export type Local<T> = T & { _dirty?: 0 | 1; _v?: number; _err?: string | null };
+export type LocalAttachment = Local<Attachment> & { _file?: string; _terr?: string | null };
+
+export const LOCKED_MESSAGE = 'Avviket er synket og kan kun endres på web. Du kan fortsatt registrere utbedring.';
+/** Synket avvik kan ikke endres i mobilappen (bare status via utbedring). */
+export const isLocked = (d: Pick<Deviation, 'updated_at'>) => d.updated_at != null;
+/** Synket bilde kan ikke slettes i mobilappen. */
+export const isSynced = (a: Pick<Attachment, 'updated_at'>) => a.updated_at != null;
+
+const db = () => localDb();
+
+/** Lokal endring: øk versjon, sett dirty og klienttid. Kalles inne i [write]. */
+async function save<T extends { id: string }>(table: string, row: T, now = nowIso()): Promise<T> {
+  const cur = await db().t(table).get(row.id);
+  const saved = { ...row, client_updated_at: now, _dirty: 1, _v: (cur?._v ?? 0) + 1, _err: null } as unknown as Row;
+  await db().t(table).put(saved);
+  return saved as unknown as T;
+}
+
+/** Alle lokale endringer i én transaksjon. */
+export function write<T>(fn: (now: string) => Promise<T>): Promise<T> {
+  const d = db();
+  return d.transaction('rw', d.tables, () => fn(nowIso()));
+}
+
+// ---------------------------------------------------------------- innlogget bruker
+
+let currentUserId: string | null = null;
+export const setCurrentUser = (id: string | null) => { currentUserId = id; };
+export function requireUserId(): string {
+  if (!currentUserId) throw new Error('Ikke innlogget');
+  return currentUserId;
+}
+export async function requireOrgId(): Promise<string> {
+  const p = currentUserId ? await db().t('profiles').get(currentUserId) : undefined;
+  const org = p?.org_id as string | undefined;
+  if (!org) throw new Error('Brukeren er ikke knyttet til en organisasjon ennå. Synkroniser, eller be admin legge deg til.');
+  return org;
+}
+
+// ---------------------------------------------------------------- kunder, bygg, anlegg
+
+export async function saveCustomer(c: Partial<Customer> & { id?: string }) {
+  const orgId = await requireOrgId();
+  return write(async (now) => save('customers', { org_id: orgId, created_at: now, ...c, id: c.id ?? newId() } as Customer, now));
+}
+export async function saveBuilding(b: Partial<Building> & { id?: string; customer_id: string }) {
+  const orgId = await requireOrgId();
+  return write(async (now) => save('buildings', { org_id: orgId, created_at: now, ...b, id: b.id ?? newId() } as Building, now));
+}
+export async function saveInstallation(i: Partial<Installation> & { id?: string; building_id: string }) {
+  const orgId = await requireOrgId();
+  return write(async (now) => save('installations', { org_id: orgId, discipline: 'brannalarm', created_at: now, ...i, id: i.id ?? newId() } as Installation, now));
+}
+
+// ---------------------------------------------------------------- kontroller
+
+/** Vedlegg på ny kontroll: kopi fra forrige kontroll på anlegget, ellers maler merket «legg til automatisk». */
+async function addInitialForms(orgId: string, inspectionId: string, installationId: string, discipline: string, now: string, copyOnly = false) {
+  const previous = (await db().t('inspections').where('installation_id').equals(installationId).toArray())
+    .filter((p) => p.id !== inspectionId && p.deleted_at == null)
+    .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+  for (const p of previous) {
+    const forms = (await db().t('inspection_forms').where('inspection_id').equals(p.id).toArray()).filter((f) => f.deleted_at == null) as unknown as InspectionForm[];
+    if (forms.length) {
+      for (const f of forms) {
+        await save('inspection_forms', {
+          ...stripLocal(f), id: newId(), inspection_id: inspectionId, created_at: now, updated_at: null, updated_by: null,
+          data: dataForNewInspection(f.kind, f.data),
+        }, now);
+      }
+      return forms.length;
+    }
+  }
+  if (copyOnly) return 0;
+  const templates = ((await db().t('form_templates').toArray()) as unknown as FormTemplate[])
+    .filter((t) => t.is_active && t.deleted_at == null && t.auto_add && (t.disciplines.length === 0 || t.disciplines.includes(discipline as never)));
+  for (const t of templates) {
+    await save('inspection_forms', {
+      id: newId(), org_id: orgId, inspection_id: inspectionId, template_id: t.id, title: t.name, kind: t.kind,
+      definition: t.definition, data: emptyData(t.kind), sort_order: t.sort_order, created_at: now,
+    }, now);
+  }
+  return templates.length;
+}
+
+function stripLocal<T extends object>(row: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) if (!k.startsWith('_')) out[k] = v;
+  return out as T;
+}
+
+/** Start ny kontroll: kontroll + alle sjekkpunkter (øyeblikksbilde) + vedlegg i én transaksjon. */
+export async function startInspection(installationId: string, templateId: string): Promise<string> {
+  const orgId = await requireOrgId();
+  const userId = requireUserId();
+  const inst = (await db().t('installations').get(installationId)) as unknown as Installation | undefined;
+  const template = (await db().t('checklist_templates').get(templateId)) as unknown as ChecklistTemplate | undefined;
+  if (!template) throw new Error('Malen finnes ikke lokalt. Synkroniser først.');
+  const items = ((await db().t('checklist_items').where('template_id').equals(templateId).toArray()) as unknown as ChecklistItem[])
+    .filter((i) => i.deleted_at == null).sort((a, b) => a.sort_order - b.sort_order);
+  const id = newId();
+  await write(async (now) => {
+    await save('inspections', {
+      id, org_id: orgId, installation_id: installationId, template_id: templateId, title: template.name,
+      performed_by: userId, started_at: now, status: 'utkast', created_at: now,
+    }, now);
+    for (const it of items) {
+      await save('inspection_results', {
+        id: newId(), org_id: orgId, inspection_id: id, checklist_item_id: it.id, sort_order: it.sort_order, section: it.section,
+        item_text: it.text, regulation_ref: it.regulation_ref, measurement_type: it.measurement_type,
+        measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max, result: null, created_at: now,
+      }, now);
+    }
+    await addInitialForms(orgId, id, installationId, inst?.discipline ?? '', now);
+  });
+  return id;
+}
+
+export const saveInspection = (i: Local<Inspection>) => write((now) => save('inspections', i, now));
+export const startPlanned = (i: Local<Inspection>) =>
+  saveInspection({ ...i, status: 'utkast', started_at: nowIso(), performed_by: i.performed_by ?? requireUserId() });
+export const completeInspection = (i: Local<Inspection>, summary: string | null) =>
+  saveInspection({ ...i, status: 'fullfort', completed_at: nowIso(), summary, started_at: i.started_at ?? nowIso() });
+export const reopenInspection = (i: Local<Inspection>) => saveInspection({ ...i, status: 'utkast', completed_at: null });
+
+export const saveResult = (r: Local<InspectionResult>) => write((now) => save('inspection_results', r, now));
+
+/** «Alle ubesvarte OK». Endrer ikke punkter som er besvart. */
+export async function setUnansweredOk(list: Local<InspectionResult>[]): Promise<number> {
+  const open = list.filter((r) => r.result == null);
+  if (open.length) await write(async (now) => { for (const r of open) await save('inspection_results', { ...r, result: 'ok' }, now); });
+  return open.length;
+}
+
+// ---------------------------------------------------------------- avvik
+
+const titleFor = (kind: string) => (kind === 'anbefaling' ? 'Ny anbefaling' : kind === 'observasjon' ? 'Ny observasjon' : 'Nytt avvik');
+
+/** Avvik/anbefaling/observasjon fra sjekkpunkt. Avvik setter punktet til «Avvik». */
+export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avvik' | 'anbefaling' | 'observasjon' = 'avvik'): Promise<string> {
+  const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
+  if (!insp) throw new Error('Kontrollen finnes ikke');
+  const item = r.checklist_item_id ? ((await db().t('checklist_items').get(r.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined;
+  const id = newId();
+  await write(async (now) => {
+    if (kind === 'avvik') await save('inspection_results', { ...r, result: 'avvik' }, now);
+    await save('deviations', {
+      id, org_id: r.org_id, installation_id: insp.installation_id, inspection_id: insp.id, inspection_result_id: r.id,
+      title: (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text,
+      description: [r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
+        r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
+      action_text: kind === 'avvik' ? item?.default_deviation_action ?? null : null,
+      kind, severity: kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
+      created_by: requireUserId(), created_at: now,
+    }, now);
+  });
+  return id;
+}
+
+export async function createStandaloneDeviation(installationId: string, inspectionId: string | null, kind = 'avvik'): Promise<string> {
+  const orgId = await requireOrgId();
+  const id = newId();
+  await write((now) => save('deviations', {
+    id, org_id: orgId, installation_id: installationId, inspection_id: inspectionId, kind, title: titleFor(kind),
+    severity: null, status: 'apen', created_by: requireUserId(), created_at: now,
+  }, now));
+  return id;
+}
+
+function withStatusFields(d: Local<Deviation>, now: string): Local<Deviation> {
+  if (d.status === 'lukket' && !d.closed_at) return { ...d, closed_at: now, closed_by: requireUserId() };
+  if (d.status !== 'lukket' && d.closed_at) return { ...d, closed_at: null, closed_by: null };
+  return d;
+}
+
+/** Lagre avviksfelt. Ikke tillatt etter første synk (endres da på web). */
+export async function saveDeviation(d: Local<Deviation>) {
+  const stored = (await db().t('deviations').get(d.id)) as unknown as Deviation | undefined;
+  if (stored && isLocked(stored)) throw new Error(LOCKED_MESSAGE);
+  await write((now) => save('deviations', withStatusFields(d, now), now));
+}
+
+/** Utbedring/handling, med eventuell statusendring og «etter»-bilder. */
+export async function registerAction(d: Local<Deviation>, comment: string, newStatus: DeviationStatus | null, photos: File[]) {
+  const userId = requireUserId();
+  const actionId = newId();
+  await write(async (now) => {
+    const current = ((await db().t('deviations').get(d.id)) as unknown as Local<Deviation> | undefined) ?? d;
+    await save('deviation_actions', {
+      id: actionId, org_id: d.org_id, deviation_id: d.id, performed_by: userId, performed_at: now,
+      comment: comment.trim() || null, new_status: newStatus, created_at: now,
+    }, now);
+    if (newStatus && newStatus !== current.status) await save('deviations', withStatusFields({ ...current, status: newStatus }, now), now);
+  });
+  for (const f of photos) await addPhoto({ table: 'deviation_actions', id: actionId }, f);
+}
+
+// ---------------------------------------------------------------- bilder
+
+export type Owner =
+  | { table: 'inspection_results' | 'deviations' | 'deviation_actions' | 'installations' | 'buildings'; id: string }
+  | { table: 'inspection_forms'; id: string; rowId: string };
+
+const ownerColumn: Record<Owner['table'], string> = {
+  inspection_results: 'inspection_result_id', deviations: 'deviation_id', deviation_actions: 'deviation_action_id',
+  installations: 'installation_id', buildings: 'building_id', inspection_forms: 'inspection_form_id',
+};
+
+/** Bilde: komprimeres og lagres lokalt FØRST, så settes det i opplastingskøen. */
+export async function addPhoto(owner: Owner, file: File, kind: Attachment['kind'] = 'foto'): Promise<string> {
+  const orgId = await requireOrgId();
+  const { blob, width, height } = await compressImage(file);
+  const id = newId();
+  const d = db();
+  await d.transaction('rw', d.tables, async () => {
+    const now = nowIso();
+    await d.files.put({ id, blob });
+    await save('attachments', {
+      id, org_id: orgId, [ownerColumn[owner.table]]: owner.id,
+      ...(owner.table === 'inspection_forms' ? { form_row_id: owner.rowId } : {}),
+      kind, storage_path: `${orgId}/${owner.table}/${owner.id}/${id}.jpg`, mime_type: 'image/jpeg',
+      width, height, size_bytes: blob.size, taken_at: now, created_at: now, sort_order: 0,
+      _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
+    } as unknown as AttachmentRow, now);
+  });
+  return id;
+}
+
+export async function deletePhoto(a: LocalAttachment) {
+  if (isSynced(a)) throw new Error('Bildet er synket og kan kun slettes på web.');
+  await write((now) => save('attachments', { ...a, deleted_at: now }, now));
+}
+
+/** Prøv mislykkede opplastinger på nytt. */
+export async function retryFailedUploads() {
+  const d = db();
+  await d.transaction('rw', d.t('attachments'), async () => {
+    const rows = (await d.t('attachments').toArray()) as AttachmentRow[];
+    for (const a of rows) {
+      if (a._file === 'FAILED') await d.t('attachments').update(a.id, { _file: 'LOCAL_PENDING', _attempts: 0, _next: 0 });
+      else if ((a._next ?? 0) > 0) await d.t('attachments').update(a.id, { _next: 0 });
+    }
+  });
+}
+
+// ---------------------------------------------------------------- målinger
+
+export async function saveMeasurement(m: Local<InspectionMeasurement>) {
+  await write(async (now) => {
+    let sort = m.sort_order;
+    if (!(await db().t('inspection_measurements').get(m.id))) {
+      const all = await db().t('inspection_measurements').where('inspection_id').equals(m.inspection_id).toArray();
+      sort = Math.max(0, ...all.map((x) => Number(x.sort_order ?? 0))) + 10;
+    }
+    await save('inspection_measurements', { ...m, sort_order: sort, created_at: m.created_at ?? now }, now);
+  });
+}
+export const deleteMeasurement = (m: Local<InspectionMeasurement>) => write((now) => save('inspection_measurements', { ...m, deleted_at: now }, now));
+
+export function newMeasurement(i: Pick<Inspection, 'id' | 'org_id'>, resultId: string | null): Local<InspectionMeasurement> {
+  return {
+    id: newId(), org_id: i.org_id, inspection_id: i.id, inspection_result_id: resultId, element: null, type: null, unit: null,
+    result: null, min_result: null, max_result: null, sort_order: 0, created_at: null, updated_at: null,
+    client_updated_at: '', updated_by: null, deleted_at: null,
+  };
+}
+
+/** «Importer fra sjekkpunkt»: kopier målingene fra et annet punkt (uten resultat). */
+export async function copyMeasurements(inspection: Pick<Inspection, 'id' | 'org_id'>, fromResultId: string, toResultId: string) {
+  const src = ((await db().t('inspection_measurements').where('inspection_result_id').equals(fromResultId).toArray()) as unknown as InspectionMeasurement[])
+    .filter((m) => m.deleted_at == null);
+  for (const m of src) {
+    await saveMeasurement({ ...stripLocal(m), id: newId(), inspection_id: inspection.id, inspection_result_id: toResultId, result: null, created_at: null, updated_at: null });
+  }
+  return src.length;
+}
+
+// ---------------------------------------------------------------- vedlegg (skjema/tabell/sjekkliste)
+
+export async function addForm(inspection: Pick<Inspection, 'id' | 'org_id'>, t: FormTemplate): Promise<string> {
+  const id = newId();
+  const existing = await db().t('inspection_forms').where('inspection_id').equals(inspection.id).toArray();
+  await write((now) => save('inspection_forms', {
+    id, org_id: inspection.org_id, inspection_id: inspection.id, template_id: t.id, title: t.name, kind: t.kind,
+    definition: t.definition, data: emptyData(t.kind), sort_order: Math.max(0, ...existing.map((f) => Number(f.sort_order ?? 0))) + 10, created_at: now,
+  }, now));
+  return id;
+}
+
+export async function copyPreviousForms(inspection: Pick<Inspection, 'id' | 'org_id' | 'installation_id'>): Promise<number> {
+  return write((now) => addInitialForms(inspection.org_id, inspection.id, inspection.installation_id, '', now, true));
+}
+
+export async function saveFormData(formId: string, data: FormData) {
+  await write(async (now) => {
+    const cur = (await db().t('inspection_forms').get(formId)) as unknown as Local<InspectionForm> | undefined;
+    if (!cur) throw new Error('Vedlegget finnes ikke');
+    if (JSON.stringify(cur.data) !== JSON.stringify(data)) await save('inspection_forms', { ...cur, data }, now);
+  });
+}
+
+export const deleteForm = (f: Local<InspectionForm>) => write((now) => save('inspection_forms', { ...f, deleted_at: now }, now));
+
+/** Avvik fra en rad i tabellvedlegg: raden settes til «avvik» og avviket kobles til raden. */
+export async function createDeviationFromRow(formId: string, rowId: string): Promise<string> {
+  const form = (await db().t('inspection_forms').get(formId)) as unknown as Local<InspectionForm>;
+  const insp = (await db().t('inspections').get(form.inspection_id)) as unknown as Inspection;
+  const fields = fieldsOf(form.kind as FormKind, form.definition);
+  const row = (form.data.rows ?? []).find((r) => r.id === rowId);
+  if (!row) throw new Error('Raden finnes ikke');
+  const id = newId();
+  await write(async (now) => {
+    const rows = (form.data.rows ?? []).map((r) => (r.id === rowId ? { ...r, status: 'avvik' as const } : r));
+    await save('inspection_forms', { ...form, data: { ...form.data, rows } }, now);
+    await save('deviations', {
+      id, org_id: form.org_id, installation_id: insp.installation_id, inspection_id: insp.id, form_id: formId, form_row_id: rowId,
+      kind: 'avvik', severity: null, status: 'apen', title: `${form.title}: ${rowSummary(fields, row)}`,
+      description: fields.map((f) => { const v = displayValue(f, row.values[f.key]); return v ? `${f.label}: ${v}` : null; }).filter(Boolean).join('\n') || null,
+      created_by: requireUserId(), created_at: now,
+    }, now);
+  });
+  return id;
+}
+
+// ---------------------------------------------------------------- ordre
+
+/** Lukk ordren med kommentar; med [closeDeviations] lukkes også åpne avvik (med utbedringslinje). */
+export async function closeWorkOrder(order: Local<WorkOrder>, comment: string, closeDeviations: boolean) {
+  const userId = requireUserId();
+  const devs = ((await db().t('deviations').where('work_order_id').equals(order.id).toArray()) as unknown as Local<Deviation>[])
+    .filter((d) => d.deleted_at == null && d.status !== 'lukket');
+  await write(async (now) => {
+    if (closeDeviations) {
+      for (const d of devs) {
+        await save('deviation_actions', {
+          id: newId(), org_id: d.org_id, deviation_id: d.id, performed_by: userId, performed_at: now,
+          comment: comment.trim() || `Lukket med ordre O-${order.number ?? ''}`, new_status: 'lukket', created_at: now,
+        }, now);
+        await save('deviations', { ...d, status: 'lukket', closed_at: now, closed_by: userId }, now);
+      }
+    }
+    await save('work_orders', { ...order, status: 'lukket', closing_comment: comment.trim() || null, closed_at: now, closed_by: userId }, now);
+  });
+}
+
+export const reopenWorkOrder = (order: Local<WorkOrder>) =>
+  write((now) => save('work_orders', { ...order, status: 'apen', closed_at: null, closed_by: null }, now));

@@ -1,0 +1,100 @@
+import { Alert, Button, Center, Loader, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { isConfigured, supabase } from '../lib/supabase';
+import { setCurrentUser } from '../offline/repo';
+import { claimDevice } from '../offline/sync';
+import { C } from './ui';
+import { HomePage } from './Home';
+import { InspectionPage } from './Inspection';
+import { CheckpointPage } from './Checkpoint';
+import { MeasurementPage } from './Measurement';
+import { DetailsPage } from './Details';
+import { DeviationPage } from './Deviation';
+import { OrderPage } from './Order';
+import { FormPage } from './Form';
+import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './Customers';
+import { SyncPage } from './Sync';
+import { UpdateBanner } from './Update';
+
+/**
+ * Mobilappen (PWA) på /#/m. Virker uten nett: innloggingen leses fra nettleserens lagring
+ * (ingen nettverkskall), og alle data ligger i IndexedDB til brukeren synkroniserer.
+ */
+export function MobileApp() {
+  const [userId, setUserId] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    // getSession leser lokalt lagret sesjon; utløpt token fornyes først når det er nett.
+    supabase.auth.getSession().then(({ data }) => {
+      const id = data.session?.user.id ?? null;
+      setCurrentUser(id);
+      setUserId(id);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') { setCurrentUser(null); setUserId(null); }
+      else if (session?.user) { setCurrentUser(session.user.id); setUserId(session.user.id); }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (userId === undefined) return <Center h="100dvh"><Loader /></Center>;
+  if (!userId) return <MobileLogin />;
+
+  return (
+    <>
+      <UpdateBanner />
+      <Routes>
+        <Route path="/m" element={<HomePage userId={userId} />} />
+        <Route path="/m/kontroll/:id" element={<InspectionPage />} />
+        <Route path="/m/punkt/:id" element={<CheckpointPage />} />
+        <Route path="/m/maling" element={<MeasurementPage />} />
+        <Route path="/m/detaljer/:id" element={<DetailsPage />} />
+        <Route path="/m/avvik/:id" element={<DeviationPage userId={userId} />} />
+        <Route path="/m/ordre/:id" element={<OrderPage />} />
+        <Route path="/m/vedlegg/:id" element={<FormPage />} />
+        <Route path="/m/kunder" element={<CustomersPage />} />
+        <Route path="/m/kunde/:id" element={<CustomerPage />} />
+        <Route path="/m/bygg/:id" element={<BuildingPage />} />
+        <Route path="/m/anlegg/:id" element={<InstallationPage />} />
+        <Route path="/m/synk" element={<SyncPage />} />
+        <Route path="*" element={<Navigate to="/m" replace />} />
+      </Routes>
+    </>
+  );
+}
+
+function MobileLogin() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function login() {
+    setBusy(true); setError(null);
+    try {
+      if (!navigator.onLine) throw new Error('Ingen nettforbindelse. Første innlogging krever nett.');
+      const { data, error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (e) throw new Error(e.status === 400 ? 'Feil e-post eller passord' : e.message);
+      await claimDevice(data.user.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Center h="100dvh" p="lg" style={{ background: C.page }}>
+      <Stack w="100%" maw={380}>
+        <Title order={2} ta="center">Internkontroll</Title>
+        <Text c="dimmed" ta="center" size="sm">Logg inn med firmakontoen din</Text>
+        {!isConfigured && <Alert color="red">Supabase er ikke konfigurert for nettsiden.</Alert>}
+        <TextInput label="E-post" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+        <PasswordInput label="Passord" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void login(); }} />
+        {error && <Text c="red" size="sm">{error}</Text>}
+        <Button loading={busy} onClick={login} size="md" color="dark">Logg inn</Button>
+        <Text size="xs" c="dimmed" ta="center">Tips: legg appen på hjemskjermen (Del → «Legg til på Hjem-skjerm» på iPhone, menyen → «Installer app» på Android).</Text>
+      </Stack>
+    </Center>
+  );
+}

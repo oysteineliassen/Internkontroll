@@ -1,0 +1,203 @@
+import { ActionIcon, Box, Group, Image, Indicator, Modal, Stack, Text, UnstyledButton } from '@mantine/core';
+import {
+  IconArrowLeft, IconBuildingSkyscraper, IconCamera, IconCheck, IconChevronDown, IconChevronUp, IconCloudDownload,
+  IconCloudUpload, IconDots, IconMinus, IconQuestionMark, IconX, type Icon,
+} from '@tabler/icons-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { localDb } from '../offline/localdb';
+import type { LocalAttachment } from '../offline/repo';
+
+export const C = {
+  header: '#1E2B37', onHeader: '#FFFFFF', onHeaderDim: '#B8C4CE', page: '#F5F7FA', line: '#E6EAEF',
+  ok: '#2E7D32', avvik: '#C62828', ia: '#616161', ik: '#B9770E', obs: '#2E86C1', anb: '#7D3C98', maling: '#138D75', group: '#EEF1F5',
+};
+
+/** Hele mobilskjermen: topp (fast), innhold (ruller), bunn (fast). */
+export function Screen({ top, bottom, children }: { top: ReactNode; bottom?: ReactNode; children: ReactNode }) {
+  return (
+    <Box style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: C.page }}>
+      <Box style={{ flex: 'none' }}>{top}</Box>
+      <Box style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>{children}</Box>
+      {bottom && <Box style={{ flex: 'none' }}>{bottom}</Box>}
+    </Box>
+  );
+}
+
+/** Mørk topplinje (som i Norik). */
+export function DarkHeader({ title, onBack, left, right }: { title: string; onBack?: () => void; left?: ReactNode; right?: ReactNode }) {
+  return (
+    <Group h={56} px={8} gap={6} wrap="nowrap" style={{ background: C.header, color: C.onHeader, paddingTop: 'env(safe-area-inset-top)' }}>
+      {onBack ? <ActionIcon variant="transparent" c="white" size="lg" onClick={onBack} aria-label="Tilbake"><IconArrowLeft /></ActionIcon> : left}
+      <Text fw={600} size="lg" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} pl={onBack || left ? 0 : 8}>{title}</Text>
+      {right}
+    </Group>
+  );
+}
+
+/** Bunnlinje med «…»-knapp i midten. */
+export function BottomBar({ onMenu, left, right, center }: { onMenu: () => void; left?: ReactNode; right?: ReactNode; center?: ReactNode }) {
+  return (
+    <Group h={64} justify="space-evenly" wrap="nowrap" style={{ background: 'white', borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom)', boxSizing: 'content-box' }}>
+      <Box w={56} style={{ display: 'flex', justifyContent: 'center' }}>{left}</Box>
+      <UnstyledButton onClick={onMenu} aria-label="Meny" style={{ width: 64, height: 46, borderRadius: 12, background: C.header, color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {center ?? <IconDots />}
+      </UnstyledButton>
+      <Box w={56} style={{ display: 'flex', justifyContent: 'center' }}>{right}</Box>
+    </Group>
+  );
+}
+
+export interface MenuItem { label: string; icon?: Icon; color?: string; disabled?: boolean; divider?: boolean; onClick: () => void }
+
+/** «…»-meny (som i Norik). */
+export function ActionMenu({ opened, onClose, items }: { opened: boolean; onClose: () => void; items: (MenuItem | null | false)[] }) {
+  return (
+    <Modal opened={opened} onClose={onClose} withCloseButton={false} centered padding={0} radius="md" size="sm">
+      <Stack gap={0} py={6}>
+        {items.filter(Boolean).map((it) => {
+          const m = it as MenuItem;
+          return (
+            <Box key={m.label}>
+              {m.divider && <Box my={4} style={{ borderTop: `1px solid ${C.line}` }} />}
+              <UnstyledButton w="100%" px={20} py={14} disabled={m.disabled} onClick={() => { onClose(); m.onClick(); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 14, opacity: m.disabled ? 0.4 : 1 }}>
+                <Box w={22}>{m.icon && <m.icon size={22} color={m.color ?? '#5F6B7A'} />}</Box>
+                <Text fw={600}>{m.label}</Text>
+              </UnstyledButton>
+            </Box>
+          );
+        })}
+      </Stack>
+    </Modal>
+  );
+}
+
+export const RESULT_LABEL: Record<string, string> = { ok: 'OK', avvik: 'Avvik', ia: 'Ikke aktuelt', ik: 'Ikke kontrollert' };
+
+/** Rund statusknapp: tom, OK, avvik, IA, ikke kontrollert. */
+export function ResultCircle({ result, onClick, size = 36 }: { result: string | null | undefined; onClick?: () => void; size?: number }) {
+  const map: Record<string, [string, Icon]> = { ok: [C.ok, IconCheck], avvik: [C.avvik, IconX], ia: [C.ia, IconMinus], ik: [C.ik, IconQuestionMark] };
+  const [color, Ico] = result ? map[result] ?? ['#ADB5BD', IconCheck] : ['#ADB5BD', IconCheck];
+  return (
+    <UnstyledButton aria-label={result ? RESULT_LABEL[result] : 'Ikke besvart'} disabled={!onClick}
+      onClick={(e) => { e.stopPropagation(); onClick?.(); }}
+      style={{ width: size, height: size, flex: 'none', borderRadius: '50%', border: `1.5px solid ${color}`, background: result ? `${color}1F` : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Ico size={size * 0.55} color={color} stroke={2.2} />
+    </UnstyledButton>
+  );
+}
+
+export function CounterTile({ count, label, icon: Ico, color, onClick }: { count: number; label: string; icon: Icon; color: string; onClick: () => void }) {
+  const on = count > 0;
+  return (
+    <UnstyledButton onClick={onClick} style={{ flex: 1, minWidth: 0, borderRadius: 8, padding: '8px 2px', textAlign: 'center',
+      background: on ? `${color}24` : 'white', border: `1px solid ${on ? `${color}66` : C.line}` }}>
+      <Group gap={4} justify="center"><Ico size={14} color={on ? color : '#5F6B7A'} /><Text fw={700} c={on ? color : undefined}>{count}</Text></Group>
+      <Text size="10px" c={on ? color : 'dimmed'} truncate>{label}</Text>
+    </UnstyledButton>
+  );
+}
+
+export function GroupHeader({ title, sub, count, collapsed, onToggle, right }: { title: string; sub?: ReactNode; count?: number; collapsed: boolean; onToggle: () => void; right?: ReactNode }) {
+  return (
+    <Group px={12} py={10} gap={8} wrap="nowrap" onClick={onToggle} style={{ background: C.group, borderBottom: `1px solid ${C.line}`, cursor: 'pointer' }}>
+      {collapsed ? <IconChevronDown size={16} color="#5F6B7A" /> : <IconChevronUp size={16} color="#5F6B7A" />}
+      <Box style={{ flex: 1, minWidth: 0 }}>
+        <Text fw={600} size="sm">{title}</Text>
+        {sub}
+      </Box>
+      {count != null && <Text size="xs" c="dimmed">{count}</Text>}
+      {right}
+    </Group>
+  );
+}
+
+/** Rad i liste (hvit, strek under). */
+export function Row({ children, onClick, pl = 12 }: { children: ReactNode; onClick?: () => void; pl?: number }) {
+  return (
+    <Group pl={pl} pr={12} py={10} gap={10} wrap="nowrap" onClick={onClick}
+      style={{ background: 'white', borderBottom: `1px solid ${C.line}`, cursor: onClick ? 'pointer' : undefined }}>
+      {children}
+    </Group>
+  );
+}
+
+/** URL til bilde lagret lokalt (IndexedDB). */
+export function useBlobUrl(attachmentId: string | null | undefined): string | null {
+  const file = useLiveQuery(() => (attachmentId ? localDb().files.get(attachmentId) : undefined), [attachmentId]);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file?.blob) { setUrl(null); return; }
+    const u = URL.createObjectURL(file.blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url;
+}
+
+export function Thumb({ attachmentId, size = 64, round = false }: { attachmentId: string | null | undefined; size?: number; round?: boolean }) {
+  const url = useBlobUrl(attachmentId);
+  return (
+    <Box w={size} h={size} style={{ flex: 'none', borderRadius: round ? '50%' : 6, overflow: 'hidden', background: '#E9ECEF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {url ? <Image src={url} w={size} h={size} fit="cover" /> : <IconBuildingSkyscraper size={size * 0.4} color="#868E96" />}
+    </Box>
+  );
+}
+
+/** Skjult filvelger: kamera (capture) eller galleri. Returnerer funksjon som åpner den. */
+export function useFilePicker(onFile: (f: File) => void, camera = true): [() => void, ReactNode] {
+  const ref = useRef<HTMLInputElement>(null);
+  const input = (
+    <input ref={ref} type="file" accept="image/*" {...(camera ? { capture: 'environment' } : {})} style={{ display: 'none' }}
+      onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) onFile(f); }} />
+  );
+  return [() => ref.current?.click(), input];
+}
+
+/** Bilderad med kameraknapp; trykk viser stort, langt trykk/✕ sletter (bare usynkede). */
+export function PhotoStrip({ photos, onAdd, onDelete }: { photos: LocalAttachment[]; onAdd?: (f: File) => void; onDelete?: (a: LocalAttachment) => void }) {
+  const [viewing, setViewing] = useState<LocalAttachment | null>(null);
+  const [open, input] = useFilePicker((f) => onAdd?.(f));
+  return (
+    <>
+      <Group gap={8} py={6} wrap="nowrap" style={{ overflowX: 'auto' }}>
+        {photos.map((p) => (
+          <Indicator key={p.id} disabled={p._file !== 'LOCAL_PENDING' && p._file !== 'FAILED'} size={18} offset={4} color={p._file === 'FAILED' ? 'red' : 'orange'}
+            label={<IconCloudUpload size={11} />}>
+            <UnstyledButton onClick={() => setViewing(p)}>
+              {p._file === 'REMOTE_ONLY'
+                ? <Box w={72} h={72} style={{ borderRadius: 6, background: '#E9ECEF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconCloudDownload color="#868E96" /></Box>
+                : <Thumb attachmentId={p.id} size={72} />}
+            </UnstyledButton>
+          </Indicator>
+        ))}
+        {onAdd && (
+          <UnstyledButton onClick={open} aria-label="Ta bilde" style={{ width: 72, height: 72, flex: 'none', borderRadius: 6, border: '1px dashed #ADB5BD', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <IconCamera color="#5F6B7A" />
+          </UnstyledButton>
+        )}
+      </Group>
+      {input}
+      <Modal opened={viewing != null} onClose={() => setViewing(null)} size="xl" padding="xs" withCloseButton={false} centered>
+        {viewing && <BigPhoto a={viewing} />}
+        <Group justify="space-between" mt="xs">
+          {viewing && onDelete && viewing.updated_at == null
+            ? <UnstyledButton c="red" onClick={() => { onDelete(viewing); setViewing(null); }}><Text c="red" fw={600}>Slett bilde</Text></UnstyledButton>
+            : <span />}
+          <UnstyledButton onClick={() => setViewing(null)}><Text fw={600}>Lukk</Text></UnstyledButton>
+        </Group>
+      </Modal>
+    </>
+  );
+}
+
+function BigPhoto({ a }: { a: LocalAttachment }) {
+  const url = useBlobUrl(a.id);
+  if (!url) return <Text p="md">Bildet er ikke lastet ned ennå. Det hentes ved neste synk.</Text>;
+  return <Image src={url} radius="sm" />;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <Text c="dimmed" ta="center" p="xl" size="sm">{children}</Text>;
+}

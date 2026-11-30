@@ -1,0 +1,149 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { Building, Customer, Deviation, Inspection, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
+import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
+import type { Local, LocalAttachment } from '../offline/repo';
+
+const db = () => localDb();
+const alive = <T extends { deleted_at?: string | null }>(l: T[]) => l.filter((x) => x.deleted_at == null);
+const HAS_FILE = new Set(['LOCAL_PENDING', 'UPLOADED', 'DOWNLOADED', 'FAILED']);
+
+async function all<T>(table: string): Promise<T[]> {
+  return (await db().t(table).toArray()) as unknown as T[];
+}
+
+/** Nyeste forsidebilde (med lokal fil) for et bygg. */
+async function coverFor(buildingId: string | null | undefined): Promise<string | null> {
+  if (!buildingId) return null;
+  const list = ((await db().t('attachments').where('building_id').equals(buildingId).toArray()) as AttachmentRow[])
+    .filter((a) => a.kind === 'forside' && a.deleted_at == null && HAS_FILE.has(a._file ?? ''))
+    .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+  return list[0]?.id ?? null;
+}
+
+export interface Place { installation?: Installation; building?: Building; customer?: Customer }
+async function placeOf(installationId: string | null | undefined): Promise<Place> {
+  const installation = installationId ? ((await db().t('installations').get(installationId)) as unknown as Installation | undefined) : undefined;
+  const building = installation ? ((await db().t('buildings').get(installation.building_id)) as unknown as Building | undefined) : undefined;
+  const customer = building ? ((await db().t('customers').get(building.customer_id)) as unknown as Customer | undefined) : undefined;
+  return { installation, building, customer };
+}
+
+export interface InspectionCard extends Place {
+  inspection: Local<Inspection>; total: number; answered: number; openDeviations: number; coverId: string | null;
+}
+
+async function card(i: Local<Inspection>): Promise<InspectionCard> {
+  const place = await placeOf(i.installation_id);
+  const results = alive((await db().t('inspection_results').where('inspection_id').equals(i.id).toArray()) as unknown as InspectionResult[]);
+  const devs = alive((await db().t('deviations').where('inspection_id').equals(i.id).toArray()) as unknown as Deviation[]);
+  return {
+    ...place, inspection: i, total: results.length, answered: results.filter((r) => r.result != null).length,
+    openDeviations: devs.filter((d) => d.status !== 'lukket').length, coverId: await coverFor(place.building?.id),
+  };
+}
+
+export const useProfile = (userId: string | null) =>
+  useLiveQuery(async () => (userId ? ((await db().t('profiles').get(userId)) as unknown as Profile | undefined) ?? null : null), [userId]);
+
+export const useOrgName = () =>
+  useLiveQuery(async () => ((await db().t('organizations').toArray())[0]?.name as string | undefined) ?? null, []);
+
+/** Mine ikke-fullførte kontroller (utførende, ansvarlig eller observatør). */
+export const useMyInspections = (userId: string | null) =>
+  useLiveQuery(async () => {
+    if (!userId) return [];
+    const mine = alive(await all<Local<Inspection>>('inspections'))
+      .filter((i) => i.status !== 'fullfort' && [i.performed_by, i.responsible_id, i.observer_id].includes(userId));
+    const cards = await Promise.all(mine.map(card));
+    const key = (c: InspectionCard) => c.inspection.planned_date ?? `${c.inspection.planned_year ?? ''}-${String(c.inspection.planned_month ?? '').padStart(2, '0')}` + (c.inspection.started_at ?? '');
+    return cards.sort((a, b) => (a.customer?.name ?? '').localeCompare(b.customer?.name ?? '', 'nb') || key(a).localeCompare(key(b)));
+  }, [userId]);
+
+export const useCard = (inspectionId: string) =>
+  useLiveQuery(async () => {
+    const i = (await db().t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined;
+    return i ? card(i) : null;
+  }, [inspectionId]);
+
+export interface DeviationCard extends Place { deviation: Local<Deviation> }
+async function devCard(d: Local<Deviation>): Promise<DeviationCard> {
+  return { ...(await placeOf(d.installation_id)), deviation: d };
+}
+
+export interface OrderCard { order: Local<WorkOrder>; building?: Building; customer?: Customer; total: number; open: number }
+
+/** Mine ordre (utførende), åpne først. */
+export const useMyOrders = (userId: string | null) =>
+  useLiveQuery(async () => {
+    if (!userId) return [];
+    const orders = alive((await db().t('work_orders').where('assignee_id').equals(userId).toArray()) as unknown as Local<WorkOrder>[]);
+    const out: OrderCard[] = [];
+    for (const o of orders) {
+      const devs = alive((await db().t('deviations').where('work_order_id').equals(o.id).toArray()) as unknown as Deviation[]);
+      const building = o.building_id ? ((await db().t('buildings').get(o.building_id)) as unknown as Building | undefined) : undefined;
+      const customer = building ? ((await db().t('customers').get(building.customer_id)) as unknown as Customer | undefined) : undefined;
+      out.push({ order: o, building, customer, total: devs.length, open: devs.filter((d) => d.status !== 'lukket').length });
+    }
+    return out.sort((a, b) => (a.order.status === 'apen' ? 0 : 1) - (b.order.status === 'apen' ? 0 : 1)
+      || (a.order.due_date ?? '9999').localeCompare(b.order.due_date ?? '9999'));
+  }, [userId]);
+
+/** Åpne avvik jeg har registrert, eller som ligger i en åpen ordre der jeg er utførende. */
+export const useMyOpenDeviations = (userId: string | null) =>
+  useLiveQuery(async () => {
+    if (!userId) return [];
+    const myOrders = new Set(alive((await db().t('work_orders').where('assignee_id').equals(userId).toArray()) as unknown as WorkOrder[])
+      .filter((o) => o.status === 'apen').map((o) => o.id));
+    const devs = alive(await all<Local<Deviation>>('deviations'))
+      .filter((d) => d.status !== 'lukket' && (d.created_by === userId || (d.work_order_id != null && myOrders.has(d.work_order_id))));
+    const cards = await Promise.all(devs.map(devCard));
+    const rank = (d: Deviation) => (d.kind === 'avvik' ? 10 : 0) + (d.severity ?? 0);
+    return cards.sort((a, b) => (a.customer?.name ?? '').localeCompare(b.customer?.name ?? '', 'nb')
+      || (a.building?.name ?? '').localeCompare(b.building?.name ?? '', 'nb') || rank(b.deviation) - rank(a.deviation));
+  }, [userId]);
+
+export const useOrderDeviations = (orderId: string) =>
+  useLiveQuery(async () => {
+    const devs = alive((await db().t('deviations').where('work_order_id').equals(orderId).toArray()) as unknown as Local<Deviation>[]);
+    const cards = await Promise.all(devs.map(devCard));
+    return cards.sort((a, b) => (a.deviation.status === 'lukket' ? 1 : 0) - (b.deviation.status === 'lukket' ? 1 : 0) || (a.deviation.number ?? 0) - (b.deviation.number ?? 0));
+  }, [orderId]);
+
+/** Rader etter indeks (ikke slettede). */
+export function useRows<T>(table: string, index: string, value: string | null | undefined, sort?: (a: T, b: T) => number) {
+  return useLiveQuery(async () => {
+    if (!value) return [] as T[];
+    const l = alive((await db().t(table).where(index).equals(value).toArray()) as unknown as (T & { deleted_at?: string | null })[]) as T[];
+    return sort ? l.sort(sort) : l;
+  }, [table, index, value]);
+}
+
+export function useRow<T>(table: string, id: string | null | undefined) {
+  return useLiveQuery(async () => (id ? ((await db().t(table).get(id)) as unknown as T | undefined) ?? null : null), [table, id]);
+}
+
+export function useTable<T>(table: string) {
+  return useLiveQuery(async () => alive((await db().t(table).toArray()) as unknown as (T & { deleted_at?: string | null })[]) as T[], [table]);
+}
+
+export const usePhotos = (index: string, value: string | null | undefined) =>
+  useRows<LocalAttachment>('attachments', index, value, (a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+
+export const usePlace = (installationId: string | null | undefined) => useLiveQuery(() => placeOf(installationId), [installationId]);
+
+/** Ventende endringer og bilder (synk-merket). */
+export const usePending = () =>
+  useLiveQuery(async () => {
+    let changes = 0;
+    for (const t of SYNC_TABLES) {
+      if (!t.push) continue;
+      const dirty = (await db().t(t.name).where('_dirty').equals(1).toArray()) as AttachmentRow[];
+      changes += t.name === 'attachments' ? dirty.filter((a) => a._file !== 'LOCAL_PENDING' && a._file !== 'FAILED').length : dirty.length;
+    }
+    const files = (await db().t('attachments').where('_file').anyOf('LOCAL_PENDING', 'FAILED').toArray()) as AttachmentRow[];
+    const uploads = files.filter((a) => a.deleted_at == null && a._file === 'LOCAL_PENDING').length;
+    const failed = files.filter((a) => a._file === 'FAILED').length;
+    const downloads = await db().t('attachments').where('_file').equals('REMOTE_ONLY').count();
+    const lastOk = (await db().runs.orderBy('id').reverse().toArray()).find((r) => r.outcome === 'OK' || r.outcome === 'PARTIAL') ?? null;
+    return { changes, uploads, failed, downloads, lastOk };
+  }, []);

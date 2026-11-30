@@ -27,7 +27,7 @@ export const useFormTemplates = () =>
     queryFn: () => q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null).order('sort_order').order('name')),
   });
 
-function FieldInput({ field, value, onChange, compact }: { field: FormField; value: string | undefined; onChange: (v: string) => void; compact?: boolean }) {
+export function FieldInput({ field, value, onChange, compact }: { field: FormField; value: string | undefined; onChange: (v: string) => void; compact?: boolean }) {
   const label = compact ? undefined : field.label + (field.unit ? ` (${field.unit})` : '');
   const size = compact ? 'xs' : 'sm';
   switch (field.type) {

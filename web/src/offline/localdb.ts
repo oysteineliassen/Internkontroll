@@ -1,0 +1,146 @@
+import Dexie, { type Table } from 'dexie';
+
+/*
+ * Lokal database i nettleseren (IndexedDB) for mobilappen (PWA).
+ * Hver tabell speiler Supabase-tabellen 1:1. Felt som starter med «_» er KUN lokale
+ * og sendes aldri til serveren:
+ *   _dirty  1 = endret lokalt, ikke bekreftet av server
+ *   _v      lokal versjon (økes ved hver lokal endring; vern mot endring under push)
+ *   _err    feilmelding fra siste push
+ * Vedlegg har i tillegg filtilstand (_file), forsøk (_attempts), neste forsøk (_next)
+ * og feil (_terr). Selve bildene ligger i tabellen «files» (Blob).
+ */
+
+export type Row = Record<string, unknown> & {
+  id: string;
+  client_updated_at?: string;
+  updated_at?: string | null;
+  deleted_at?: string | null;
+  _dirty?: 0 | 1;
+  _v?: number;
+  _err?: string | null;
+};
+
+export type FileState = 'LOCAL_PENDING' | 'UPLOADED' | 'FAILED' | 'REMOTE_ONLY' | 'DOWNLOADED';
+
+export type AttachmentRow = Row & {
+  _file?: FileState;
+  _attempts?: number;
+  _next?: number;
+  _terr?: string | null;
+};
+
+export interface SyncTableSpec { name: string; push: boolean }
+
+/** Tabellene som synkes, i FK-rekkefølge (foreldre før barn). Samme som appen. */
+export const SYNC_TABLES: SyncTableSpec[] = [
+  { name: 'organizations', push: false },
+  { name: 'profiles', push: false },
+  { name: 'customers', push: true },
+  { name: 'buildings', push: true },
+  { name: 'installations', push: true },
+  { name: 'checklist_templates', push: true },
+  { name: 'checklist_items', push: true },
+  { name: 'form_templates', push: false },
+  { name: 'schedule_tasks', push: true },
+  { name: 'inspections', push: true },
+  { name: 'inspection_results', push: true },
+  { name: 'inspection_measurements', push: true },
+  { name: 'inspection_forms', push: true },
+  { name: 'work_orders', push: true },
+  { name: 'deviations', push: true },
+  { name: 'deviation_actions', push: true },
+  { name: 'asset_items', push: true },
+  { name: 'attachments', push: true },
+];
+
+export interface Conflict { id?: number; table: string; rowId: string; resolution: 'SERVER_WON' | 'LOCAL_KEPT'; local: unknown; server: unknown; at: string }
+export interface SyncRun {
+  id?: number; startedAt: string; finishedAt: string; outcome: string; message: string | null;
+  pushed: number; pulled: number; conflicts: number; uploads: number; downloads: number; errors: number;
+}
+
+export class LocalDb extends Dexie {
+  files!: Table<{ id: string; blob: Blob }, string>;
+  meta!: Table<{ key: string; value: unknown }, string>;
+  conflicts!: Table<Conflict, number>;
+  runs!: Table<SyncRun, number>;
+
+  constructor(name = 'internkontroll') {
+    super(name);
+    const idx: Record<string, string> = {
+      organizations: 'id, _dirty',
+      profiles: 'id, _dirty',
+      customers: 'id, _dirty',
+      buildings: 'id, _dirty, customer_id',
+      installations: 'id, _dirty, building_id',
+      checklist_templates: 'id, _dirty, discipline',
+      checklist_items: 'id, _dirty, template_id',
+      form_templates: 'id, _dirty',
+      schedule_tasks: 'id, _dirty, installation_id',
+      inspections: 'id, _dirty, installation_id',
+      inspection_results: 'id, _dirty, inspection_id',
+      inspection_measurements: 'id, _dirty, inspection_id, inspection_result_id',
+      inspection_forms: 'id, _dirty, inspection_id',
+      work_orders: 'id, _dirty, assignee_id',
+      deviations: 'id, _dirty, installation_id, inspection_id, inspection_result_id, work_order_id, form_id',
+      deviation_actions: 'id, _dirty, deviation_id',
+      asset_items: 'id, _dirty, installation_id',
+      attachments: 'id, _dirty, _file, deviation_id, deviation_action_id, inspection_result_id, building_id, inspection_form_id, installation_id',
+      files: 'id',
+      meta: 'key',
+      conflicts: '++id, at',
+      runs: '++id, startedAt',
+    };
+    this.version(1).stores(idx);
+  }
+
+  t(name: string): Table<Row, string> {
+    return this.table(name) as Table<Row, string>;
+  }
+
+  async getMeta<T>(key: string): Promise<T | undefined> {
+    return (await this.meta.get(key))?.value as T | undefined;
+  }
+
+  async setMeta(key: string, value: unknown) {
+    await this.meta.put({ key, value });
+  }
+
+  /** Alle tabeller (for transaksjoner som berører flere). */
+  get allTables() {
+    return this.tables;
+  }
+
+  /** Tøm alt (ny bruker på enheten). */
+  async clearAll() {
+    await this.transaction('rw', this.tables, async () => {
+      await Promise.all(this.tables.map((t) => t.clear()));
+    });
+  }
+}
+
+let instance: LocalDb | null = null;
+export function localDb(): LocalDb {
+  instance ??= new LocalDb();
+  return instance;
+}
+/** Kun for tester. */
+export function setLocalDb(db: LocalDb | null) {
+  instance = db;
+}
+
+/** Feltene som sendes til serveren (alt uten «_»). */
+export function serverFields(row: Row): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) if (!k.startsWith('_')) out[k] = v;
+  return out;
+}
+
+/** Lokale felt (beholdes når serverversjonen skrives lokalt). */
+export function localFields(row: Row | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!row) return out;
+  for (const [k, v] of Object.entries(row)) if (k.startsWith('_')) out[k] = v;
+  return out;
+}

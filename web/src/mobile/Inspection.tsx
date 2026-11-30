@@ -1,0 +1,247 @@
+import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import {
+  IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
+  IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+} from '@tabler/icons-react';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
+import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDateTime, plannedLabel } from '../lib/labels';
+import type { Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
+import {
+  addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
+} from '../offline/repo';
+import { syncNow } from '../offline/sync';
+import { useCard, useRows, useTable } from './data';
+import { ActionMenu, BottomBar, C, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
+import { notifyError, notifyOk, notifySync } from './util';
+import { measurementText } from './Measurement';
+
+export const kindTitle = (k: string) => (k === 'observasjon' ? 'Observasjoner' : k === 'anbefaling' ? 'Anbefalinger' : 'Avvik');
+const NO_GROUP = 'Ingen gruppe';
+
+export function InspectionPage() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const card = useCard(id);
+  const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
+  const deviations = useRows<Local<Deviation>>('deviations', 'inspection_id', id) ?? [];
+  const measurements = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
+  const forms = useRows<Local<InspectionForm>>('inspection_forms', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
+  const formTemplates = useTable<FormTemplate>('form_templates') ?? [];
+  const [tab, setTab] = useState<string>('sjekkliste');
+  const [menu, setMenu] = useState(false);
+  const [q, setQ] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [allOk, setAllOk] = useState<Local<InspectionResult>[] | null>(null);
+  const [showKind, setShowKind] = useState<string | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const [summary, setSummary] = useState('');
+  const [addingForm, setAddingForm] = useState(false);
+
+  if (card === undefined) return null;
+  if (card === null) return <Screen top={<DarkHeader title="Kontroll" onBack={() => nav(-1)} />}><Empty>Fant ikke kontrollen</Empty></Screen>;
+  const i = card.inspection;
+  const planned = i.status === 'planlagt';
+  const completed = i.status === 'fullfort';
+  const locked = planned || completed;
+  const answered = results.filter((r) => r.result != null).length;
+  const devByResult = new Map<string, number>();
+  deviations.filter((d) => d.inspection_result_id && d.kind === 'avvik').forEach((d) => devByResult.set(d.inspection_result_id!, (devByResult.get(d.inspection_result_id!) ?? 0) + 1));
+  const measByResult = new Map<string, number>();
+  measurements.filter((m) => m.inspection_result_id).forEach((m) => measByResult.set(m.inspection_result_id!, (measByResult.get(m.inspection_result_id!) ?? 0) + 1));
+  const shown = results.filter((r) => !q.trim() || r.item_text.toLowerCase().includes(q.trim().toLowerCase()));
+  const groups = new Map<string, Local<InspectionResult>[]>();
+  shown.forEach((r) => { const k = r.section?.trim() || NO_GROUP; groups.set(k, [...(groups.get(k) ?? []), r]); });
+
+  const run = (fn: () => Promise<unknown>, ok?: string) => fn().then(() => ok && notifyOk(ok)).catch(notifyError);
+  const newDeviation = (kind: string) => run(async () => nav(`/m/avvik/${await createStandaloneDeviation(i.installation_id, i.id, kind)}`));
+  const count = (k: string) => deviations.filter((d) => d.kind === k).length;
+
+  return (
+    <Screen
+      top={<>
+        <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
+          right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
+        <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
+        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header }, tab: { color: C.onHeaderDim } }} color="white">
+          <Tabs.List grow>
+            <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
+            <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length}</Tabs.Tab>
+            <Tabs.Tab value="malinger" c={tab === 'malinger' ? 'white' : undefined}>Målinger {measurements.length}</Tabs.Tab>
+          </Tabs.List>
+        </Tabs>
+        {searching && <Box bg="white" p={8}><TextInput autoFocus placeholder="Søk i sjekkpunkter" leftSection={<IconSearch size={16} />} value={q} onChange={(e) => setQ(e.currentTarget.value)}
+          rightSection={<ActionIcon variant="subtle" onClick={() => { setQ(''); setSearching(false); }}><IconX size={16} /></ActionIcon>} /></Box>}
+      </>}
+      bottom={<BottomBar onMenu={() => setMenu(true)}
+        left={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} onClick={() => setAllOk(results)} aria-label="Alle ubesvarte OK"><IconChecks /></ActionIcon>}
+        right={<ActionIcon variant="subtle" color="dark" size="xl" onClick={() => { setSearching((v) => !v); setTab('sjekkliste'); }} aria-label="Søk"><IconSearch /></ActionIcon>} />}
+    >
+      {tab === 'sjekkliste' && <>
+        {planned && (
+          <Box m={12} p={12} bg="white" style={{ borderRadius: 12 }}>
+            <Text fw={600}>Planlagt kontroll {controlNumber(i)}</Text>
+            <Text size="sm">Planlagt: {plannedLabel(i)}</Text>
+            {i.comment && <Text size="sm">Beskjed: {i.comment}</Text>}
+            <Button mt="sm" color="dark" leftSection={<IconPlayerPlay size={16} />} onClick={() => run(() => startPlanned(i), 'Kontrollen er startet')}>Start kontroll</Button>
+          </Box>
+        )}
+        {completed && (
+          <Box m={12} p={12} bg="white" style={{ borderRadius: 12 }}>
+            <Text fw={600}>Fullført {fmtDateTime(i.completed_at)}</Text>
+            {i.summary && <Text size="sm">Oppsummering: {i.summary}</Text>}
+            <Button mt="sm" variant="default" onClick={() => run(() => reopenInspection(i))}>Gjenåpne for å endre</Button>
+          </Box>
+        )}
+        <Box bg="white" p={16} style={{ borderBottom: `1px solid ${C.line}` }}>
+          <Group justify="space-between"><Text size="xs" c="dimmed" fw={600}>BESVART</Text><Text size="xs" fw={600}>{answered} / {results.length}</Text></Group>
+          <Progress value={results.length ? (answered * 100) / results.length : 0} color={C.ok} size={4} mt={6} />
+          <Group gap={8} mt={14} wrap="nowrap">
+            <CounterTile count={count('avvik')} label="Avvik" icon={IconAlertCircle} color={C.avvik} onClick={() => setShowKind('avvik')} />
+            <CounterTile count={count('observasjon')} label="Observasjoner" icon={IconEye} color={C.obs} onClick={() => setShowKind('observasjon')} />
+            <CounterTile count={count('anbefaling')} label="Anbefalinger" icon={IconThumbUp} color={C.anb} onClick={() => setShowKind('anbefaling')} />
+            <CounterTile count={measurements.length} label="Målinger" icon={IconGauge} color={C.maling} onClick={() => setTab('malinger')} />
+          </Group>
+        </Box>
+        {results.length === 0 && <Empty>Kontrollen har ingen sjekkpunkter.</Empty>}
+        <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult}
+          onToggle={(r) => run(() => saveResult({ ...r, result: r.result === 'ok' ? null : 'ok' }))}
+          onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
+      </>}
+
+      {tab === 'vedlegg' && <>
+        {forms.map((f) => (
+          <Row key={f.id} onClick={() => nav(`/m/vedlegg/${f.id}`)}>
+            <Box style={{ flex: 1 }}><Text fw={500}>{f.title}</Text><Text size="xs" c="dimmed">{formKindLabel(f.kind)} · {isFormEmpty(f) ? 'Ikke utfylt' : 'Utfylt'}</Text></Box>
+            <IconChevronRight size={18} color="#868E96" />
+          </Row>
+        ))}
+        {forms.length === 0 && <Empty>Ingen vedlegg</Empty>}
+        {!locked && <Box p="md"><Button variant="default" leftSection={<IconPaperclip size={16} />} onClick={() => setAddingForm(true)}>Legg til vedlegg</Button></Box>}
+      </>}
+
+      {tab === 'malinger' && <>
+        {measurements.map((m) => (
+          <Row key={m.id} onClick={() => nav(`/m/maling?id=${m.id}&inspectionId=${id}`)}>
+            <IconGauge size={20} color={C.maling} />
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={500}>{measurementText(m)}</Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>{results.find((r) => r.id === m.inspection_result_id)?.item_text ?? 'Generell måling'}</Text>
+            </Box>
+          </Row>
+        ))}
+        {measurements.length === 0 && <Empty>Ingen målinger. Legg til fra et sjekkpunkt (… → Ny måling) eller her.</Empty>}
+        {!locked && <Box p="md"><Button variant="default" leftSection={<IconGauge size={16} />} onClick={() => nav(`/m/maling?inspectionId=${id}`)}>Ny generell måling</Button></Box>}
+      </>}
+
+      <ActionMenu opened={menu} onClose={() => setMenu(false)} items={[
+        planned ? { label: 'Start kontroll', icon: IconPlayerPlay, onClick: () => run(() => startPlanned(i), 'Kontrollen er startet') }
+          : completed ? { label: 'Gjenåpne kontrollen', icon: IconRotate, onClick: () => run(() => reopenInspection(i)) }
+            : { label: 'Fullfør kontrollen', icon: IconCircleCheck, onClick: () => { setSummary(i.summary ?? ''); setCompleting(true); } },
+        { label: 'Nytt avvik', icon: IconAlertCircle, color: C.avvik, disabled: locked, divider: true, onClick: () => newDeviation('avvik') },
+        { label: 'Ny anbefaling', icon: IconThumbUp, color: C.anb, disabled: locked, onClick: () => newDeviation('anbefaling') },
+        { label: 'Ny observasjon', icon: IconEye, color: C.obs, disabled: locked, onClick: () => newDeviation('observasjon') },
+        { label: 'Ny måling', icon: IconGauge, color: C.maling, disabled: locked, onClick: () => nav(`/m/maling?inspectionId=${id}`) },
+        { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: locked, onClick: () => setAddingForm(true) },
+        { label: 'Detaljer og forsidebilde', icon: IconCamera, divider: true, onClick: () => nav(`/m/detaljer/${id}`) },
+        { label: 'Synkroniser', icon: IconRefresh, onClick: async () => notifySync(await syncNow()) },
+      ]} />
+
+      <Modal opened={allOk != null} onClose={() => setAllOk(null)} title="Sette ubesvarte til OK?" centered>
+        {(() => { const n = (allOk ?? []).filter((r) => r.result == null).length; return <Text size="sm">{n === 0 ? 'Alle punktene er allerede besvart.' : `${n} ubesvarte punkt(er) settes til OK. Punkter som er besvart endres ikke.`}</Text>; })()}
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setAllOk(null)}>Avbryt</Button>
+          <Button color="dark" onClick={() => { const l = allOk ?? []; setAllOk(null); run(async () => { const n = await setUnansweredOk(l); notifyOk(n ? `${n} punkt(er) satt til OK` : 'Ingen ubesvarte punkter'); }); }}>Sett OK</Button>
+        </Group>
+      </Modal>
+
+      <Modal opened={showKind != null} onClose={() => setShowKind(null)} title={kindTitle(showKind ?? '')} centered>
+        <Stack gap={0}>
+          {deviations.filter((d) => d.kind === showKind).map((d) => (
+            <UnstyledButton key={d.id} py={10} style={{ borderBottom: `1px solid ${C.line}` }} onClick={() => nav(`/m/avvik/${d.id}`)}>
+              <Text fw={500}>{d.number != null ? `#${d.number} ` : ''}{d.title}</Text>
+              <Text size="xs" c="dimmed">{CATEGORIES.find((c) => c.value === categoryOf(d))?.label}</Text>
+            </UnstyledButton>
+          ))}
+          {deviations.filter((d) => d.kind === showKind).length === 0 && <Text size="sm" c="dimmed">Ingen registrert</Text>}
+        </Stack>
+        {!locked && showKind && <Button mt="md" color="dark" onClick={() => { const k = showKind; setShowKind(null); newDeviation(k); }}>Ny</Button>}
+      </Modal>
+
+      <Modal opened={completing} onClose={() => setCompleting(false)} title="Fullføre kontrollen?" centered>
+        {results.length - answered > 0 && <Text c="red" size="sm" mb="xs">{results.length - answered} punkt(er) er ikke besvart.</Text>}
+        <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>
+          <Button color="dark" onClick={() => { setCompleting(false); run(() => completeInspection(i, summary.trim() || null), 'Kontrollen er fullført. Trykk synk for å sende.'); }}>Fullfør</Button>
+        </Group>
+      </Modal>
+
+      <Modal opened={addingForm} onClose={() => setAddingForm(false)} title="Legg til vedlegg" centered>
+        <Stack gap={4}>
+          <Button variant="light" onClick={() => { setAddingForm(false); run(async () => { const n = await copyPreviousForms(i); notifyOk(n ? 'Vedlegg kopiert fra forrige kontroll' : 'Fant ingen tidligere kontroll med vedlegg'); }); }}>Kopier fra forrige kontroll</Button>
+          {templatesFor(formTemplates.filter((t) => t.is_active), card.installation?.discipline ?? '').map((t) => (
+            <Button key={t.id} variant="subtle" justify="flex-start" onClick={() => { setAddingForm(false); run(async () => nav(`/m/vedlegg/${await addForm(i, t)}`)); }}>
+              {t.name} · {formKindLabel(t.kind)}
+            </Button>
+          ))}
+        </Stack>
+      </Modal>
+    </Screen>
+  );
+}
+
+/** Mørk stripe: forsidebilde, «Kunde / Bygg» og «Fag / Anlegg». */
+export function PlaceStrip({ card, onClick }: { card: NonNullable<ReturnType<typeof useCard>>; onClick: () => void }) {
+  return (
+    <Group px={12} py={8} gap={10} wrap="nowrap" onClick={onClick} style={{ background: C.header, cursor: 'pointer' }}>
+      <Thumb attachmentId={card.coverId} size={44} round />
+      <Box style={{ flex: 1, minWidth: 0 }}>
+        <Text size="sm" fw={600} c="white" truncate>{[card.customer?.name, card.building?.name].filter(Boolean).join(' / ')}</Text>
+        <Text size="xs" c={C.onHeaderDim} truncate>{[disciplineLabel(card.installation?.discipline ?? ''), card.installation?.name].filter(Boolean).join(' / ')}</Text>
+      </Box>
+      <IconChevronRight size={18} color={C.onHeaderDim} />
+    </Group>
+  );
+}
+
+function Checklist({ groups, locked, devByResult, measByResult, onToggle, onGroupOk, onOpen }: {
+  groups: Map<string, Local<InspectionResult>[]>; locked: boolean; devByResult: Map<string, number>; measByResult: Map<string, number>;
+  onToggle: (r: Local<InspectionResult>) => void; onGroupOk: (l: Local<InspectionResult>[]) => void; onOpen: (r: Local<InspectionResult>) => void;
+}) {
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  return <>{[...groups].map(([section, list]) => {
+    const groupAnswered = list.filter((r) => r.result != null).length;
+    const groupDevs = list.reduce((n, r) => n + (devByResult.get(r.id) ?? 0), 0);
+    const groupResult = list.some((r) => r.result === 'avvik') ? 'avvik' : list.length && list.every((r) => r.result != null) ? 'ok' : null;
+    return (
+      <Box key={section}>
+        <GroupHeader title={section} collapsed={collapsed.includes(section)}
+          onToggle={() => setCollapsed((c) => (c.includes(section) ? c.filter((x) => x !== section) : [...c, section]))}
+          sub={<Group gap={8}><Text size="xs" c="dimmed">{groupAnswered} / {list.length} besvart</Text>
+            {groupDevs > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{groupDevs}</Text></Group>}</Group>}
+          right={<ResultCircle result={groupResult} onClick={locked ? undefined : () => onGroupOk(list)} />} />
+        {!collapsed.includes(section) && list.map((r) => {
+          const d = devByResult.get(r.id) ?? 0;
+          const m = measByResult.get(r.id) ?? 0;
+          return (
+            <Row key={r.id} pl={20} onClick={() => onOpen(r)}>
+              <Box style={{ flex: 1, minWidth: 0 }}>
+                <Text>{r.item_text}</Text>
+                {(d > 0 || m > 0 || r.comment) && (
+                  <Group gap={10} mt={2}>
+                    {d > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{d}</Text></Group>}
+                    {m > 0 && <Group gap={2}><IconGauge size={12} color={C.maling} /><Text size="xs" c={C.maling}>{m}</Text></Group>}
+                    {r.comment && <Text size="xs" c="dimmed">Kommentar</Text>}
+                  </Group>
+                )}
+              </Box>
+              <ResultCircle result={r.result} onClick={locked ? undefined : () => onToggle(r)} />
+            </Row>
+          );
+        })}
+      </Box>
+    );
+  })}</>;
+}

@@ -16,7 +16,7 @@ android/
   shared/          Felles app-kode for Android og iPhone: Room, supabase-kt, repositories,
                    skjermer (Compose Multiplatform), Koin
   app/             Android-skallet: Application, MainActivity, WorkManager, krasjlogg
-web/               Nettsiden (React, Vite, Mantine, supabase-js)
+web/               Nettsiden + mobilappen (PWA på #/m, virker uten nett; React, Vite, Mantine, supabase-js, Dexie)
 supabase/functions/admin-users/   Edge Function for brukeradministrasjon fra nettsiden
 .github/workflows/ Bygg av APK (android.yml) og publisering av nettside (web.yml)
 docs/arkitektur.md
@@ -183,3 +183,13 @@ Har du Docker, kan du alternativt bruke `supabase start` og `supabase db reset`.
 - PDF-rapport, årshjul-varsler, fagspesifikke lister (nødlysliste osv.), Norik-import og kundeportal kommer i senere trinn. Datamodellen har plass til dem. 
 - Kontroller knyttes ikke automatisk til en årshjuloppgave fra appen ennå. Serverlogikken for å skrive fram neste forfall er klar.
 - Teksten i appen ligger direkte i koden på norsk. Den kan flyttes til `strings.xml` ved behov.
+
+## Mobilappen (PWA)
+
+Åpne `https://oysteineliassen.github.io/Internkontroll/#/m` på telefonen, logg inn, og legg appen på hjemskjermen:
+
+- **iPhone (Safari):** Del-knappen → «Legg til på Hjem-skjerm»
+- **Android (Chrome):** menyen (⋮) → «Installer app» / «Legg til på startskjermen»
+
+Trykk synk-knappen (nede til venstre) for å hente kontrollene dine. Etter det virker appen uten nett, og endringer sendes når du trykker synk igjen.
+Nye versjoner kommer automatisk; appen viser «Ny versjon – Oppdater».

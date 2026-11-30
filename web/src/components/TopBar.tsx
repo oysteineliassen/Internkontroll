@@ -3,8 +3,7 @@ import {
 } from '@mantine/core';
 import { Spotlight, spotlight, type SpotlightActionGroupData } from '@mantine/spotlight';
 import {
-  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconLogout, IconPlus, IconSearch, IconUser,
-} from '@tabler/icons-react';
+  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconLogout, IconPlus, IconSearch, IconUser, IconDeviceMobile } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -131,6 +130,7 @@ export function UserMenu({ dark }: { dark: boolean }) {
       <Menu.Dropdown>
         <Menu.Label>{name} · {profile?.role}</Menu.Label>
         <Menu.Divider />
+        <Menu.Item leftSection={<IconDeviceMobile size={16} />} onClick={() => { window.location.hash = '#/m'; }}>Mobilappen (virker uten nett)</Menu.Item>
         <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut()} closeMenuOnClick>Logg ut</Menu.Item>
       </Menu.Dropdown>
     </Menu>
