@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, statusLabel } from '../labels';
 import { displayValue, fieldsOf } from '../forms';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
+import type { InspectionMeasurement } from '../types';
 
 /*
  * Kontrollrapport – oppbygd som rapportene fra Norik:
@@ -70,7 +71,15 @@ const s = StyleSheet.create({
 const d = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY') : null);
 const dt = (v: string | null | undefined) => (v ? dayjs(v).format('DD.MM.YYYY HH:mm') : null);
 const nr = (n: number | null | undefined) => (n != null ? String(n) : 'Ny');
-const RES = { ok: ['OK', C.ok], avvik: ['Avvik', C.avvik], ia: ['IA', C.ia] } as const;
+const RES = { ok: ['OK', C.ok], avvik: ['Avvik', C.avvik], ia: ['IA', C.ia], ik: ['Ikke kontr.', C.dim] } as const;
+
+/** «Sentral · Spenning: 230 V (min 207, maks 253)» */
+const measLine = (m: InspectionMeasurement) => {
+  const what = [m.element, m.type].filter(Boolean).join(' · ');
+  const lim = [m.min_result && `min ${m.min_result}`, m.max_result && `maks ${m.max_result}`].filter(Boolean).join(', ');
+  const val = [m.result, m.unit].filter(Boolean).join(' ') || '–';
+  return `${what ? `${what}: ` : ''}${val}${lim ? ` (${lim})` : ''}`;
+};
 
 /** Fritekst med linjeskift: én <Text> per linje (react-pdf feiler på «\n» med egendefinert font). */
 function Lines({ text, style }: { text: string | null | undefined; style?: Style | Style[] }) {
@@ -214,7 +223,7 @@ function OverviewPage({ data }: { data: ReportData }) {
   const closed = (list: ReportDeviation[]) => list.filter((x) => x.status === 'lukket').length;
   const open = (list: ReportDeviation[]) => list.length - closed(list);
   const counts = { ok: 0, avvik: 0, ia: 0, none: 0 };
-  data.results.forEach((r) => { counts[r.result ?? 'none']++; });
+  data.results.forEach((r) => { counts[r.result === 'ik' || !r.result ? 'none' : r.result]++; });
   const Row = ({ label, list, style, indent }: { label: string; list: ReportDeviation[]; style: Style; indent?: boolean }) => (
     <View style={style}>
       <Text style={{ flex: 1, paddingLeft: indent ? 10 : 4 }}>{label}</Text>
@@ -249,7 +258,7 @@ function OverviewPage({ data }: { data: ReportData }) {
       <View style={s.table}>
         <View style={s.th}>
           <Text style={{ flex: 1, paddingLeft: 4 }}>Sjekkpunkter</Text>
-          <Text style={s.num}>OK</Text><Text style={s.num}>Avvik</Text><Text style={s.num}>IA</Text><Text style={s.num}>Ikke besvart</Text>
+          <Text style={s.num}>OK</Text><Text style={s.num}>Avvik</Text><Text style={s.num}>IA</Text><Text style={s.num}>Ikke kontr./besvart</Text>
         </View>
         <View style={s.tr}>
           <Text style={{ flex: 1, paddingLeft: 4 }}>{data.installation.name}</Text>
@@ -332,6 +341,9 @@ function ChecklistPage({ data }: { data: ReportData }) {
                 {r.regulation_ref && <Text style={s.small}>{r.regulation_ref}</Text>}
                 {r.comment && <Lines text={`Kommentar: ${r.comment}`} style={s.small} />}
                 {r.deviationNumbers.length > 0 && <Text style={[s.small, { fontStyle: 'normal' }]}>Avvik id: {r.deviationNumbers.join(', ')}</Text>}
+                {data.measurements.filter((m) => m.inspection_result_id === r.id).map((m) => (
+                  <Text key={m.id} style={[s.small, { fontStyle: 'normal' }]}>Måling: {measLine(m)}</Text>
+                ))}
               </View>
               <View style={{ width: 110 }}>
                 {meas && <Text>{meas}</Text>}
@@ -344,7 +356,15 @@ function ChecklistPage({ data }: { data: ReportData }) {
           </View>
         );
       })}
-      <Text style={[s.small, { marginTop: 10 }]}>OK = i orden · Avvik = mangel registrert · IA = ikke aktuelt</Text>
+      {data.measurements.some((m) => !m.inspection_result_id) && (
+        <View style={{ marginTop: 8 }} wrap={false}>
+          <Text style={[s.groupRow, { paddingLeft: 4 }]}>Målinger</Text>
+          {data.measurements.filter((m) => !m.inspection_result_id).map((m) => (
+            <Text key={m.id} style={{ paddingLeft: 4, paddingVertical: 2 }}>{measLine(m)}</Text>
+          ))}
+        </View>
+      )}
+      <Text style={[s.small, { marginTop: 10 }]}>OK = i orden · Avvik = mangel registrert · IA = ikke aktuelt · Ikke kontr. = ikke kontrollert</Text>
     </ContentPage>
   );
 }

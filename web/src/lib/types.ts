@@ -10,12 +10,12 @@ export interface Common {
   deleted_at: string | null;
 }
 
-export type Role = 'admin' | 'tekniker' | 'kunde';
+export type Role = 'admin' | 'tekniker' | 'utbedrer' | 'kunde';
 export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi';
 export type DeviationStatus = 'apen' | 'utbedret' | 'lukket';
 export type DeviationKind = 'avvik' | 'observasjon' | 'anbefaling';
 export type InspectionStatus = 'planlagt' | 'utkast' | 'fullfort';
-export type ResultValue = 'ok' | 'avvik' | 'ia';
+export type ResultValue = 'ok' | 'avvik' | 'ia' | 'ik';
 export type MeasurementType = 'none' | 'number' | 'text';
 
 export interface Profile extends Omit<Common, 'org_id'> {
@@ -176,6 +176,10 @@ export interface Deviation extends Common {
   /** Avvik knyttet til en rad i et tabellvedlegg. */
   form_id: string | null;
   form_row_id: string | null;
+  /** Ordre avviket er lagt i (utbedring). */
+  work_order_id: string | null;
+  /** Hvem som registrerte avviket (settes av server). */
+  created_by: string | null;
 }
 
 export interface DeviationAction extends Common {
@@ -207,6 +211,36 @@ export interface Attachment extends Common {
   taken_at: string | null;
   sort_order: number;
   pair_id: string | null;
+}
+
+/** Måling på en kontroll, eventuelt knyttet til et sjekkpunkt (flere per punkt). */
+export interface InspectionMeasurement extends Common {
+  inspection_id: string;
+  inspection_result_id: string | null;
+  element: string | null;
+  type: string | null;
+  unit: string | null;
+  result: string | null;
+  min_result: string | null;
+  max_result: string | null;
+  sort_order: number;
+}
+
+export type WorkOrderStatus = 'apen' | 'lukket';
+
+/** Ordre for utbedring av avvik, med en utførende. */
+export interface WorkOrder extends Common {
+  number: number | null;
+  building_id: string | null;
+  title: string;
+  description: string | null;
+  assignee_id: string | null;
+  due_date: string | null;
+  status: WorkOrderStatus;
+  closed_at: string | null;
+  closed_by: string | null;
+  closing_comment: string | null;
+  created_by: string | null;
 }
 
 /** Anlegg med bygg og kunde (embedded select). */

@@ -94,13 +94,15 @@ export const RESULTS: Record<ResultValue, { label: string; color: string }> = {
   ok: { label: 'OK', color: 'green' },
   avvik: { label: 'Avvik', color: 'red' },
   ia: { label: 'IA', color: 'gray' },
+  ik: { label: 'Ikke kontrollert', color: 'yellow' },
 };
 
 export const ROLES: { value: Role; label: string }[] = [
   { value: 'admin', label: 'Admin' },
   { value: 'tekniker', label: 'Tekniker' },
+  { value: 'utbedrer', label: 'Utbedrer (bare egne ordre, i appen)' },
 ];
-export const roleLabel = (r: string) => ROLES.find((x) => x.value === r)?.label ?? r;
+export const roleLabel = (r: string) => ({ admin: 'Admin', tekniker: 'Tekniker', utbedrer: 'Utbedrer', kunde: 'Kunde' } as Record<string, string>)[r] ?? r;
 
 export const MEASUREMENT_TYPES = [
   { value: 'none', label: 'Ingen måling' },
@@ -127,3 +129,9 @@ export function dueState(nextDue: string | null, today = dayjs().format('YYYY-MM
 }
 
 export const devNumber = (d: Pick<Deviation, 'number'>) => (d.number != null ? `#${d.number}` : 'Ny');
+
+export const orderNumber = (w: { number: number | null }) => (w.number != null ? `O-${w.number}` : 'Ny');
+export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
+  apen: { label: 'Åpen', color: 'orange' },
+  lukket: { label: 'Lukket', color: 'green' },
+};

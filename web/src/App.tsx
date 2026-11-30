@@ -4,7 +4,7 @@ import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBa
 import { useUi } from './lib/theme';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconSearch, IconUsers,
+  IconAlertTriangle, IconTool, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconSearch, IconUsers,
 } from '@tabler/icons-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
@@ -22,11 +22,13 @@ import { TemplateDetailPage, TemplatesPage } from './pages/Templates';
 import { FormTemplateDetailPage } from './pages/FormTemplates';
 import { UsersPage } from './pages/Users';
 import { CompanyPage } from './pages/Company';
+import { OrderDetailPage, OrdersPage } from './pages/Orders';
 
 const NAV = [
   { to: '/', label: 'Oversikt', icon: IconHome, exact: true },
   { to: '/kontroller', label: 'Kontroller', icon: IconClipboardCheck },
   { to: '/avvik', label: 'Avvik', icon: IconAlertTriangle },
+  { to: '/ordre', label: 'Ordre', icon: IconTool },
   { to: '/kunder', label: 'Kunder', icon: IconBuildingFactory2 },
   { to: '/arshjul', label: 'Årshjul', icon: IconCalendarRepeat },
   { to: '/maler', label: 'Maler', icon: IconChecklist },
@@ -47,6 +49,7 @@ export function App() {
     return (
       <Center h="100vh" p="md">
         <Alert color="orange" title="Ingen tilgang" maw={480}>
+          {profile?.role === 'utbedrer' ? 'Som utbedrer bruker du appen på telefonen: der ser du ordrene dine og kan lukke avvik. ' : null}
           Brukeren din er ikke knyttet til en organisasjon, er deaktivert, eller har ikke tilgang til nettsiden.
           Be admin om tilgang.
           <Group mt="md"><Button variant="default" onClick={() => supabase.auth.signOut()}>Logg ut</Button></Group>
@@ -111,6 +114,8 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/avvik" element={<DeviationsPage />} />
           <Route path="/avvik/:id" element={<DeviationDetailPage />} />
+          <Route path="/ordre" element={<OrdersPage />} />
+          <Route path="/ordre/:id" element={<OrderDetailPage />} />
           <Route path="/kunder" element={<CustomersPage />} />
           <Route path="/kunder/:id" element={<CustomerPage />} />
           <Route path="/bygg/:id" element={<BuildingPage />} />

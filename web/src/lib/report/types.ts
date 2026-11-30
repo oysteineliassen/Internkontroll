@@ -1,4 +1,4 @@
-import type { Deviation, FormData, FormDefinition, FormKind, InspectionResult } from '../types';
+import type { Deviation, FormData, FormDefinition, FormKind, InspectionResult, InspectionMeasurement } from '../types';
 
 /** Alt rapporten trenger, ferdig hentet (bilder som data-URL). Ren data – lett å teste. */
 export interface ReportPhoto { src: string; caption?: string | null }
@@ -34,6 +34,8 @@ export interface ReportData {
     performedBy: ReportPerson | null; observer: ReportPerson | null;
   };
   results: (InspectionResult & { deviationNumbers: number[] })[];
+  /** Målinger (flere per sjekkpunkt; uten sjekkpunkt = generelle). */
+  measurements: InspectionMeasurement[];
   deviations: ReportDeviation[];
   previousOpen: ReportDeviation[];
   /** Utfylte vedlegg (tomme er utelatt). rowDeviations: rad-id → avviks-id. */

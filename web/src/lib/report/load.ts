@@ -3,7 +3,7 @@ import { displayValue, fieldsOf, isFormEmpty } from '../forms';
 import { PLACE_SELECT, q } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
-  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile,
+  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement,
 } from '../types';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
@@ -51,13 +51,14 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     supabase.from('inspections').select(`*, installations(${PLACE_SELECT})`).eq('id', inspectionId).single(),
   );
   const inst = k.installations;
-  const [org, customer, building, results, profiles, devs] = await Promise.all([
+  const [org, customer, building, results, profiles, devs, measurements] = await Promise.all([
     q<Organization>(supabase.from('organizations').select('*').eq('id', k.org_id).single()),
     inst.buildings?.customer_id ? q<Customer>(supabase.from('customers').select('*').eq('id', inst.buildings.customer_id).single()) : null,
     q<Building>(supabase.from('buildings').select('*').eq('id', inst.building_id).single()),
     q<InspectionResult[]>(supabase.from('inspection_results').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order')),
     q<Profile[]>(supabase.from('profiles').select('*')),
     q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', inst.id).is('deleted_at', null).order('number')),
+    q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order')),
   ]);
   const name = (id: string | null) => {
     const p = profiles.find((x) => x.id === id);
@@ -160,6 +161,7 @@ export async function loadReportData(inspectionId: string): Promise<ReportData> 
     results: results.map((r) => ({
       ...r, deviationNumbers: thisDevs.filter((x) => x.inspection_result_id === r.id && x.number != null).map((x) => x.number!),
     })),
+    measurements,
     deviations: thisDevs.map(toReportDev),
     previousOpen: previous.map(toReportDev),
     forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({

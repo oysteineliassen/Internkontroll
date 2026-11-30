@@ -29,7 +29,7 @@ const items: [string, string, string | null, number | null, string | null, numbe
 const dev = (o: Partial<ReportDeviation>): ReportDeviation => ({
   ...base, id: 'd', installation_id: 'i', inspection_id: 'k', inspection_result_id: null, number: 1, title: '', description: null,
   action_text: null, location: null, kind: 'avvik', severity: 2, cost_estimate: null, fromCheckpoint: null, formRow: null,
-  form_id: null, form_row_id: null, responsible_profile_id: null, responsible_text: null,
+  form_id: null, form_row_id: null, work_order_id: null, created_by: null, responsible_profile_id: null, responsible_text: null,
   due_date: null, status: 'apen', closed_at: null, closed_by: null, responsibleName: null, photos: [], actions: [], ...o,
 });
 
@@ -46,6 +46,10 @@ export const fixture: ReportData = {
     performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564', phone: '922 63 030', email: 'oystein@testfirma.no' },
     observer: null,
   },
+  measurements: [
+    { ...base, id: 'm1', inspection_id: 'k', inspection_result_id: 'r0', element: 'Sentral', type: 'Spenning', unit: 'V', result: '230', min_result: '207', max_result: '253', sort_order: 10 },
+    { ...base, id: 'm2', inspection_id: 'k', inspection_result_id: null, element: 'Kurs 3', type: 'Isolasjon', unit: 'MΩ', result: '> 999', min_result: '0,5', max_result: null, sort_order: 20 },
+  ],
   results: items.map(([section, text, result, value, comment, min], i) => ({
     ...base, id: `r${i}`, inspection_id: 'k', checklist_item_id: null, sort_order: i, section, item_text: text, regulation_ref: 'NS 3960',
     measurement_type: value != null ? 'number' : 'none', measurement_unit: i === 3 ? 'stk testet' : 'dB(A)', limit_min: min, limit_max: null,

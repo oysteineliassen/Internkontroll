@@ -10,6 +10,7 @@ import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
+import { MeasurementsCard } from '../components/Measurements';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
@@ -62,7 +63,7 @@ export function InspectionPage() {
   const k = insp.data;
   if (!k) return <Text c="red">Fant ikke kontrollen</Text>;
   const rs = results.data ?? [];
-  const counts = { ok: 0, avvik: 0, ia: 0, none: 0 };
+  const counts = { ok: 0, avvik: 0, ia: 0, ik: 0, none: 0 };
   rs.forEach((r) => { counts[r.result ?? 'none']++; });
   let lastSection: string | null = null;
 
@@ -119,6 +120,7 @@ export function InspectionPage() {
         <Badge color="green" variant="light">OK: {counts.ok}</Badge>
         <Badge color="red" variant="light">Avvik: {counts.avvik}</Badge>
         <Badge color="gray" variant="light">IA: {counts.ia}</Badge>
+        {counts.ik > 0 && <Badge color="yellow" variant="light">Ikke kontrollert: {counts.ik}</Badge>}
         {counts.none > 0 && <Badge color="yellow" variant="light">Ubesvart: {counts.none}</Badge>}
       </Group>
       {k.status === 'planlagt' && (
@@ -179,6 +181,7 @@ export function InspectionPage() {
           </Table>
         </Table.ScrollContainer>
       </Card>
+      <MeasurementsCard inspectionId={id} results={rs} />
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
         initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null }}
         onSubmit={async (raw) => {

@@ -17,6 +17,8 @@ import { supabase } from '../lib/supabase';
 import type { Attachment, Deviation, DeviationAction, DeviationStatus, DeviationWithPlace, InspectionForm } from '../lib/types';
 import { displayValue, fieldsOf } from '../lib/forms';
 import { DEVIATION_SELECT } from './Deviations';
+import { useOrders } from './Orders';
+import { orderNumber } from '../lib/labels';
 
 type Form = Pick<Deviation, 'title' | 'description' | 'action_text' | 'location' | 'kind' | 'severity' | 'cost_estimate' |
   'responsible_profile_id' | 'responsible_text' | 'due_date'>;
@@ -103,6 +105,7 @@ export function DeviationDetailPage() {
         ]}
         actions={<>
           <StatusBadge status={d.status} /> <SeverityBadge d={d} />
+          {d.work_order_id && <OrderLink id={d.work_order_id} />}
           {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); nav('/avvik'); })}>Slett</Button>}
         </>}
       />
@@ -239,4 +242,10 @@ function ActionModal({ opened, onClose, current, onSubmit }: {
       </Stack>
     </Modal>
   );
+}
+
+function OrderLink({ id }: { id: string }) {
+  const orders = useOrders();
+  const o = orders.data?.find((x) => x.id === id);
+  return o ? <Button component={Link} to={`/ordre/${id}`} size="xs" variant="light" color="grape">Ordre {orderNumber(o)}</Button> : null;
 }
