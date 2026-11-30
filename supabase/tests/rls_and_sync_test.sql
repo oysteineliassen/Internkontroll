@@ -35,8 +35,9 @@ insert into public.buildings (id, org_id, customer_id, name) values
 insert into public.installations (id, org_id, building_id, discipline, name) values
   ('aaaaaaaa-0000-4000-8000-00000000a001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Brannalarm, AutroSafe');
 
-select pg_temp.assert((select count(*) from public.checklist_templates) = 6, 'seed: 6 maler (idempotent)');
-select pg_temp.assert((select count(*) from public.checklist_items) between 30 and 60, 'seed: sjekkpunkter opprettet');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%') = 6, 'seed: 6 maler (idempotent)');
+select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2 * (select count(*) from public.organizations), 'FG-790-maler for hver organisasjon');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%') between 30 and 60, 'seed: sjekkpunkter opprettet');
 select pg_temp.assert((select role from public.profiles where email = 'admin@a.no') = 'admin', 'profil opprettet fra app_metadata');
 select pg_temp.assert((select org_id from public.profiles where email = 'ny@a.no') is null, 'ny bruker uten org får ingen org');
 
@@ -48,7 +49,8 @@ select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
 
 select pg_temp.assert((select count(*) from public.customers) = 1, 'tekniker ser kun egen orgs kunder');
 select pg_temp.assert((select count(*) from public.organizations) = 1, 'tekniker ser kun egen org');
-select pg_temp.assert((select count(*) from public.checklist_templates) = 0, 'seed-maler tilhører annen org og er usynlige');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%') = 0, 'seed-maler tilhører annen org og er usynlige');
+select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2, 'tekniker ser egen orgs FG-790-maler');
 
 insert into public.customers (id, org_id, name, client_updated_at)
 values ('aaaaaaaa-0000-4000-8000-00000000c002', 'aaaaaaaa-0000-4000-8000-000000000000', 'Ny kunde', '2026-01-01T10:00:00Z');
@@ -415,3 +417,11 @@ update public.deviations set work_order_id = 'aaaaaaaa-0000-4000-8000-0000000e00
  where id = 'aaaaaaaa-0000-4000-8000-00000000d103';
 select pg_temp.assert((select updated_at > now() - interval '1 minute' from public.customers where id = 'aaaaaaaa-0000-4000-8000-00000000c001'),
                       'kunden berøres når avvik legges i ordre');
+
+-- FG-790-sjekklister finnes for alle organisasjoner
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 90, 'FG-790 1.gangskontroll: 90 punkter');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 77, 'FG-790 rutinekontroll: 77 punkter');
+select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
