@@ -45,7 +45,11 @@ export function retryDelayMs(attempts: number): number {
   return Math.min(30_000 * 2 ** Math.min(attempts - 1, 20), 3_600_000);
 }
 
-export interface EngineConfig { pushBatchSize: number; pullPageSize: number; pullOverlapMinutes: number; maxBatches: number; fileBatch: number }
+export interface EngineConfig {
+  pushBatchSize: number; pullPageSize: number; pullOverlapMinutes: number; maxBatches: number; fileBatch: number;
+  /** Hvilke bilder som skal lastes ned (bygges på nytt for hver runde). Standard: alle. */
+  downloadFilter?: () => Promise<(a: AttachmentRow) => boolean>;
+}
 const DEFAULTS: EngineConfig = { pushBatchSize: 200, pullPageSize: 500, pullOverlapMinutes: 2, maxBatches: 1000, fileBatch: 20 };
 
 const isAttachments = (t: string) => t === 'attachments';
@@ -258,11 +262,11 @@ export class SyncEngine {
 
   // ------------------------------------------------------------------ filer
 
-  private async fileBatch(state: 'LOCAL_PENDING' | 'REMOTE_ONLY', tried: Set<string>): Promise<AttachmentRow[]> {
+  private async fileBatch(state: 'LOCAL_PENDING' | 'REMOTE_ONLY', tried: Set<string>, wanted: (a: AttachmentRow) => boolean = () => true): Promise<AttachmentRow[]> {
     const rows = (await this.db.t('attachments').where('_file').equals(state).toArray()) as AttachmentRow[];
     const now = this.now();
     return rows
-      .filter((a) => !tried.has(a.id) && a.deleted_at == null && (a._next ?? 0) <= now)
+      .filter((a) => !tried.has(a.id) && a.deleted_at == null && (a._next ?? 0) <= now && wanted(a))
       .slice(0, this.cfg.fileBatch);
   }
 
@@ -300,8 +304,9 @@ export class SyncEngine {
   async downloadMissing(): Promise<number> {
     let count = 0;
     const tried = new Set<string>();
+    const wanted = this.cfg.downloadFilter ? await this.cfg.downloadFilter() : undefined;
     for (;;) {
-      const batch = await this.fileBatch('REMOTE_ONLY', tried);
+      const batch = await this.fileBatch('REMOTE_ONLY', tried, wanted);
       if (batch.length === 0) return count;
       for (const a of batch) {
         tried.add(a.id);

@@ -42,7 +42,7 @@ export function SyncPage() {
         <Box p={12} bg="white" style={{ borderRadius: 12 }}>
           <Text>{pending?.changes ?? 0} endringer venter</Text>
           <Text>{pending?.uploads ?? 0} bilder venter på opplasting</Text>
-          {(pending?.downloads ?? 0) > 0 && <Text>{pending?.downloads} bilder venter på nedlasting</Text>}
+          {(pending?.downloads ?? 0) > 0 && <Text size="sm" c="dimmed">{pending?.downloads} bilder ligger bare på serveren (lastes ned ved behov – kun egne kontroller, avvik og ordre hentes automatisk)</Text>}
           <Text size="sm" c="dimmed" mt={4}>Sist synkronisert: {pending?.lastOk ? fmtDateTime(pending.lastOk.finishedAt) : 'aldri'}</Text>
           <Button mt="sm" color="dark" fullWidth leftSection={<IconRefresh size={16} />} loading={sync.running} onClick={async () => notifySync(await syncNow())}>Synkroniser nå</Button>
           {(pending?.failed ?? 0) > 0 && (

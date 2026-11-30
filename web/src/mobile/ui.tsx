@@ -1,11 +1,12 @@
-import { ActionIcon, Box, Group, Image, Indicator, Modal, Stack, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Group, Image, Indicator, Modal, Stack, Text, UnstyledButton } from '@mantine/core';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconCamera, IconCheck, IconChevronDown, IconChevronUp, IconCloudDownload,
   IconCloudUpload, IconDots, IconMinus, IconQuestionMark, IconX, type Icon,
 } from '@tabler/icons-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { localDb } from '../offline/localdb';
+import { type AttachmentRow, localDb } from '../offline/localdb';
+import { downloadOne } from '../offline/sync';
 import type { LocalAttachment } from '../offline/repo';
 
 export const C = {
@@ -194,8 +195,19 @@ export function PhotoStrip({ photos, onAdd, onDelete }: { photos: LocalAttachmen
 
 function BigPhoto({ a }: { a: LocalAttachment }) {
   const url = useBlobUrl(a.id);
-  if (!url) return <Text p="md">Bildet er ikke lastet ned ennå. Det hentes ved neste synk.</Text>;
-  return <Image src={url} radius="sm" />;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (url) return <Image src={url} radius="sm" />;
+  return (
+    <Stack p="md" gap="xs" align="flex-start">
+      <Text size="sm">Bildet er ikke på telefonen. Bare bilder fra dine egne kontroller, avvik og ordre lastes ned automatisk.</Text>
+      <Button size="xs" color="dark" loading={busy} onClick={async () => {
+        setBusy(true); setErr(null);
+        try { await downloadOne(a as unknown as AttachmentRow); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+      }}>Last ned bildet</Button>
+      {err && <Text size="xs" c="red">{err}</Text>}
+    </Stack>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {

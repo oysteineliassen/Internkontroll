@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase';
 import { SyncEngine, type SyncReport } from './engine';
 import { localDb, SYNC_TABLES } from './localdb';
 import { SupabaseFiles, SupabaseRemote } from './remote';
+import { buildDownloadFilter } from './downloads';
+import { currentUser } from './repo';
+import type { AttachmentRow } from './localdb';
 
 /*
  * Kjører synk for mobilappen og holder status for skjermene (kjører nå, utløpt innlogging).
@@ -21,7 +24,10 @@ export function useSyncState(): State {
 let engine: SyncEngine | null = null;
 
 export async function syncNow(): Promise<SyncReport> {
-  engine ??= new SyncEngine(localDb(), new SupabaseRemote(supabase), new SupabaseFiles(supabase), SYNC_TABLES);
+  // Bare bilder fra egne kontroller, avvik og ordre lastes ned (sparer nedlasting og plass).
+  engine ??= new SyncEngine(localDb(), new SupabaseRemote(supabase), new SupabaseFiles(supabase), SYNC_TABLES, Date.now, {
+    downloadFilter: () => buildDownloadFilter(localDb(), currentUser()),
+  });
   set({ running: true });
   try {
     if (!navigator.onLine) {
@@ -70,4 +76,15 @@ export async function claimDevice(userId: string) {
   const owner = await db.getMeta<string>('owner');
   if (owner && owner !== userId) await db.clearAll();
   await db.setMeta('owner', userId);
+}
+
+/** Last ned ett bilde ved behov (trykk på et bilde som ikke er på telefonen). Krever nett. */
+export async function downloadOne(a: AttachmentRow): Promise<void> {
+  if (!navigator.onLine) throw new Error('Ingen nettforbindelse');
+  const blob = await new SupabaseFiles(supabase).download(a.storage_path as string);
+  const db = localDb();
+  await db.transaction('rw', [db.files, db.t('attachments')], async () => {
+    await db.files.put({ id: a.id, blob });
+    await db.t('attachments').update(a.id, { _file: 'DOWNLOADED', _attempts: 0, _next: 0, _terr: null });
+  });
 }

@@ -42,6 +42,7 @@ export function write<T>(fn: (now: string) => Promise<T>): Promise<T> {
 
 let currentUserId: string | null = null;
 export const setCurrentUser = (id: string | null) => { currentUserId = id; };
+export const currentUser = () => currentUserId;
 export function requireUserId(): string {
   if (!currentUserId) throw new Error('Ikke innlogget');
   return currentUserId;
