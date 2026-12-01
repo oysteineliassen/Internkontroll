@@ -3,6 +3,7 @@ import { spotlight } from '@mantine/spotlight';
 import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBar';
 import { useDisclosure } from '@mantine/hooks';
 import { IconSearch } from '@tabler/icons-react';
+import { DesktopUpdateBanner } from './mobile/Update';
 import { AdminMenu, BRAND, NavTab, ScopeBar, useNavCounts } from './components/Nav';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
@@ -94,6 +95,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
         </Group>
       </AppShell.Header>
       <QuickSearch />
+      <DesktopUpdateBanner />
       <AppShell.Navbar p="sm">
         <ClientTree onNavigate={close} />
       </AppShell.Navbar>

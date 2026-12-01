@@ -28,3 +28,20 @@ export function UpdateBanner() {
     </Group>
   );
 }
+
+/** Samme melding på nettsiden (PC): nederst i midten. */
+export function DesktopUpdateBanner() {
+  const [available, setAvailable] = useState(updateFn != null);
+  useEffect(() => {
+    const l = () => setAvailable(true);
+    listeners.add(l);
+    return () => { listeners.delete(l); };
+  }, []);
+  if (!available) return null;
+  return (
+    <Group gap="md" px="md" py={8} style={{ background: C.header, color: 'white', position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 20, zIndex: 300, borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,.25)' }}>
+      <Text size="sm" fw={600}>Ny versjon av nettsiden er klar</Text>
+      <Button size="xs" color="red" onClick={() => updateFn?.(true)}>Oppdater</Button>
+    </Group>
+  );
+}

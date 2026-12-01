@@ -26,7 +26,11 @@ import { MobileApp } from './mobile/MobileApp';
 import { announceUpdate } from './mobile/Update';
 
 // Service worker (PWA): appen virker uten nett. Ny versjon → «Oppdater» i mobilappen.
-const updateSW = registerSW({ onNeedRefresh: () => announceUpdate(updateSW) });
+const updateSW = registerSW({
+  onNeedRefresh: () => announceUpdate(updateSW),
+  // Se etter ny versjon hver time (nettsiden står ofte åpen hele dagen)
+  onRegisteredSW: (_url, reg) => { if (reg) setInterval(() => { void reg.update(); }, 60 * 60 * 1000); },
+});
 
 const isMobileHash = () => window.location.hash.startsWith('#/m');
 
