@@ -129,8 +129,11 @@ describe('SyncEngine (PWA)', () => {
     expect(await db.t('customers').count()).toBe(7);
     // Ny endring hentes ved neste runde (cursor + overlapp)
     server.serverEdit('customers', { id: 'c3', name: 'Endret', client_updated_at: ts(40) });
-    await engine.sync();
+    const r = await engine.sync();
     expect((await db.t('customers').get('c3'))?.name).toBe('Endret');
+    // Uendrede rader i overlappen telles ikke på nytt
+    expect(r.pulled).toBe(1);
+    expect((await engine.sync()).pulled).toBe(0);
   });
 
   it('en rad serveren avviser isoleres, resten går gjennom', async () => {

@@ -240,6 +240,9 @@ export class SyncEngine {
 
   private async applyPulled(table: string, server: Record<string, unknown>, r: SyncReport) {
     const current = await this.db.t(table).get(server.id as string);
+    // Uendret siden sist (hentes på nytt pga. overlappen bakover i tid): ikke skriv og ikke tell
+    if (current && !current._dirty && typeof current.updated_at === 'string' && typeof server.updated_at === 'string'
+      && compareTs(current.updated_at, server.updated_at) === 0) return;
     if (!current || !current._dirty) {
       await this.db.t(table).put(this.merged(table, current, server, current?._v ?? 0));
       r.pulled++;
