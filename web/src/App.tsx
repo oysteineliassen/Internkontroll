@@ -22,6 +22,7 @@ import { FormTemplateDetailPage } from './pages/FormTemplates';
 import { UsersPage } from './pages/Users';
 import { CompanyPage } from './pages/Company';
 import { OrderDetailPage, OrdersPage } from './pages/Orders';
+import { BankPage } from './pages/Bank';
 
 const NAV = [
   { to: '/', label: 'Oversikt', exact: true, count: null },
@@ -115,6 +116,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/kontroller/:id" element={<InspectionPage />} />
           <Route path="/arshjul" element={<SchedulePage />} />
           <Route path="/maler" element={<TemplatesPage />} />
+          <Route path="/bank" element={<BankPage />} />
           <Route path="/maler/vedlegg/:id" element={<FormTemplateDetailPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />

@@ -1,14 +1,15 @@
 import { ActionIcon, Box, Button, Group, Modal, SegmentedControl, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronRight, IconCircleMinus, IconDownload, IconEye, IconGauge,
-  IconQuestionMark, IconThumbUp,
+  IconQuestionMark, IconThumbUp, IconTrash,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { carriedFor } from '../lib/carryover';
 import { categoryOf, CATEGORIES, fmtDate, statusLabel } from '../lib/labels';
-import type { Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
-import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, saveResult } from '../offline/repo';
+import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
+import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, removeAdded, saveResult } from '../offline/repo';
+import { bankGuidance } from '../lib/bank';
 import { useCarryover, usePhotos, useRow, useRows } from './data';
 import { measurementText } from './Measurement';
 import { ActionMenu, BottomBar, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
@@ -29,6 +30,9 @@ export function CheckpointPage() {
   const [importing, setImporting] = useState(false);
   const [tab, setTab] = useState<string>('tiltak');
   const carry = useCarryover(r?.inspection_id);
+  const tplItem = useRow<ChecklistItem>('checklist_items', r?.checklist_item_id);
+  const bankItem = useRow<CheckpointBankItem>('checkpoint_bank', r?.bank_item_id);
+  const [showHelp, setShowHelp] = useState(false);
   const [askIk, setAskIk] = useState(false);
   const [reason, setReason] = useState('');
   const [rev, setRev] = useState(0);
@@ -84,6 +88,14 @@ export function CheckpointPage() {
         {r.section && <Text size="xs" c="dimmed">{r.section}</Text>}
         <Text fw={600} ta="center">{r.item_text}</Text>
         {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
+        {r.added_from && <Text size="xs" fw={600} c="#1565c0">Lagt til · {r.added_from}</Text>}
+        {(() => {
+          const help = bankItem ? bankGuidance(bankItem) : tplItem?.guidance;
+          if (!help) return null;
+          return showHelp
+            ? <Text size="xs" ta="left" style={{ whiteSpace: 'pre-line' }} onClick={() => setShowHelp(false)}>{help}</Text>
+            : <UnstyledButton onClick={() => setShowHelp(true)}><Text size="xs" c={C.accent} fw={600}>Vis veiledning</Text></UnstyledButton>;
+        })()}
       </Stack>
       {carried && (
         <Box mx={12} mt={12} p={10} style={{ borderLeft: `4px solid ${C.ik}`, background: '#FFF6E5', borderRadius: 6 }}>
@@ -141,6 +153,8 @@ export function CheckpointPage() {
         { label: 'Importer fra sjekkpunkt', icon: IconDownload, disabled: locked, onClick: () => setImporting(true) },
         { label: 'Ikke aktuelt', icon: IconCircleMinus, color: C.ia, disabled: locked, divider: true, onClick: () => void setResult('ia') },
         { label: 'Ikke kontrollert', icon: IconQuestionMark, color: C.ik, disabled: locked, onClick: () => void setResult('ik') },
+        !!r.added_from && r.result == null && !locked && { label: 'Fjern punktet fra kontrollen', icon: IconTrash, color: C.avvik, divider: true,
+          onClick: () => removeAdded(r).then(() => nav(`/m/kontroll/${r.inspection_id}`, { replace: true })).catch(notifyError) },
       ]} />
       <Modal opened={askIk} onClose={() => setAskIk(false)} title="Ikke kontrollert" centered>
         {carried && (

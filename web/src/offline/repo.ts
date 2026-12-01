@@ -1,6 +1,7 @@
 import { compressImage } from '../lib/images';
 import { dataForNewInspection, emptyData, fieldsOf, displayValue, rowSummary } from '../lib/forms';
 import type {
+  CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
   Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer,
 } from '../lib/types';
@@ -159,7 +160,9 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
   opts: { keepResult?: boolean; title?: string; action?: string | null; severity?: number | null } = {}): Promise<string> {
   const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
   if (!insp) throw new Error('Kontrollen finnes ikke');
-  const item = r.checklist_item_id ? ((await db().t('checklist_items').get(r.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined;
+  // Forslag til avvik/tiltak/grad: fra malpunktet, eller fra banken hvis punktet er lagt til derfra
+  const item = (r.checklist_item_id ? ((await db().t('checklist_items').get(r.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined)
+    ?? (r.bank_item_id ? ((await db().t('checkpoint_bank').get(r.bank_item_id)) as unknown as CheckpointBankItem | undefined) : undefined);
   const id = newId();
   await write(async (now) => {
     if (kind === 'avvik' && !opts.keepResult) await save('inspection_results', { ...r, result: 'avvik' }, now);
@@ -364,3 +367,56 @@ export async function closeWorkOrder(order: Local<WorkOrder>, comment: string, c
 
 export const reopenWorkOrder = (order: Local<WorkOrder>) =>
   write((now) => save('work_orders', { ...order, status: 'apen', closed_at: null, closed_by: null }, now));
+
+// ---------------------------------------------------------------- sjekkpunktbank
+
+/** Neste sorteringsnummer: tillegg legges etter alle punktene i kontrollen. */
+async function nextSort(inspectionId: string) {
+  const all = (await db().t('inspection_results').where('inspection_id').equals(inspectionId).toArray()) as unknown as InspectionResult[];
+  return all.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+}
+export const ADDED_SECTION = 'Tillegg';
+
+/** Legg et punkt fra sjekkpunktbanken til kontrollen (teksten kopieres og låses på kontrollen). */
+export async function addFromBank(inspection: Pick<Inspection, 'id' | 'org_id'>, b: CheckpointBankItem): Promise<string> {
+  const id = newId();
+  const sort = await nextSort(inspection.id);
+  await write((now) => save('inspection_results', {
+    id, org_id: inspection.org_id, inspection_id: inspection.id, checklist_item_id: null, bank_item_id: b.id, sort_order: sort,
+    section: ADDED_SECTION, item_text: b.text, regulation_ref: b.regulation_ref, measurement_type: b.measurement_type,
+    measurement_unit: b.measurement_unit, limit_min: b.limit_min, limit_max: b.limit_max, result: null,
+    added_from: `Banken${b.code ? ` · ${b.code}` : ''}`, created_at: now,
+  }, now));
+  return id;
+}
+
+/** Legg et punkt fra en annen mal til kontrollen. */
+export async function addFromTemplate(inspection: Pick<Inspection, 'id' | 'org_id'>, it: ChecklistItem, templateName: string): Promise<string> {
+  const id = newId();
+  const sort = await nextSort(inspection.id);
+  await write((now) => save('inspection_results', {
+    id, org_id: inspection.org_id, inspection_id: inspection.id, checklist_item_id: it.id, sort_order: sort,
+    section: ADDED_SECTION, item_text: it.text, regulation_ref: it.regulation_ref, measurement_type: it.measurement_type,
+    measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max, result: null,
+    added_from: templateName, created_at: now,
+  }, now));
+  return id;
+}
+
+/** Fjern et tillegg som ikke er besvart (punkter fra malen kan ikke fjernes). */
+export async function removeAdded(r: Local<InspectionResult>) {
+  if (!r.added_from) throw new Error('Bare punkter som er lagt til, kan fjernes');
+  if (r.result != null) throw new Error('Punktet er besvart og kan ikke fjernes');
+  await write((now) => save('inspection_results', { ...r, deleted_at: now }, now));
+}
+
+/** Foreslå nytt punkt til banken. Bare admin kan godkjenne og publisere det. */
+export async function proposeBankItem(p: { fag: string; text: string; note: string | null }): Promise<string> {
+  const orgId = await requireOrgId();
+  const id = newId();
+  await write((now) => save('checkpoint_bank', {
+    id, org_id: orgId, code: null, fag: p.fag, area: null, sort_order: 99999, text: p.text.trim(), measurement_type: 'none',
+    status: 'forslag', proposed_by: requireUserId(), proposal_note: p.note, version: 1, created_at: now,
+  }, now));
+  return id;
+}

@@ -41,6 +41,8 @@ export const SYNC_TABLES: SyncTableSpec[] = [
   { name: 'installations', push: true },
   { name: 'checklist_templates', push: true },
   { name: 'checklist_items', push: true },
+  // Sjekkpunktbanken: tekniker kan bare sende egne forslag (styres av databasen)
+  { name: 'checkpoint_bank', push: true },
   { name: 'form_templates', push: false },
   { name: 'schedule_tasks', push: true },
   { name: 'inspections', push: true },
@@ -76,6 +78,7 @@ export class LocalDb extends Dexie {
       installations: 'id, _dirty, building_id',
       checklist_templates: 'id, _dirty, discipline',
       checklist_items: 'id, _dirty, template_id',
+      checkpoint_bank: 'id, _dirty, fag',
       form_templates: 'id, _dirty',
       schedule_tasks: 'id, _dirty, installation_id',
       inspections: 'id, _dirty, installation_id',
@@ -92,7 +95,7 @@ export class LocalDb extends Dexie {
       conflicts: '++id, at',
       runs: '++id, startedAt',
     };
-    this.version(1).stores(idx);
+    this.version(2).stores(idx); // 2: sjekkpunktbank
   }
 
   t(name: string): Table<Row, string> {

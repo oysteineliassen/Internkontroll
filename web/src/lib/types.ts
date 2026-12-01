@@ -11,7 +11,38 @@ export interface Common {
 }
 
 export type Role = 'admin' | 'tekniker' | 'utbedrer' | 'kunde';
-export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi';
+export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi'
+  | 'elbillading' | 'solcelle' | 'reservekraft' | 'dorautomatikk' | 'kamera' | 'porttelefon' | 'automasjon' | 'nettverk';
+/** Fag i sjekkpunktbanken: fagene på anlegg + felles punkter og organisatorisk internkontroll. */
+export type BankFag = Discipline | 'felles' | 'internkontroll';
+export type BankStatus = 'forslag' | 'kandidat' | 'verifiseres' | 'godkjent' | 'utgatt';
+
+/** Punkt i sjekkpunktbanken (søkbar database på tvers av fag). */
+export interface CheckpointBankItem extends Common {
+  code: string | null;
+  fag: BankFag;
+  area: string | null;
+  sort_order: number;
+  text: string;
+  applies_when: string | null;
+  guidance: string | null;
+  criterion: string | null;
+  regulation_ref: string | null;
+  default_deviation_title: string | null;
+  default_deviation_action: string | null;
+  default_severity: number | null;
+  measurement_type: MeasurementType;
+  measurement_unit: string | null;
+  limit_min: number | null;
+  limit_max: number | null;
+  keywords: string | null;
+  origin: 'N' | 'B' | null;
+  source: string | null;
+  status: BankStatus;
+  proposed_by: string | null;
+  proposal_note: string | null;
+  version: number;
+}
 export type DeviationStatus = 'apen' | 'utbedret' | 'lukket';
 export type DeviationKind = 'avvik' | 'observasjon' | 'anbefaling';
 export type InspectionStatus = 'planlagt' | 'utkast' | 'fullfort';
@@ -152,6 +183,10 @@ export interface InspectionResult extends Common {
   measured_value: number | null;
   measured_text: string | null;
   comment: string | null;
+  /** Lagt til fra sjekkpunktbanken (punkt-id) … */
+  bank_item_id?: string | null;
+  /** … eller fra en annen mal / banken: tekst som vises («Banken · BS-02»). */
+  added_from?: string | null;
 }
 
 export interface Deviation extends Common {

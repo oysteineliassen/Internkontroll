@@ -1,7 +1,7 @@
 import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
-  IconFileTypePdf, IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+  IconFileTypePdf, IconListSearch, IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -128,6 +128,9 @@ export function InspectionPage() {
         <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
           onToggle={(r) => run(() => saveResult({ ...r, result: r.result === 'ok' ? null : 'ok' }))}
           onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
+        {!locked && results.length > 0 && (
+          <Box p="md"><Button fullWidth variant="default" leftSection={<IconListSearch size={16} />} onClick={() => nav(`/m/legg-til/${id}`)}>Legg til sjekkpunkt</Button></Box>
+        )}
       </>}
 
       {tab === 'vedlegg' && <>
@@ -159,7 +162,8 @@ export function InspectionPage() {
         planned ? { label: 'Start kontroll', icon: IconPlayerPlay, onClick: () => run(() => startPlanned(i), 'Kontrollen er startet') }
           : completed ? { label: 'Gjenåpne kontrollen', icon: IconRotate, onClick: () => run(() => reopenInspection(i)) }
             : { label: 'Fullfør kontrollen', icon: IconCircleCheck, onClick: () => { setSummary(i.summary ?? ''); setCompleting(true); } },
-        { label: 'Nytt avvik', icon: IconAlertCircle, color: C.avvik, disabled: locked, divider: true, onClick: () => newDeviation('avvik') },
+        { label: 'Legg til sjekkpunkt', icon: IconListSearch, disabled: locked, divider: true, onClick: () => nav(`/m/legg-til/${id}`) },
+        { label: 'Nytt avvik', icon: IconAlertCircle, color: C.avvik, disabled: locked, onClick: () => newDeviation('avvik') },
         { label: 'Ny anbefaling', icon: IconThumbUp, color: C.anb, disabled: locked, onClick: () => newDeviation('anbefaling') },
         { label: 'Ny observasjon', icon: IconEye, color: C.obs, disabled: locked, onClick: () => newDeviation('observasjon') },
         { label: 'Ny måling', icon: IconGauge, color: C.maling, disabled: locked, onClick: () => nav(`/m/maling?inspectionId=${id}`) },
@@ -254,6 +258,7 @@ function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle,
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <Text>{r.item_text}</Text>
                 {carried && <CarryTag times={times} />}
+                {r.added_from && <Text span size="xs" fw={600} px={6} py={1} ml={carried ? 6 : 0} style={{ borderRadius: 4, display: 'inline-block', color: '#1565c0', background: '#E3F2FD' }}>Lagt til · {r.added_from}</Text>}
                 {(d > 0 || m > 0 || r.comment) && (
                   <Group gap={10} mt={2}>
                     {d > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{d}</Text></Group>}

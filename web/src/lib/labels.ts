@@ -8,7 +8,27 @@ export const DISCIPLINES: { value: Discipline; label: string }[] = [
   { value: 'innbrudd', label: 'Innbruddsalarm' },
   { value: 'adgang', label: 'Adgangskontroll' },
   { value: 'termografi', label: 'Termografering' },
+  { value: 'elbillading', label: 'Elbillading' },
+  { value: 'solcelle', label: 'Solcelleanlegg' },
+  { value: 'reservekraft', label: 'Reservekraft / UPS' },
+  { value: 'dorautomatikk', label: 'Dørautomatikk' },
+  { value: 'kamera', label: 'Kamera (ITV)' },
+  { value: 'porttelefon', label: 'Porttelefon' },
+  { value: 'automasjon', label: 'SD-anlegg og automasjon' },
+  { value: 'nettverk', label: 'Nettverk og AV' },
 ];
+/** Fag i sjekkpunktbanken. */
+export const BANK_FAG: { value: string; label: string }[] = [
+  { value: 'felles', label: 'Felles (alle fag)' }, ...DISCIPLINES, { value: 'internkontroll', label: 'Internkontroll (eier/drift)' },
+];
+export const bankFagLabel = (f: string) => BANK_FAG.find((x) => x.value === f)?.label ?? f;
+export const BANK_STATUS: Record<string, { label: string; color: string }> = {
+  forslag: { label: 'Forslag', color: 'grape' },
+  kandidat: { label: 'Til godkjenning', color: 'yellow' },
+  verifiseres: { label: 'Må verifiseres', color: 'orange' },
+  godkjent: { label: 'Godkjent', color: 'green' },
+  utgatt: { label: 'Utgått', color: 'gray' },
+};
 export const disciplineLabel = (d: string) => DISCIPLINES.find((x) => x.value === d)?.label ?? d;
 
 export const STATUSES: { value: DeviationStatus; label: string; color: string }[] = [

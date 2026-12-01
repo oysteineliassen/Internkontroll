@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Building, Customer, Deviation, Inspection, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
+import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, Inspection, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
 import type { Local, LocalAttachment } from '../offline/repo';
 import { buildCarryover, priorInspections } from '../lib/carryover';
@@ -162,4 +162,17 @@ export const usePending = () =>
     const downloads = await db().t('attachments').where('_file').equals('REMOTE_ONLY').count();
     const lastOk = (await db().runs.orderBy('id').reverse().toArray()).find((r) => r.outcome === 'OK' || r.outcome === 'PARTIAL') ?? null;
     return { changes, uploads, failed, downloads, lastOk };
+  }, []);
+
+/** Sjekkpunktbanken (lokalt, virker uten nett). */
+export const useBank = () =>
+  useLiveQuery(async () => alive(await all<CheckpointBankItem>('checkpoint_bank')), []);
+
+/** Punkter i alle aktive maler, med malnavn – for søk «fra andre maler». */
+export const useTemplateItems = () =>
+  useLiveQuery(async () => {
+    const templates = alive(await all<ChecklistTemplate>('checklist_templates')).filter((t) => t.is_active);
+    const name = new Map(templates.map((t) => [t.id, t.name]));
+    return alive(await all<ChecklistItem>('checklist_items')).filter((i) => name.has(i.template_id))
+      .map((i) => ({ ...i, templateName: name.get(i.template_id)! }));
   }, []);

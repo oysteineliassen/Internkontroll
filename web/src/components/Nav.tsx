@@ -1,6 +1,6 @@
 import { ActionIcon, Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
-  IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconLayoutGrid, IconPaperclip, IconSettings, IconUsers, IconX,
+  IconBuildingFactory2, IconCalendarRepeat, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconSettings, IconUsers, IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -56,6 +56,7 @@ export function AdminMenu({ isAdmin }: { isAdmin: boolean }) {
     { label: 'Årshjul', icon: IconCalendarRepeat, to: '/arshjul' },
     { label: 'Sjekklistemaler', icon: IconChecklist, to: '/maler' },
     { label: 'Vedleggsmaler', icon: IconPaperclip, to: '/maler?fane=vedlegg' },
+    { label: 'Sjekkpunktbank', icon: IconDatabase, to: '/bank' },
     ...(isAdmin ? [
       { label: 'Brukere', icon: IconUsers, to: '/brukere' },
       { label: 'Firma og innstillinger', icon: IconSettings, to: '/firma' },

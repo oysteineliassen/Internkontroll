@@ -1,6 +1,7 @@
 import { Alert, Button, Center, Loader, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { AddCheckpointPage } from './AddCheckpoint';
 import { isConfigured, supabase } from '../lib/supabase';
 import { setCurrentUser } from '../offline/repo';
 import { claimDevice } from '../offline/sync';
@@ -48,6 +49,7 @@ export function MobileApp() {
         <Route path="/m" element={<HomePage userId={userId} />} />
         <Route path="/m/kontroll/:id" element={<InspectionPage />} />
         <Route path="/m/punkt/:id" element={<CheckpointPage />} />
+        <Route path="/m/legg-til/:id" element={<AddCheckpointPage />} />
         <Route path="/m/maling" element={<MeasurementPage />} />
         <Route path="/m/detaljer/:id" element={<DetailsPage />} />
         <Route path="/m/avvik/:id" element={<DeviationPage userId={userId} />} />

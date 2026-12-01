@@ -1,5 +1,6 @@
 import { Anchor, ActionIcon, Alert, Badge, Button, Card, Group, Loader, Menu, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconCopy, IconDatabase, IconDots, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { BankPickerModal } from './Bank';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -162,6 +163,7 @@ export function TemplateDetailPage() {
   const [editHeader, setEditHeader] = useState(false);
   const [editing, setEditing] = useState<ChecklistItem | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['template', id] });
@@ -208,8 +210,11 @@ export function TemplateDetailPage() {
         subtitle={<>{t.description} · v{t.version} · {t.is_active ? <Badge size="xs">Aktiv</Badge> : <Badge size="xs" color="gray">Inaktiv</Badge>}</>}
         actions={isAdmin && <>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditHeader(true)}>Rediger mal</Button>
+          <Button variant="default" leftSection={<IconDatabase size={16} />} onClick={() => setPicking(true)}>Legg til fra banken</Button>
           <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>Nytt punkt</Button>
         </>} />
+      <BankPickerModal opened={picking} onClose={() => setPicking(false)} templateId={id} discipline={t.discipline} existing={items.data ?? []}
+        onAdded={() => { void bumpVersion().then(refresh); }} />
       <Alert color="blue" mb="md">
         Endringer gjelder kun kontroller som startes etter at appen er synkronisert. Kontroller som allerede er startet, har sin egen kopi av punktene.
       </Alert>

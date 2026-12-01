@@ -425,3 +425,38 @@ select pg_temp.assert((select count(*) from public.checklist_items i join public
   where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 101, 'FG-790 rutinekontroll: 101 punkter');
 select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
+
+-- ---------------------------------------------------------------- sjekkpunktbank
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 214, 'sjekkpunktbank: 214 punkter');
+select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 214, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
+reset role;
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 214, 'tekniker ser egen orgs sjekkpunktbank');
+insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
+values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
+select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
+do $$ begin
+  insert into public.checkpoint_bank (org_id, fag, text, status, proposed_by)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Selvgodkjent', 'godkjent', 'aaaaaaaa-0000-4000-8000-0000000000ee');
+  raise exception 'TEST FEILET: tekniker publiserte punkt';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke publisere punkt';
+end $$;
+update public.checkpoint_bank set text = 'Endret av tekniker' where code = 'BS-01';
+select pg_temp.assert((select text from public.checkpoint_bank where code = 'BS-01') <> 'Endret av tekniker', 'tekniker kan ikke endre bankpunkt');
+do $$ begin
+  update public.checkpoint_bank set status = 'godkjent' where id = 'aaaaaaaa-0000-4000-8000-0000000b4001';
+  raise exception 'TEST FEILET: tekniker godkjente eget forslag';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke godkjenne eget forslag';
+end $$;
+select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
+select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where id = 'aaaaaaaa-0000-4000-8000-0000000b4001'), 'annen org ser ikke forslaget');
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
+update public.checkpoint_bank set status = 'godkjent', code = 'BA-99' where id = 'aaaaaaaa-0000-4000-8000-0000000b4001';
+select pg_temp.assert((select status from public.checkpoint_bank where id = 'aaaaaaaa-0000-4000-8000-0000000b4001') = 'godkjent', 'admin kan godkjenne forslag');
+insert into public.installations (org_id, building_id, discipline, name) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'elbillading', 'Ladeanlegg garasje');
+select pg_temp.assert(true, 'nytt fag elbillading på anlegg');
+reset role;
