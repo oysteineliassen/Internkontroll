@@ -85,13 +85,13 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
             </Group>
           </ScrollArea>
           <Group gap="sm" wrap="nowrap">
-            <SearchButton dark />
+            <SearchButton />
             <ActionIcon variant="subtle" color="gray" hiddenFrom="sm" onClick={() => spotlight.open()} aria-label="Søk">
               <IconSearch size={18} color="white" />
             </ActionIcon>
             <NewMenu />
             <AdminMenu isAdmin={isAdmin} />
-            <UserMenu dark />
+            <UserMenu />
           </Group>
         </Group>
       </AppShell.Header>

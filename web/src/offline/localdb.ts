@@ -128,11 +128,6 @@ export function localDb(): LocalDb {
   instance ??= new LocalDb();
   return instance;
 }
-/** Kun for tester. */
-export function setLocalDb(db: LocalDb | null) {
-  instance = db;
-}
-
 /** Feltene som sendes til serveren (alt uten «_»). */
 export function serverFields(row: Row): Record<string, unknown> {
   const out: Record<string, unknown> = {};

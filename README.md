@@ -1,9 +1,10 @@
 # Internkontroll
 
-Eget internkontrollsystem for elektro, brannalarm, nødlys, innbruddsalarm, adgangskontroll og termografering.
+Eget internkontrollsystem for elektro, brannalarm, nødlys, innbruddsalarm, adgangskontroll, termografering og flere fag.
 Systemet skal erstatte Norik Web og Norik Mobil.
 
-**Trinn 1** består av en Supabase-backend (Postgres, Auth, Storage og RLS) og en Android-app med offline-synk.
+Systemet består av en Supabase-backend (Postgres, Auth, Storage og RLS) og én webapp: nettsiden for kontoret og
+mobilappen (PWA på `#/m`) som virker uten nett. Android-appen er avviklet – den ligger bare i git-historikken.
 Arkitektur, datamodell og synkstrategi er beskrevet i [`docs/arkitektur.md`](docs/arkitektur.md).
 
 ```
@@ -11,14 +12,10 @@ supabase/
   migrations/      SQL-migrasjoner: skjema, triggere, RLS, storage
   seed.sql         Organisasjon + én sjekklistemal per fag (MÅ KVALITETSSIKRES)
   tests/           Lokale databasetester (RLS, last-write-wins, løpenummer, årshjul)
-android/
-  sync-core/       Synkmotor og bildekø i ren Kotlin (Android + iPhone), med enhetstester
-  shared/          Felles app-kode for Android og iPhone: Room, supabase-kt, repositories,
-                   skjermer (Compose Multiplatform), Koin
-  app/             Android-skallet: Application, MainActivity, WorkManager, krasjlogg
 web/               Nettsiden + mobilappen (PWA på #/m, virker uten nett; React, Vite, Mantine, supabase-js, Dexie)
 supabase/functions/admin-users/   Edge Function for brukeradministrasjon fra nettsiden
-.github/workflows/ Bygg av APK (android.yml) og publisering av nettside (web.yml)
+.github/workflows/ Test, bygg og publisering av nettsiden (web.yml)
+tools/sjekklister/ Kildefiler for FG-790-malene og sjekkpunktbanken
 docs/arkitektur.md
 ```
 
@@ -77,34 +74,17 @@ Roller:
 - `tekniker` kan lese alt og opprette og endre kunder, bygg, anlegg, kontroller, avvik, bilder og årshjul. Tekniker kan ikke slette kunder, bygg eller anlegg, og kan ikke endre maler.
 - `kunde` er forberedt for kundeportalen, men har foreløpig ingen tilgang.
 
-## 4. Bygg Android-appen
+## 4. Mobilappen (PWA)
 
-Krav: Android Studio (Ladybug eller nyere) eller JDK 17+ og Android SDK 35.
+Se [Mobilappen (PWA)](#mobilappen-pwa) nederst.
 
-1. Opprett eller rediger `android/local.properties`. Filen er i `.gitignore` og skal **ikke** sjekkes inn:
-
-   ```properties
-   sdk.dir=/sti/til/Android/Sdk
-   supabase.url=https://abcdefgh.supabase.co
-   supabase.anonKey=eyJhbGciOi...
-   ```
-
-2. Åpne mappen `android/` i Android Studio og kjør `app`. Fra kommandolinjen:
-
-   ```bash
-   cd android
-   ./gradlew assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
-   ./gradlew :sync-core:jvmTest :app:testDebugUnitTest
-   ```
-
-**Synkronisering skjer kun manuelt.** Trykk på sky-ikonet øverst, deretter **«Synkroniser nå»**. Appen synker aldri av seg selv,
-heller ikke ved innlogging. Etter første innlogging må du derfor synkronisere én gang (med nett) for å hente profil, organisasjon,
-maler og kunder. Etter det fungerer appen offline.
+**Synkronisering skjer kun manuelt.** Trykk synk-knappen. Etter første innlogging må du synkronisere én gang (med nett)
+for å hente profil, organisasjon, maler, sjekkpunktbank og kunder. Etter det fungerer appen uten nett.
 
 **Avvik låses etter synk:** Et avvik kan endres fritt i appen til det er synket. Etter det kan bare utbedring registreres
-(kommentar, etterbilder og statusendring). Alle andre felt endres på web.
+(kommentar, etterbilder og statusendring). Alle andre felt endres på nettsiden.
 
-## 5. Nettsiden (trinn 2)
+## 5. Nettsiden
 
 Nettsiden bruker samme database, brukere og tilgangsregler som appen. Der kan du:
 - behandle avvik
@@ -127,7 +107,7 @@ Avvik som er låst i appen, endres her.
 2. Gå til **Actions → Publiser nettside → Run workflow**. Etter det publiseres siden automatisk ved hver endring i `web/`.
 3. Siden ligger på `https://<github-bruker>.github.io/<repo>/`, for eksempel `https://oysteineliassen.github.io/Internkontroll/`.
 
-Bygget bruker de samme secrets som APK-bygget (`SUPABASE_URL` og `SUPABASE_ANON_KEY`).
+Bygget bruker GitHub-secrets `SUPABASE_URL` og `SUPABASE_ANON_KEY`.
 
 ### Brukere på nettsiden: installer Edge Function (én gang)
 
@@ -178,11 +158,10 @@ supabase/tests/run_local.sh
 
 Har du Docker, kan du alternativt bruke `supabase start` og `supabase db reset`.
 
-## Kjente begrensninger i trinn 1
+## Kjente begrensninger
 
 - PDF-rapport, årshjul-varsler, fagspesifikke lister (nødlysliste osv.), Norik-import og kundeportal kommer i senere trinn. Datamodellen har plass til dem. 
 - Kontroller knyttes ikke automatisk til en årshjuloppgave fra appen ennå. Serverlogikken for å skrive fram neste forfall er klar.
-- Teksten i appen ligger direkte i koden på norsk. Den kan flyttes til `strings.xml` ved behov.
 
 ## Mobilappen (PWA)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blanksToNull, editable, statusPatch } from '../db';
+import { blanksToNull, statusPatch } from '../db';
 import { targetSize } from '../images';
 import { controlNumber, dueState, isOverdue } from '../labels';
 
@@ -36,10 +36,6 @@ describe('frister', () => {
 describe('skjemahjelpere', () => {
   it('tomme strenger blir null', () => {
     expect(blanksToNull({ a: '', b: ' ', c: 'x', d: 0 })).toEqual({ a: null, b: null, c: 'x', d: 0 });
-  });
-  it('serverfelt fjernes før lagring', () => {
-    const out = editable({ id: '1', org_id: 'o', number: 5, updated_at: 'x', title: 'T' } as Record<string, unknown>);
-    expect(out).toEqual({ title: 'T' });
   });
 });
 

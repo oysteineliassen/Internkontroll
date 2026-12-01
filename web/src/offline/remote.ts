@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AuthError, NetworkError, RejectedError, type RemoteFiles, type RemoteSource } from './engine';
 
-/** Mobilappen sender denne; serveren låser da synkede avvik (som for Android-appen). */
+/** Mobilappen sender denne; serveren låser da synkede avvik (bare status kan endres fra appen). */
 export const CLIENT_HEADER = 'pwa';
 
 type PgResult = { data: unknown; error: { message: string; code?: string; details?: string } | null; status: number };

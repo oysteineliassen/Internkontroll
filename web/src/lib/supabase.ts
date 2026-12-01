@@ -6,7 +6,7 @@ export const SUPABASE_URL = clean(import.meta.env.VITE_SUPABASE_URL);
 export const SUPABASE_ANON_KEY = clean(import.meta.env.VITE_SUPABASE_ANON_KEY);
 export const isConfigured = SUPABASE_URL !== '' && SUPABASE_ANON_KEY !== '';
 
-// NB: Webklienten sender IKKE "x-ik-client: android", og kan derfor endre låste avvik.
+// NB: Nettsiden sender IKKE «x-ik-client», og kan derfor endre låste avvik (mobilappen sender «pwa», se offline/remote.ts).
 export const supabase = createClient(
   SUPABASE_URL || 'https://ikke-konfigurert.supabase.co',
   SUPABASE_ANON_KEY || 'ikke-konfigurert',

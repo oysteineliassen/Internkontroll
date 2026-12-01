@@ -19,7 +19,7 @@ import { ScopeProvider } from './lib/scope';
 import { isPasswordLink, passwordLinkError } from './lib/passwordEmail';
 import { SetPasswordPage } from './pages/SetPassword';
 import './index.css';
-import { UiProvider } from './lib/theme';
+import { theme } from './lib/theme';
 import { useEffect, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { MobileApp } from './mobile/MobileApp';
@@ -59,7 +59,6 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <UiProvider render={(theme) => (
     <MantineProvider theme={theme} defaultColorScheme="light">
       <DatesProvider settings={{ locale: 'nb', firstDayOfWeek: 1 }}>
         <ModalsProvider>
@@ -77,6 +76,5 @@ createRoot(document.getElementById('root')!).render(
         </ModalsProvider>
       </DatesProvider>
     </MantineProvider>
-    )} />
   </StrictMode>,
 );

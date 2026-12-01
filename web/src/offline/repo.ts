@@ -10,7 +10,7 @@ import { nowIso } from './time';
 
 /*
  * Skrivevei for mobilappen (PWA). Alt lagres lokalt i IndexedDB først (dirty) og sendes
- * først når brukeren trykker «Synkroniser». Samme forretningsregler som Android-appen.
+ * først når brukeren trykker «Synkroniser».
  */
 
 export const newId = () => crypto.randomUUID();

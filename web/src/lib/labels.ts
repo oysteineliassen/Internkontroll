@@ -74,8 +74,6 @@ export const categoryRank = (d: { kind?: string | null; severity: number | null 
   ({ '3': 6, '2': 5, '1': 4, annet: 3, anbefaling: 2, observasjon: 1 })[categoryOf(d)];
 
 export const severityLabel = (n: number | null) => SEVERITIES.find((x) => x.value === String(n))?.label ?? 'Annet';
-export const severityColor = (n: number | null) => SEVERITIES.find((x) => x.value === String(n))?.color ?? 'gray';
-
 export const INSPECTION_STATUS: Record<string, { label: string; color: string }> = {
   planlagt: { label: 'Planlagt', color: 'blue' },
   utkast: { label: 'Pågår', color: 'orange' },

@@ -41,10 +41,10 @@ export function QuickSearch() {
   );
 }
 
-export function SearchButton({ dark }: { dark: boolean }) {
+export function SearchButton() {
   return (
     <UnstyledButton onClick={() => spotlight.open()} px="sm" py={6} visibleFrom="sm"
-      style={{ borderRadius: 8, border: `1px solid ${dark ? 'rgba(255,255,255,.2)' : 'var(--mantine-color-default-border)'}`, color: dark ? 'rgba(255,255,255,.85)' : 'var(--mantine-color-dimmed)', minWidth: 170 }}>
+      style={{ borderRadius: 8, border: '1px solid rgba(255,255,255,.2)', color: 'rgba(255,255,255,.85)', minWidth: 170 }}>
       <Group gap={8} wrap="nowrap" justify="space-between">
         <Group gap={6} wrap="nowrap"><IconSearch size={16} /><Text size="sm" c="inherit">Søk …</Text></Group>
         <Kbd size="xs">Ctrl K</Kbd>
@@ -113,7 +113,7 @@ function NewDeviationModal({ opened, onClose }: { opened: boolean; onClose: () =
 }
 
 /** Brukermeny: navn, rolle, utseende og logg ut. */
-export function UserMenu({ dark }: { dark: boolean }) {
+export function UserMenu() {
   const { profile } = useAuth();
   const name = profile?.full_name || profile?.email || '';
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('');
@@ -122,8 +122,8 @@ export function UserMenu({ dark }: { dark: boolean }) {
       <Menu.Target>
         <UnstyledButton aria-label="Brukermeny">
           <Group gap={8} wrap="nowrap">
-            <Avatar radius="xl" size={30} color={dark ? 'gray' : 'brand'} variant={dark ? 'white' : 'light'}>{initials || <IconUser size={16} />}</Avatar>
-            <Text size="sm" c={dark ? 'white' : undefined} visibleFrom="md" fw={500}>{name.split(' ')[0]}</Text>
+            <Avatar radius="xl" size={30} color="gray" variant="white">{initials || <IconUser size={16} />}</Avatar>
+            <Text size="sm" c="white" visibleFrom="md" fw={500}>{name.split(' ')[0]}</Text>
           </Group>
         </UnstyledButton>
       </Menu.Target>

@@ -2,7 +2,7 @@ import { compareTs, maxTs, minusMinutes, nowIso } from './time';
 import { type AttachmentRow, type LocalDb, type Row, type SyncTableSpec, localFields, serverFields } from './localdb';
 
 /*
- * Synkmotoren for mobilappen (PWA) – samme regler som SyncEngine i Android-appen:
+ * Synkmotoren for mobilappen (PWA):
  *
  *  1. Last opp ventende filer. Vedleggsmetadata pushes først når filen ligger på serveren.
  *  2. Push dirty rader tabell for tabell i FK-rekkefølge.

@@ -131,14 +131,3 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Viser valgt utvalg som et merke med «fjern». */
-export function ScopeChip() {
-  const { scope, setScope } = useScope();
-  if (scope.kind === 'all') return null;
-  const kind = scope.kind === 'customer' ? 'Kunde' : scope.kind === 'building' ? 'Bygg' : 'Anlegg';
-  return (
-    <Badge size="lg" variant="light" radius="sm" rightSection={
-      <ActionIcon size="xs" variant="transparent" onClick={() => setScope({ kind: 'all' })} aria-label="Vis alle"><IconX size={12} /></ActionIcon>
-    }>{kind}: {scope.label}</Badge>
-  );
-}

@@ -46,14 +46,6 @@ export async function updateRow<T>(table: string, id: string, patch: Record<stri
 
 export const softDelete = (table: string, id: string) => updateRow(table, id, { deleted_at: nowIso() });
 
-/** Fjern felt som serveren eier, før et skjema sendes. */
-export function editable<T extends object>(row: T): Partial<T> {
-  const { id, org_id, created_at, updated_at, updated_by, client_updated_at, deleted_at, number, ...rest } =
-    row as Record<string, unknown>;
-  void id; void org_id; void created_at; void updated_at; void updated_by; void client_updated_at; void deleted_at; void number;
-  return rest as Partial<T>;
-}
-
 /** closed_at/closed_by følger status. */
 export function statusPatch(
   current: Pick<Deviation, 'status' | 'closed_at' | 'closed_by'>,
