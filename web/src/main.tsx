@@ -26,8 +26,25 @@ import { MobileApp } from './mobile/MobileApp';
 import { announceUpdate } from './mobile/Update';
 
 // Service worker (PWA): appen virker uten nett. Ny versjon → «Oppdater» i mobilappen.
-const updateSW = registerSW({
-  onNeedRefresh: () => announceUpdate(updateSW),
+/**
+ * «Oppdater»: ta i bruk ventende versjon og last siden på nytt.
+ * Egen variant fordi biblioteket ikke laster på nytt når den nye versjonen ble funnet
+ * mens siden stod åpen (timesjekken under). Laster uansett på nytt etter 3 s.
+ */
+async function applyUpdate() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const waiting = reg?.waiting;
+  if (!waiting) { window.location.reload(); return; }
+  let done = false;
+  const reload = () => { if (!done) { done = true; window.location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+  waiting.addEventListener('statechange', () => { if (waiting.state === 'activated') reload(); });
+  waiting.postMessage({ type: 'SKIP_WAITING' });
+  setTimeout(reload, 3000);
+}
+
+registerSW({
+  onNeedRefresh: () => announceUpdate(applyUpdate),
   // Se etter ny versjon hver time (nettsiden står ofte åpen hele dagen)
   onRegisteredSW: (_url, reg) => { if (reg) setInterval(() => { void reg.update(); }, 60 * 60 * 1000); },
 });
