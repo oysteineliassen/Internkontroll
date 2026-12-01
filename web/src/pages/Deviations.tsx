@@ -1,9 +1,11 @@
-import { Badge, Button, Checkbox, Group, Loader, MultiSelect, Paper, Select, Table, Text, TextInput } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
+import { Badge, Button, Checkbox, Group, Loader, MultiSelect, Paper, SegmentedControl, Select, Table, Text, TextInput } from '@mantine/core';
+import { IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react';
+
+const VIEW_KEY = 'ik.avvik.visning';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ScopeChip } from '../components/ClientTree';
+import { DeviationCards } from '../components/DeviationCards';
 import { inScope, useScope } from '../lib/scope';
 import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace } from '../components/Ui';
 import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
@@ -42,6 +44,7 @@ export function DeviationsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [ordering, setOrdering] = useState(false);
   const orders = useOrders();
+  const [view, setView] = useState<'kort' | 'liste'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'liste' ? 'liste' : 'kort'; } catch { return 'kort'; } });
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -67,23 +70,22 @@ export function DeviationsPage() {
     <>
       <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} actions={<>
         {selected.length > 0 && <Button size="xs" leftSection={<IconTool size={14} />} onClick={() => setOrdering(true)}>Opprett ordre ({selected.length})</Button>}
-        <ScopeChip />
+        <SegmentedControl size="xs" value={view} onChange={(v) => { setView(v as 'kort' | 'liste'); try { localStorage.setItem(VIEW_KEY, v); } catch { /* privat modus */ } }}
+          data={[{ value: 'kort', label: <Group gap={4} wrap="nowrap"><IconLayoutGrid size={14} />Kort</Group> }, { value: 'liste', label: <Group gap={4} wrap="nowrap"><IconList size={14} />Liste</Group> }]} />
       </>} />
       <CreateOrderModal opened={ordering} onClose={() => setOrdering(false)} onCreated={() => setSelected([])}
         deviations={(data ?? []).filter((d) => selected.includes(d.id))} />
-      <Paper withBorder p="sm" mb="md">
-        <Group align="flex-end" wrap="wrap">
-          <TextInput label="Søk" leftSection={<IconSearch size={16} />} placeholder="Tittel, kunde, sted, nr …"
-            value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
-          <MultiSelect label="Status" data={STATUSES} value={statuses} onChange={setStatuses} w={260} clearable />
-          <MultiSelect label="Kategori" data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={260} />
-          <Select label="Fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={170} />
-          <Select label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
-            data={[{ value: 'severity', label: 'Kategori' }, { value: 'due', label: 'Frist' }, { value: 'number', label: 'Nummer' }, { value: 'place', label: 'Kunde/sted' }]} />
-          <Checkbox label="Kun forfalte" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.currentTarget.checked)} mb={8} />
-        </Group>
-      </Paper>
-      {isLoading ? <Loader /> : error ? <Text c="red">{String(error)}</Text> : (
+      <Group gap="xs" mb="md" wrap="wrap">
+        <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk tittel, kunde, sted, nr …" aria-label="Søk"
+          value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={240} />
+        <MultiSelect aria-label="Status" placeholder={statuses.length ? undefined : 'Alle statuser'} data={STATUSES} value={statuses} onChange={setStatuses} w={250} clearable />
+        <MultiSelect aria-label="Kategori" placeholder={category.length ? undefined : 'Alle kategorier'} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={230} />
+        <Select aria-label="Fag" placeholder="Alle fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={150} />
+        <Select aria-label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
+          data={[{ value: 'severity', label: 'Sorter: kategori' }, { value: 'due', label: 'Sorter: frist' }, { value: 'number', label: 'Sorter: nummer' }, { value: 'place', label: 'Sorter: kunde/sted' }]} />
+        <Checkbox label="Kun forfalte" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.currentTarget.checked)} />
+      </Group>
+      {isLoading ? <Loader /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} /> : (
         <Paper withBorder>
           <Table.ScrollContainer minWidth={860}>
             <Table highlightOnHover striped>

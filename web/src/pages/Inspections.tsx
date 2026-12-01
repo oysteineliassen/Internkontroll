@@ -5,8 +5,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ScopeChip } from '../components/ClientTree';
-import { InspectionStatusBadge, PageHeader, TitleWithPlace, notifyError, notifyOk } from '../components/Ui';
+import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk } from '../components/Ui';
+import { useDeviations } from './Deviations';
+
+/** Fargestripe per status: grå = planlagt, rød = pågår, grønn = fullført. */
+const STRIPE: Record<string, string> = { planlagt: '#BDBDC4', utkast: '#E30613', fullfort: '#2E7D32' };
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
@@ -39,6 +42,12 @@ export function InspectionsPage() {
   const inspections = useInspections();
   const [status, setStatus] = useState('aktive');
   const [creating, setCreating] = useState(false);
+  const deviations = useDeviations();
+  const devCount = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const d of deviations.data ?? []) if (d.inspection_id) m[d.inspection_id] = (m[d.inspection_id] ?? 0) + 1;
+    return m;
+  }, [deviations.data]);
 
   const rows = useMemo(() => (inspections.data ?? [])
     .filter((k) => inScope(scope, k.installations))
@@ -49,7 +58,7 @@ export function InspectionsPage() {
   return (
     <>
       <PageHeader title="Kontroller" subtitle="Planlegg kontroller her – teknikeren utfører dem i appen etter synk"
-        actions={<><ScopeChip /><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
+        actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
       <SegmentedControl mb="md" value={status} onChange={setStatus} data={[
         { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' }, { value: 'utkast', label: 'Pågår' },
         { value: 'fullfort', label: 'Fullført' }, { value: 'alle', label: 'Alle' },
@@ -59,18 +68,21 @@ export function InspectionsPage() {
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
-                <Table.Th>Kontrollnr</Table.Th><Table.Th>Id</Table.Th><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th>
-                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
+                <Table.Th>Kontroll</Table.Th><Table.Th>Sted</Table.Th><Table.Th>Status</Table.Th>
+                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th ta="right">Avvik</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td>{controlNumber(k)}</Table.Td>
-                    <Table.Td>{k.number ?? 'ny'}</Table.Td>
-                    <Table.Td style={{ maxWidth: 380 }}><TitleWithPlace title={k.title ?? 'Kontroll'} place={k.installations} /></Table.Td>
+                    <Table.Td style={{ borderLeft: `4px solid ${STRIPE[k.status] ?? '#BDBDC4'}`, maxWidth: 300 }}>
+                      <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
+                      <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}</Text>
+                    </Table.Td>
+                    <Table.Td style={{ maxWidth: 280 }}><PlaceText place={k.installations} /></Table.Td>
                     <Table.Td><InspectionStatusBadge status={k.status} /></Table.Td>
                     <Table.Td style={{ whiteSpace: 'nowrap' }}>{plannedLabel(k)}</Table.Td>
                     <Table.Td>{fmtDate(k.completed_at)}</Table.Td>
+                    <Table.Td ta="right">{devCount[k.id] ?? '–'}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>

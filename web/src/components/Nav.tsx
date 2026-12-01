@@ -1,0 +1,107 @@
+import { ActionIcon, Group, Menu, Text, UnstyledButton } from '@mantine/core';
+import {
+  IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconLayoutGrid, IconPaperclip, IconSettings, IconUsers, IconX,
+} from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { q } from '../lib/queries';
+import { inScope, scopeLink, useScope, type Scope } from '../lib/scope';
+import { supabase } from '../lib/supabase';
+import type { Building, WorkOrder } from '../lib/types';
+import { useDeviations } from '../pages/Deviations';
+import { useInspections } from '../pages/Inspections';
+import { useOrders } from '../pages/Orders';
+
+/** Farger fra logoen (som i rapporten og mobilappen). */
+export const BRAND = { charcoal: '#232326', red: '#E30613', dim: '#BDBDC4', line: '#3a3a3f' };
+
+const useBuildingsAll = () =>
+  useQuery({ queryKey: ['buildings', 'all'], queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')) });
+
+/** Ordre hører til et bygg (building_id). Ordre uten bygg vises bare under «Alle kunder». */
+export function useOrderInScope() {
+  const { scope } = useScope();
+  const buildings = useBuildingsAll();
+  return useMemo(() => {
+    const byId = new Map((buildings.data ?? []).map((b) => [b.id, b]));
+    return (o: WorkOrder, s: Scope = scope) => {
+      if (s.kind === 'all') return true;
+      const b = o.building_id ? byId.get(o.building_id) : undefined;
+      if (!b) return false;
+      return s.kind === 'building' ? b.id === s.id : s.kind === 'customer' ? b.customer_id === s.id : false;
+    };
+  }, [buildings.data, scope]);
+}
+
+/** Tall i fanene: aktive kontroller, åpne avvik og åpne ordre i valgt utvalg. */
+export function useNavCounts() {
+  const { scope } = useScope();
+  const deviations = useDeviations();
+  const inspections = useInspections();
+  const orders = useOrders();
+  const orderIn = useOrderInScope();
+  return useMemo(() => ({
+    kontroller: inspections.data?.filter((k) => k.status !== 'fullfort' && inScope(scope, k.installations)).length,
+    avvik: deviations.data?.filter((d) => d.status !== 'lukket' && inScope(scope, d.installations)).length,
+    ordre: orders.data?.filter((o) => o.status === 'apen' && orderIn(o)).length,
+  }), [inspections.data, deviations.data, orders.data, scope, orderIn]);
+}
+
+/** Det man bruker sjelden: samlet i én meny (⊞) øverst til høyre. */
+export function AdminMenu({ isAdmin }: { isAdmin: boolean }) {
+  const nav = useNavigate();
+  const items = [
+    { label: 'Kunder og bygg', icon: IconBuildingFactory2, to: '/kunder' },
+    { label: 'Årshjul', icon: IconCalendarRepeat, to: '/arshjul' },
+    { label: 'Sjekklistemaler', icon: IconChecklist, to: '/maler' },
+    { label: 'Vedleggsmaler', icon: IconPaperclip, to: '/maler?fane=vedlegg' },
+    ...(isAdmin ? [
+      { label: 'Brukere', icon: IconUsers, to: '/brukere' },
+      { label: 'Firma og innstillinger', icon: IconSettings, to: '/firma' },
+    ] : []),
+  ];
+  return (
+    <Menu position="bottom-end" width={240} withinPortal>
+      <Menu.Target>
+        <ActionIcon variant="subtle" color="gray" size="lg" aria-label="Administrasjon"><IconLayoutGrid size={20} color="white" /></ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>Administrasjon</Menu.Label>
+        {items.map((i) => <Menu.Item key={i.to} leftSection={<i.icon size={16} />} onClick={() => nav(i.to)}>{i.label}</Menu.Item>)}
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+/** Fane i toppmenyen med antall. */
+export function NavTab({ to, label, count, active }: { to: string; label: string; count?: number; active: boolean }) {
+  return (
+    <UnstyledButton component={Link} to={to} px={12}
+      style={{
+        height: 56, display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 14,
+        color: active ? 'white' : BRAND.dim, fontWeight: active ? 600 : 500, borderBottom: `3px solid ${active ? 'white' : 'transparent'}`, marginBottom: -3,
+      }}>
+      {label}
+      {count != null && (
+        <Text span fz={11} fw={600} px={7} style={{ borderRadius: 9, background: active ? BRAND.red : BRAND.line, color: 'white', lineHeight: '17px' }}>{count}</Text>
+      )}
+    </UnstyledButton>
+  );
+}
+
+/** «Viser: Kunde › Bygg  ✕ Alle kunder» – hva tallene og listene gjelder. */
+export function ScopeBar() {
+  const { scope, setScope } = useScope();
+  if (scope.kind === 'all') return null;
+  return (
+    <Group gap={8} mb="sm" wrap="nowrap">
+      <Text size="sm" c="dimmed">Viser:</Text>
+      <Text size="sm" fw={600} truncate component={Link} to={scopeLink(scope)} style={{ color: 'inherit' }}>{scope.label}</Text>
+      <UnstyledButton onClick={() => setScope({ kind: 'all' })} px={8} py={1}
+        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 10, fontSize: 12, display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+        <IconX size={11} /> Alle kunder
+      </UnstyledButton>
+    </Group>
+  );
+}

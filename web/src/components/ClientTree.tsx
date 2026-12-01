@@ -22,21 +22,21 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
 }) {
   return (
     <Group gap={2} wrap="nowrap" pl={depth * 14} pr={4}
-      style={{ borderRadius: 6, background: selected ? 'var(--mantine-primary-color-light)' : undefined }}
+      style={{ borderRadius: 6, background: selected ? '#232326' : undefined, color: selected ? 'white' : undefined }}
       className="ik-tree-row">
-      <ActionIcon variant="transparent" size="sm" c="dimmed" onClick={onToggle} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
+      <ActionIcon variant="transparent" size="sm" c={selected ? 'gray.4' : 'dimmed'} onClick={onToggle} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
         aria-label={expanded ? 'Skjul innhold' : 'Vis innhold'}>
         {expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
       </ActionIcon>
       <UnstyledButton onClick={onSelect} py={5} style={{ flex: 1, minWidth: 0 }}>
         <Text size="sm" truncate fw={selected ? 600 : 400}>{label}</Text>
-        {sub && <Text size="xs" c="dimmed" truncate>{sub}</Text>}
+        {sub && <Text size="xs" c={selected ? 'gray.4' : 'dimmed'} truncate>{sub}</Text>}
       </UnstyledButton>
       {count != null && count > 0 && (
-        <Tooltip label={`${count} åpne avvik`}><Badge size="xs" variant="light" color="red">{count}</Badge></Tooltip>
+        <Tooltip label={`${count} åpne avvik`}><Badge size="xs" variant={selected ? 'filled' : 'light'} color="red">{count}</Badge></Tooltip>
       )}
       {onOpen && (
-        <Tooltip label="Gå til siden"><ActionIcon variant="subtle" size="sm" className="ik-tree-open" onClick={onOpen} aria-label="Gå til siden"><IconExternalLink size={14} /></ActionIcon></Tooltip>
+        <Tooltip label="Gå til siden"><ActionIcon variant="subtle" size="sm" color={selected ? 'gray.3' : undefined} className="ik-tree-open" onClick={onOpen} aria-label="Gå til siden"><IconExternalLink size={14} /></ActionIcon></Tooltip>
       )}
     </Group>
   );
@@ -81,8 +81,20 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
 
   const select = (sc: Scope) => { setScope(sc); onNavigate?.(); };
   const go = (to: string) => { nav(to); onNavigate?.(); };
-  const isOpen = (id: string) => (s ? true : !!open[id]);
-  const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !o[id] }));
+  // Valgt bygg/anlegg skal synes: åpne kunden (og bygget) det ligger under, med mindre brukeren har lukket dem
+  const ancestors = useMemo(() => {
+    const out = new Set<string>();
+    if (scope.kind === 'building') {
+      const b = buildings.data?.find((x) => x.id === scope.id);
+      if (b) out.add(b.customer_id);
+    } else if (scope.kind === 'installation') {
+      const i = installations.data?.find((x) => x.id === scope.id);
+      if (i) { out.add(i.building_id); if (i.buildings?.customer_id) out.add(i.buildings.customer_id); }
+    }
+    return out;
+  }, [scope, buildings.data, installations.data]);
+  const isOpen = (id: string) => (s ? true : open[id] ?? ancestors.has(id));
+  const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !isOpen(id) }));
 
   return (
     <Stack gap="xs" h="100%">

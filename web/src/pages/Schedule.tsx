@@ -3,7 +3,6 @@ import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { ScopeChip } from '../components/ClientTree';
 import { PageHeader, TitleWithPlace, confirmDelete } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { inScope, useScope } from '../lib/scope';
@@ -94,7 +93,7 @@ export function SchedulePage() {
   return (
     <>
       <PageHeader title="Årshjul" subtitle="Gjentakende kontroller og oppgaver per anlegg"
-        actions={<><ScopeChip /><Button leftSection={<IconPlus size={16} />} onClick={() => setTask('new')}>Ny oppgave</Button></>} />
+        actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setTask('new')}>Ny oppgave</Button></>} />
       <SegmentedControl mb="md" value={filter} onChange={setFilter}
         data={[{ value: 'soon', label: 'Neste 60 dager' }, { value: 'overdue', label: 'Forfalt' }, { value: 'all', label: 'Alle' }, { value: 'inactive', label: 'Inaktive' }]} />
       {schedule.isLoading ? <Loader /> : (

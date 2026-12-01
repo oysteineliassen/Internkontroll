@@ -1,3 +1,4 @@
+import { useOrderInScope } from '../components/Nav';
 import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -97,6 +98,7 @@ export function OrdersPage() {
   const profiles = useProfiles();
   const [status, setStatus] = useState('apen');
   const [search, setSearch] = useState('');
+  const orderIn = useOrderInScope();
   const devs = useQuery({
     queryKey: ['deviations', 'in_orders'],
     queryFn: () => q<{ id: string; work_order_id: string; status: string }[]>(
@@ -104,9 +106,9 @@ export function OrdersPage() {
   });
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    return (orders.data ?? []).filter((o) => (status === 'alle' || o.status === status) &&
+    return (orders.data ?? []).filter((o) => orderIn(o) && (status === 'alle' || o.status === status) &&
       (!s || [o.title, o.description, orderNumber(o), profileName(profiles.data, o.assignee_id)].filter(Boolean).some((x) => x!.toLowerCase().includes(s))));
-  }, [orders.data, status, search, profiles.data]);
+  }, [orders.data, status, search, profiles.data, orderIn]);
   const count = (id: string) => {
     const list = (devs.data ?? []).filter((d) => d.work_order_id === id);
     return `${list.filter((d) => d.status === 'lukket').length} / ${list.length}`;

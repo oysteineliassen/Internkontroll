@@ -9,7 +9,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
  * Hovedfargen kan endres (senere under Firma).
  */
 export type UiStyle = 'luftig' | 'kompakt';
-export const DEFAULT_PRIMARY = '#1b4f72';
+export const DEFAULT_PRIMARY = '#232326'; // koksgrå fra logoen (rødt brukes som aksent)
 
 const STYLE_KEY = 'ik.ui.style'; // brukes ikke lenger til å lese – stilen er fast «luftig»
 const COLOR_KEY = 'ik.ui.primary';
@@ -21,10 +21,13 @@ const write = (k: string, v: string) => {
   try { localStorage.setItem(k, v); } catch { /* privat modus */ }
 };
 
+const CHARCOAL = ['#f4f4f5', '#e4e4e7', '#c9c9cf', '#a9a9b1', '#8a8a93', '#6c6c75', '#4a4a52', '#232326', '#1a1a1c', '#111113'];
+
 const FONT = "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 export function buildTheme(style: UiStyle, primary: string): MantineThemeOverride {
-  const brand = generateColors(primary) as unknown as MantineColorsTuple;
+  // Koksgrå fra logoen: egen skala så nyanse 7 (knapper, lenker) blir nøyaktig logofargen
+  const brand = (primary.toLowerCase() === DEFAULT_PRIMARY.toLowerCase() ? CHARCOAL : generateColors(primary)) as unknown as MantineColorsTuple;
   const compact = style === 'kompakt';
   return createTheme({
     primaryColor: 'brand',
@@ -37,7 +40,7 @@ export function buildTheme(style: UiStyle, primary: string): MantineThemeOverrid
         ? { h1: { fontSize: '24px' }, h2: { fontSize: '20px' }, h3: { fontSize: '16px' }, h4: { fontSize: '14px' }, h5: { fontSize: '13px' } }
         : { h1: { fontSize: '30px' }, h2: { fontSize: '26px' }, h3: { fontSize: '20px' }, h4: { fontSize: '17px' }, h5: { fontSize: '15px' } },
     },
-    defaultRadius: compact ? 'sm' : 'lg',
+    defaultRadius: compact ? 'sm' : 'md',
     fontSizes: compact
       ? { xs: '11px', sm: '13px', md: '14px', lg: '16px', xl: '18px' }
       : { xs: '12px', sm: '14px', md: '15px', lg: '17px', xl: '20px' },
@@ -45,7 +48,7 @@ export function buildTheme(style: UiStyle, primary: string): MantineThemeOverrid
       ? { xs: '6px', sm: '8px', md: '12px', lg: '16px', xl: '24px' }
       : { xs: '10px', sm: '12px', md: '18px', lg: '24px', xl: '36px' },
     components: {
-      Card: { defaultProps: compact ? { withBorder: true, shadow: undefined, padding: 'sm' } : { withBorder: false, shadow: 'sm', padding: 'lg' } },
+      Card: { defaultProps: compact ? { withBorder: true, shadow: undefined, padding: 'sm' } : { withBorder: true, shadow: undefined, padding: 'md' } },
       Table: { defaultProps: compact ? { verticalSpacing: 4, horizontalSpacing: 'xs', fz: 'sm' } : { verticalSpacing: 'sm', horizontalSpacing: 'md' } },
       Button: { defaultProps: { size: compact ? 'xs' : 'sm' } },
       TextInput: { defaultProps: { size: compact ? 'xs' : 'sm' } },

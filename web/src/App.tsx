@@ -1,11 +1,9 @@
-import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title } from '@mantine/core';
 import { spotlight } from '@mantine/spotlight';
 import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBar';
-import { useUi } from './lib/theme';
 import { useDisclosure } from '@mantine/hooks';
-import {
-  IconAlertTriangle, IconTool, IconBuilding, IconClipboardCheck, IconBuildingFactory2, IconCalendarRepeat, IconChecklist, IconHome, IconSearch, IconUsers,
-} from '@tabler/icons-react';
+import { IconSearch } from '@tabler/icons-react';
+import { AdminMenu, BRAND, NavTab, ScopeBar, useNavCounts } from './components/Nav';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
 import { useAuth } from './lib/auth';
@@ -25,22 +23,16 @@ import { CompanyPage } from './pages/Company';
 import { OrderDetailPage, OrdersPage } from './pages/Orders';
 
 const NAV = [
-  { to: '/', label: 'Oversikt', icon: IconHome, exact: true },
-  { to: '/kontroller', label: 'Kontroller', icon: IconClipboardCheck },
-  { to: '/avvik', label: 'Avvik', icon: IconAlertTriangle },
-  { to: '/ordre', label: 'Ordre', icon: IconTool },
-  { to: '/kunder', label: 'Kunder', icon: IconBuildingFactory2 },
-  { to: '/arshjul', label: 'Årshjul', icon: IconCalendarRepeat },
-  { to: '/maler', label: 'Maler', icon: IconChecklist },
-  { to: '/brukere', label: 'Brukere', icon: IconUsers, adminOnly: true },
-  { to: '/firma', label: 'Firma', icon: IconBuilding, adminOnly: true },
-];
+  { to: '/', label: 'Oversikt', exact: true, count: null },
+  { to: '/kontroller', label: 'Kontroller', count: 'kontroller' },
+  { to: '/avvik', label: 'Avvik', count: 'avvik' },
+  { to: '/ordre', label: 'Ordre', count: 'ordre' },
+] as const;
+/** Sider der «Viser: …» vises (lister som følger utvalget i treet). */
+const SCOPED = ['/', '/kontroller', '/avvik', '/ordre', '/arshjul'];
 
 export function App() {
   const { session, profile, loading, isAdmin } = useAuth();
-  const { style } = useUi();
-  const [opened, { toggle, close }] = useDisclosure();
-  const location = useLocation();
 
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!session) return <LoginPage />;
@@ -58,50 +50,46 @@ export function App() {
     );
   }
 
+  return <Shell isAdmin={isAdmin} />;
+}
+
+/** Innlogget: toppmeny, kundetre og sider. (Egen komponent så spørringene først kjøres etter innlogging.) */
+function Shell({ isAdmin }: { isAdmin: boolean }) {
+  const [opened, { toggle, close }] = useDisclosure();
+  const location = useLocation();
+  const counts = useNavCounts();
   const isActive = (to: string, exact?: boolean) => (exact ? location.pathname === to : location.pathname.startsWith(to));
-  const tabs = NAV.filter((n) => !n.adminOnly || isAdmin);
-  const dark = style === 'kompakt';
-  const headerBg = dark ? 'var(--mantine-color-dark-8)' : 'var(--mantine-color-body)';
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: dark ? 270 : 290, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding={dark ? 'sm' : 'lg'}
+    <AppShell header={{ height: 56 }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg"
       styles={{
-        main: { background: dark ? 'var(--mantine-color-body)' : 'var(--mantine-color-gray-0)' },
-        header: { background: headerBg, borderBottom: dark ? 'none' : undefined },
-        navbar: { background: dark ? 'var(--mantine-color-gray-0)' : 'var(--mantine-color-body)' },
+        main: { background: 'var(--mantine-color-gray-0)' },
+        header: { background: BRAND.charcoal, borderBottom: `3px solid ${BRAND.red}` },
+        navbar: { background: 'var(--mantine-color-body)' },
       }}>
       <AppShell.Header>
-        <Group h="100%" px="md" gap="md" wrap="nowrap">
-          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color={dark ? 'white' : undefined} aria-label="Vis kundeliste" />
-          <Title order={4} c={dark ? 'white' : 'brand.8'} style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
+        <Group h="100%" px="md" gap="lg" wrap="nowrap">
+          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="white" aria-label="Vis kundeliste" />
+          <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 22, height: 22, borderRadius: 5, background: BRAND.red, display: 'inline-block' }} />
+            <Title order={4} c="white" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
+          </Link>
           <ScrollArea type="never" style={{ flex: 1 }}>
-            <Group gap={dark ? 0 : 2} wrap="nowrap" h={56}>
-              {tabs.map((n) => {
-                const active = isActive(n.to, n.exact);
-                return (
-                  <UnstyledButton key={n.to} component={Link} to={n.to} px={dark ? 'sm' : 12}
-                    style={dark ? {
-                      height: 56, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 14,
-                      color: active ? 'white' : 'rgba(255,255,255,.7)', fontWeight: active ? 600 : 500,
-                      borderBottom: `3px solid ${active ? 'var(--mantine-primary-color-4)' : 'transparent'}`,
-                    } : {
-                      height: 36, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 14, borderRadius: 999,
-                      background: active ? 'var(--mantine-primary-color-light)' : 'transparent',
-                      color: active ? 'var(--mantine-primary-color-light-color)' : 'var(--mantine-color-dimmed)', fontWeight: active ? 600 : 500,
-                    }}>
-                    <n.icon size={17} />{n.label}
-                  </UnstyledButton>
-                );
-              })}
+            <Group gap={2} wrap="nowrap" h={56}>
+              {NAV.map((n) => (
+                <NavTab key={n.to} to={n.to} label={n.label} active={isActive(n.to, 'exact' in n ? n.exact : false)}
+                  count={n.count ? counts[n.count] : undefined} />
+              ))}
             </Group>
           </ScrollArea>
           <Group gap="sm" wrap="nowrap">
-            <SearchButton dark={dark} />
-            <ActionIcon variant={dark ? 'subtle' : 'default'} color={dark ? 'gray' : undefined} hiddenFrom="sm" onClick={() => spotlight.open()} aria-label="Søk">
-              <IconSearch size={18} color={dark ? 'white' : undefined} />
+            <SearchButton dark />
+            <ActionIcon variant="subtle" color="gray" hiddenFrom="sm" onClick={() => spotlight.open()} aria-label="Søk">
+              <IconSearch size={18} color="white" />
             </ActionIcon>
             <NewMenu />
-            <UserMenu dark={dark} />
+            <AdminMenu isAdmin={isAdmin} />
+            <UserMenu dark />
           </Group>
         </Group>
       </AppShell.Header>
@@ -110,6 +98,7 @@ export function App() {
         <ClientTree onNavigate={close} />
       </AppShell.Navbar>
       <AppShell.Main>
+        {SCOPED.includes(location.pathname) && <ScopeBar />}
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/avvik" element={<DeviationsPage />} />

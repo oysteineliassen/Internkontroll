@@ -6,15 +6,15 @@
 
 /* Kontrollgraf – farger per rolle, valgt per tema (validert for fargeblindhet) */
 .ik-chart {
-  --series-1: #257de0;  /* Utført */
-  --series-2: #f47230;  /* Pågår */
-  --series-3: #00b894;  /* Planlagt */
+  --series-1: #3a3a40;  /* Utført (koksgrå fra logoen) */
+  --series-2: #e30613;  /* Pågår (rød fra logoen) */
+  --series-3: #bdbdc4;  /* Planlagt */
   --grid: #e6e6e6;
 }
 [data-mantine-color-scheme='dark'] .ik-chart {
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --series-3: #00a888;
+  --series-1: #a9a9b1;
+  --series-2: #f0303c;
+  --series-3: #5a5a62;
   --grid: #383838;
 }
 @media print {
