@@ -1,4 +1,4 @@
-import { Anchor, ActionIcon, Alert, Badge, Button, Card, Group, Loader, Menu, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
+import { Anchor, ActionIcon, Alert, Badge, Button, Card, Group, Menu, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconCopy, IconDatabase, IconDots, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { BankPickerModal } from './Bank';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Tabs } from '@mantine/core';
 import { FormTemplatesTab } from './FormTemplates';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, confirmDelete, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { DISCIPLINES, MEASUREMENT_TYPES, SEVERITIES, disciplineLabel, severityLabel } from '../lib/labels';
@@ -92,7 +92,7 @@ export function TemplatesPage() {
         Startmalene er et utgangspunkt. Forskriftshenvisninger, grenseverdier og standardtekster må kvalitetssikres før bruk.
       </Alert>
       {!isAdmin && <Alert color="gray" mb="md">Kun admin kan endre maler.</Alert>}
-      {templates.isLoading ? <Loader /> : (
+      {templates.isLoading ? <Loading what="maler" /> : (
         <Stack>
           {grouped.filter((g) => g.list.length > 0).map((g) => (
             <Card key={g.value} withBorder>
@@ -197,7 +197,7 @@ export function TemplateDetailPage() {
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
 
-  if (template.isLoading) return <Loader />;
+  if (template.isLoading) return <Loading what="malen" />;
   const t = template.data;
   if (!t) return <Text c="red">Fant ikke malen</Text>;
 

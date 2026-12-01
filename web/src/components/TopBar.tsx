@@ -3,19 +3,21 @@ import {
 } from '@mantine/core';
 import { Spotlight, spotlight, type SpotlightActionGroupData } from '@mantine/spotlight';
 import {
-  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconLogout, IconPlus, IconSearch, IconUser, IconDeviceMobile } from '@tabler/icons-react';
+  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconDatabase, IconTool, IconLogout, IconPlus, IconSearch, IconUser, IconDeviceMobile } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, useMe } from '../lib/auth';
 import { insertRow } from '../lib/db';
-import { CATEGORIES, categoryPatch, controlNumber, devNumber, disciplineLabel, type CategoryValue } from '../lib/labels';
-import { placeLabel, q, useCustomers, useInstallationsWithPlace } from '../lib/queries';
+import { CATEGORIES, bankFagLabel, categoryPatch, controlNumber, devNumber, disciplineLabel, orderNumber, type CategoryValue } from '../lib/labels';
+import { placeLabel, profileName, q, useCustomers, useInstallationsWithPlace, useProfiles } from '../lib/queries';
 import { useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
 import type { Building, Deviation } from '../lib/types';
 import { useDeviations } from '../pages/Deviations';
 import { PlanInspectionModal, useInspections } from '../pages/Inspections';
+import { useOrders } from '../pages/Orders';
+import { useBankItems } from '../pages/Bank';
 import { notifyError } from './Ui';
 
 /** Hurtigsøk (Ctrl+K): kunder, bygg, anlegg, avvik og kontroller. */
@@ -26,18 +28,23 @@ export function QuickSearch() {
   const installations = useInstallationsWithPlace();
   const deviations = useDeviations();
   const inspections = useInspections();
+  const orders = useOrders();
+  const bank = useBankItems();
+  const profiles = useProfiles();
 
   const actions: SpotlightActionGroupData[] = useMemo(() => [
     { group: 'Kunder', actions: (customers.data ?? []).map((c) => ({ id: `c-${c.id}`, label: c.name, description: [c.org_no, c.contact_name].filter(Boolean).join(' · '), onClick: () => nav(`/kunder/${c.id}`), leftSection: <IconBuildingFactory2 size={18} /> })) },
     { group: 'Bygg', actions: (buildings.data ?? []).map((b) => ({ id: `b-${b.id}`, label: b.name, description: [b.address, b.city].filter(Boolean).join(', '), onClick: () => nav(`/bygg/${b.id}`), leftSection: <IconBuilding size={18} /> })) },
-    { group: 'Anlegg', actions: (installations.data ?? []).map((i) => ({ id: `i-${i.id}`, label: i.name, description: `${disciplineLabel(i.discipline)} · ${placeLabel(i)}`, onClick: () => nav(`/anlegg/${i.id}`), leftSection: <IconBuilding size={18} /> })) },
+    { group: 'Anlegg', actions: (installations.data ?? []).map((i) => ({ id: `i-${i.id}`, label: i.name, description: [disciplineLabel(i.discipline), placeLabel(i), i.serial_no && `Serienr. ${i.serial_no}`, [i.manufacturer, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), onClick: () => nav(`/anlegg/${i.id}`), leftSection: <IconBuilding size={18} /> })) },
     { group: 'Avvik', actions: (deviations.data ?? []).map((d) => ({ id: `d-${d.id}`, label: `${devNumber(d)} ${d.title}`, description: placeLabel(d.installations), onClick: () => nav(`/avvik/${d.id}`), leftSection: <IconAlertTriangle size={18} /> })) },
     { group: 'Kontroller', actions: (inspections.data ?? []).map((k) => ({ id: `k-${k.id}`, label: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, description: `Id ${k.number ?? 'ny'} · ${placeLabel(k.installations)}`, onClick: () => nav(`/kontroller/${k.id}`), leftSection: <IconClipboardCheck size={18} /> })) },
-  ], [customers.data, buildings.data, installations.data, deviations.data, inspections.data, nav]);
+    { group: 'Ordre', actions: (orders.data ?? []).map((o) => ({ id: `o-${o.id}`, label: `${orderNumber(o)} ${o.title}`, description: [o.status === 'lukket' ? 'Lukket' : 'Åpen', profileName(profiles.data, o.assignee_id)].filter(Boolean).join(' · '), onClick: () => nav(`/ordre/${o.id}`), leftSection: <IconTool size={18} /> })) },
+    { group: 'Sjekkpunktbank', actions: (bank.data ?? []).filter((b) => b.status !== 'utgatt').map((b) => ({ id: `s-${b.id}`, label: `${b.code ?? 'Forslag'} ${b.text}`, description: [bankFagLabel(b.fag), b.area, b.keywords].filter(Boolean).join(' · '), onClick: () => nav(`/bank?q=${encodeURIComponent(b.code ?? b.text)}`), leftSection: <IconDatabase size={18} /> })) },
+  ], [customers.data, buildings.data, installations.data, deviations.data, inspections.data, orders.data, bank.data, profiles.data, nav]);
 
   return (
     <Spotlight actions={actions} limit={30} shortcut={['mod + K', '/']} highlightQuery scrollable maxHeight={480}
-      nothingFound="Ingen treff" searchProps={{ leftSection: <IconSearch size={18} />, placeholder: 'Søk etter kunde, bygg, anlegg, avvik eller kontroll …' }} />
+      nothingFound="Ingen treff" searchProps={{ leftSection: <IconSearch size={18} />, placeholder: 'Søk: kunde, adresse, anlegg, serienr., avvik, kontroll, ordre, sjekkpunkt …' }} />
   );
 }
 

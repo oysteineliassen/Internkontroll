@@ -1,11 +1,11 @@
-import { Anchor, Badge, Button, Card, Grid, Group, Loader, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { InspectionStatusBadge, ListRow, PageHeader, SeverityBadge, StatusBadge, confirmDelete } from '../components/Ui';
+import { InspectionStatusBadge, ListRow, PageHeader, SeverityBadge, StatusBadge, confirmDelete, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { DISCIPLINES, devNumber, disciplineLabel, dueState, fmtDate, fmtDateTime } from '../lib/labels';
@@ -74,7 +74,7 @@ export function CustomersPage() {
       <PageHeader title="Kunder" subtitle={`${customers.data?.length ?? 0} kunder`}
         actions={<Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kunde</Button>} />
       <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk kunde" value={search} onChange={(e) => setSearch(e.currentTarget.value)} mb="md" maw={360} />
-      {customers.isLoading ? <Loader /> : (
+      {customers.isLoading ? <Loading what="kunder" /> : (
         <Card withBorder p={0}>
           <Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Org.nr</Table.Th><Table.Th>Kontakt</Table.Th><Table.Th>Telefon</Table.Th></Table.Tr></Table.Thead>
@@ -115,7 +115,7 @@ export function CustomerPage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const c = customer.data;
-  if (customer.isLoading) return <Loader />;
+  if (customer.isLoading) return <Loading what="kunden" />;
   if (!c) return <Text c="red">Fant ikke kunden</Text>;
 
   return (
@@ -184,7 +184,7 @@ export function BuildingPage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const b = building.data;
-  if (building.isLoading) return <Loader />;
+  if (building.isLoading) return <Loading what="bygget" />;
   if (!b) return <Text c="red">Fant ikke bygget</Text>;
 
   return (
@@ -272,7 +272,7 @@ export function InstallationPage() {
   const [planning, setPlanning] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const i = inst.data;
-  if (inst.isLoading) return <Loader />;
+  if (inst.isLoading) return <Loading what="anlegget" />;
   if (!i) return <Text c="red">Fant ikke anlegget</Text>;
   const devs = (deviations.data ?? []).filter((d) => showClosed || d.status !== 'lukket');
 

@@ -66,7 +66,7 @@ export function DeviationCards({ rows }: { rows: DeviationWithPlace[] }) {
                   <Text fw={600} size="sm" mt={6} lineClamp={2}>{devNumber(d)} {d.title}</Text>
                   {place && <Group gap={3} wrap="nowrap" mt={2}><IconMapPin size={13} color="#868E96" /><Text size="xs" c="dimmed" truncate>{place}</Text></Group>}
                   <Text size="xs" mt={2} c={overdue ? 'red.7' : 'dimmed'} fw={overdue ? 600 : 400}>
-                    {d.status === 'utbedret' ? 'Venter på kontroll' : d.status === 'lukket' ? `Lukket ${fmtDate(d.closed_at)}` : d.due_date ? `Frist ${fmtDate(d.due_date)}${overdue ? ' – passert' : ''}` : 'Ingen frist'}
+                    {d.status === 'utbedret' ? 'Utbedret, ikke lukket' : d.status === 'lukket' ? `Lukket ${fmtDate(d.closed_at)}` : d.due_date ? `Frist ${fmtDate(d.due_date)}${overdue ? ' – passert' : ''}` : 'Ingen frist'}
                   </Text>
                 </Box>
               </Paper>

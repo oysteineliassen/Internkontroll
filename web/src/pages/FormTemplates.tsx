@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
 } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormModal } from '../components/FormModal';
 import { useFormTemplates } from '../components/Forms';
-import { PageHeader, confirmDelete, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import { FIELD_TYPES, FORM_KINDS, formKindLabel, makeKey } from '../lib/forms';
@@ -42,7 +42,7 @@ export function FormTemplatesTab() {
         {isAdmin && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny vedleggsmal</Button>}
       </Group>
       <Alert color="yellow" mb="md">Startmalene for vedlegg er et utgangspunkt og må kvalitetssikres (felt, kolonner og valglister).</Alert>
-      {templates.isLoading ? <Loader /> : (
+      {templates.isLoading ? <Loading what="vedleggsmaler" /> : (
         <Card withBorder p={0}>
           <Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Type</Table.Th><Table.Th>Fag</Table.Th><Table.Th>Automatisk</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -109,7 +109,7 @@ export function FormTemplateDetailPage() {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (t.data) setDraft(structuredClone(t.data)); }, [t.data]);
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(t.data), [draft, t.data]);
-  if (t.isLoading || !draft) return <Loader />;
+  if (t.isLoading || !draft) return <Loading what="malen" />;
 
   const isTable = draft.kind === 'table';
   const fieldList: FormField[] = (isTable ? draft.definition.columns : draft.definition.fields) ?? [];

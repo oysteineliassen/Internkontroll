@@ -1,9 +1,9 @@
-import { Badge, Button, Card, Group, Loader, SegmentedControl, Table, Text } from '@mantine/core';
+import { Badge, Button, Card, Group, SegmentedControl, Table, Text } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, TitleWithPlace, confirmDelete } from '../components/Ui';
+import { PageHeader, TitleWithPlace, confirmDelete, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { inScope, useScope } from '../lib/scope';
 import { useMe } from '../lib/auth';
@@ -96,7 +96,7 @@ export function SchedulePage() {
         actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setTask('new')}>Ny oppgave</Button></>} />
       <SegmentedControl mb="md" value={filter} onChange={setFilter}
         data={[{ value: 'soon', label: 'Neste 60 dager' }, { value: 'overdue', label: 'Forfalt' }, { value: 'all', label: 'Alle' }, { value: 'inactive', label: 'Inaktive' }]} />
-      {schedule.isLoading ? <Loader /> : (
+      {schedule.isLoading ? <Loading what="årshjulet" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={800}>
             <Table highlightOnHover>

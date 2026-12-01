@@ -1,5 +1,5 @@
 import {
-  Alert, Anchor, Button, Card, FileButton, Grid, Group, Loader, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
+  Alert, Anchor, Button, Card, FileButton, Grid, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconCamera, IconDeviceFloppy, IconTool } from '@tabler/icons-react';
@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
 import { CATEGORIES, STATUSES, categoryOf, categoryPatch, devNumber, fmtDateTime, isOverdue, statusLabel, type CategoryValue } from '../lib/labels';
@@ -74,7 +74,7 @@ export function DeviationDetailPage() {
     qc.invalidateQueries({ queryKey: ['deviations'] });
   };
 
-  if (dev.isLoading || !form) return <Loader />;
+  if (dev.isLoading || !form) return <Loading what="avviket" />;
   if (dev.error || !dev.data) return <Text c="red">Fant ikke avviket</Text>;
   const d = dev.data;
   const inst = d.installations;
@@ -225,6 +225,7 @@ function ActionModal({ opened, onClose, current, onSubmit }: {
       <Stack>
         <Textarea label="Hva er gjort?" autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" data={STATUSES} value={status} allowDeselect={false} onChange={(v) => setStatus((v as DeviationStatus) ?? current)} />
+        {status === 'lukket' && current !== 'lukket' && <Text size="sm" c="dimmed">Avviket lukkes når du lagrer. Kommentaren er valgfri, men gjør historikken tydeligere.</Text>}
         <Group>
           <FileButton multiple accept="image/*" onChange={setFiles}>
             {(props) => <Button {...props} variant="light" leftSection={<IconCamera size={16} />}>Velg bilder (etter)</Button>}

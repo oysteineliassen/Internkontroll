@@ -1,6 +1,6 @@
-import { ActionIcon, Box, Button, Group, Modal, SegmentedControl, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
-  IconAlertCircle, IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronRight, IconCircleMinus, IconDownload, IconEye, IconGauge,
+  IconAlertCircle, IconArrowLeft, IconArrowRight, IconCamera, IconChevronRight, IconCircleMinus, IconDownload, IconEye, IconGauge,
   IconQuestionMark, IconThumbUp, IconTrash,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +12,9 @@ import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Loca
 import { bankGuidance } from '../lib/bank';
 import { useCarryover, usePhotos, useRow, useRows } from './data';
 import { measurementText } from './Measurement';
-import { ActionMenu, BottomBar, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
+import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
+import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
+import { IconDots } from '@tabler/icons-react';
 import { notifyError, notifyOk } from './util';
 
 /** Ett sjekkpunkt (som i Norik): «12 / 19» med piler, svar, kommentar, bilder, tiltak og målinger. */
@@ -36,6 +38,7 @@ export function CheckpointPage() {
   const [askIk, setAskIk] = useState(false);
   const [reason, setReason] = useState('');
   const [rev, setRev] = useState(0);
+  const [quickDev, setQuickDev] = useState(false);
   const [openCamera, cameraInput] = useFilePicker((f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError));
 
   if (r === undefined) return null;
@@ -45,6 +48,16 @@ export function CheckpointPage() {
   const prev = siblings[index - 1];
   const next = siblings[index + 1];
   const go = (target?: { id: string }) => target && nav(`/m/punkt/${target.id}`, { replace: true });
+  const answered = siblings.filter((s) => s.result != null).length;
+  const left = siblings.length - answered;
+  // Neste ubesvarte: først etter dette punktet, ellers fra starten
+  const nextOpen = siblings.slice(index + 1).find((s) => s.result == null) ?? siblings.slice(0, index).find((s) => s.result == null);
+  const toList = () => nav(`/m/kontroll/${r.inspection_id}`, { replace: true });
+  /** Etter et svar: videre til neste punkt, eller tilbake til listen etter siste. */
+  const advance = () => {
+    if (next) go(next);
+    else { notifyOk(left <= 1 ? 'Alle punkter er besvart' : 'Siste punkt – se listen for ubesvarte'); toList(); }
+  };
   const carried = carriedFor(carry, r);
   const save = (value: string | null) => saveResult({ ...r, result: value as InspectionResult['result'] }).catch(notifyError);
   // «Ikke kontrollert» spør alltid om årsak (forhåndsutfylt fra forrige kontroll)
@@ -52,12 +65,24 @@ export function CheckpointPage() {
     if (value === 'ik' && r.result !== 'ik') { setReason(r.comment ?? carried?.comment ?? ''); setAskIk(true); return Promise.resolve(); }
     return save(value);
   };
+  /** Store svarknapper: OK og Ikke aktuelt går rett videre; Avvik åpner avviksarket; samme svar igjen fjerner svaret. */
+  const pick = (v: 'ok' | 'avvik' | 'ia' | 'ik') => {
+    if (v === r.result && v !== 'avvik') { void save(null); return; }
+    if (v === 'avvik') {
+      if (deviations.some((d) => d.kind === 'avvik')) { void save('avvik'); return; }
+      setQuickDev(true);
+      return;
+    }
+    if (v === 'ik') { void setResult('ik'); return; }
+    void save(v).then(advance);
+  };
   const saveIk = async (withDeviation: boolean) => {
     setAskIk(false);
     try {
       const next = { ...r, result: 'ik' as const, comment: reason.trim() || null };
       await saveResult(next);
       setRev((x) => x + 1);
+      if (!withDeviation) advance();
       if (withDeviation) {
         const dId = await createDeviationFrom(next, 'avvik', {
           keepResult: true, severity: null,
@@ -72,21 +97,27 @@ export function CheckpointPage() {
 
   return (
     <Screen
-      top={<DarkHeader title={inspection?.title ?? 'Sjekkpunkt'} onBack={() => nav(`/m/kontroll/${r.inspection_id}`, { replace: true })} />}
-      bottom={<BottomBar onMenu={() => setMenu(true)}
-        left={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} aria-label="OK og neste"
-          onClick={() => { void setResult('ok'); go(next); }}><IconCheck /></ActionIcon>}
-        right={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} onClick={openCamera} aria-label="Ta bilde"><IconCamera /></ActionIcon>} />}
+      top={<>
+        <DarkHeader title={inspection?.title ?? 'Sjekkpunkt'} onBack={toList} />
+        <Box px={14} py={8} bg={C.header}>
+          <Group justify="space-between" gap={8}>
+            <Text size="sm" fw={700} c="white">Punkt {index + 1} av {siblings.length}</Text>
+            <Text size="sm" c={C.onHeaderDim}>{left === 0 ? 'Alle besvart' : `${left} gjenstår`}</Text>
+          </Group>
+          <Progress value={siblings.length ? (answered * 100) / siblings.length : 0} color="green" size={5} mt={6} bg="#3a3a3f" />
+        </Box>
+      </>}
+      bottom={
+        <Group h={64} px={10} gap={8} wrap="nowrap" bg="white" style={{ borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom)', boxSizing: 'content-box' }}>
+          <Button variant="default" size="md" style={{ flex: 1 }} leftSection={<IconArrowLeft size={18} />} disabled={!prev} onClick={() => go(prev)}>Forrige</Button>
+          <ActionIcon size={48} radius="md" color="dark" variant="filled" onClick={() => setMenu(true)} aria-label="Meny"><IconDots /></ActionIcon>
+          <Button color="dark" size="md" style={{ flex: 1 }} rightSection={<IconArrowRight size={18} />} onClick={() => (next ? go(next) : toList())}>{next ? 'Neste' : 'Til listen'}</Button>
+        </Group>}
     >
       {cameraInput}
-      <Stack gap={4} align="center" p={12} style={{ background: C.group }}>
-        <Group gap={4}>
-          <ActionIcon variant="subtle" color="dark" disabled={!prev} onClick={() => go(prev)} aria-label="Forrige"><IconArrowLeft size={18} /></ActionIcon>
-          <Text fw={600}>{index + 1} / {siblings.length}</Text>
-          <ActionIcon variant="subtle" color="dark" disabled={!next} onClick={() => go(next)} aria-label="Neste"><IconArrowRight size={18} /></ActionIcon>
-        </Group>
-        {r.section && <Text size="xs" c="dimmed">{r.section}</Text>}
-        <Text fw={600} ta="center">{r.item_text}</Text>
+      <Stack gap={4} p={14} style={{ background: 'white', borderBottom: `1px solid ${C.line}` }}>
+        {r.section && <Text size="xs" c="dimmed" fw={600}>{r.section}</Text>}
+        <Text fw={700} size="lg" lh={1.3}>{r.item_text}</Text>
         {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
         {r.added_from && <Text size="xs" fw={600} c="#1565c0">Lagt til · {r.added_from}</Text>}
         {(() => {
@@ -94,7 +125,7 @@ export function CheckpointPage() {
           if (!help) return null;
           return showHelp
             ? <Text size="xs" ta="left" style={{ whiteSpace: 'pre-line' }} onClick={() => setShowHelp(false)}>{help}</Text>
-            : <UnstyledButton onClick={() => setShowHelp(true)}><Text size="xs" c={C.accent} fw={600}>Vis veiledning</Text></UnstyledButton>;
+            : <UnstyledButton onClick={() => setShowHelp(true)} style={{ alignSelf: 'flex-start' }}><Text size="xs" c={C.accent} fw={600}>Vis veiledning</Text></UnstyledButton>;
         })()}
       </Stack>
       {carried && (
@@ -106,10 +137,15 @@ export function CheckpointPage() {
         </Box>
       )}
       <Box p={12}>
-        <SegmentedControl fullWidth disabled={locked} value={r.result ?? ''} color={r.result === 'avvik' ? 'red' : r.result === 'ok' ? 'green' : 'gray'}
-          onChange={(v) => void setResult(v === r.result ? null : v)}
-          data={[{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }, { value: 'ik', label: 'Ikke k.' }]} />
+        <AnswerButtons value={r.result} disabled={locked} onPick={pick} />
+        {nextOpen && nextOpen.id !== next?.id && (
+          <UnstyledButton mt={8} onClick={() => go(nextOpen)}><Text size="sm" fw={600} c={C.header}>Neste ubesvarte →</Text></UnstyledButton>
+        )}
         <Texts key={`${r.id}:${rev}`} r={r} locked={locked} />
+        <Group grow mt="sm" gap={8}>
+          <Button variant="default" leftSection={<IconCamera size={16} />} disabled={locked} onClick={openCamera}>Bilde</Button>
+          <Button variant="default" leftSection={<IconGauge size={16} />} disabled={locked} onClick={() => nav(`/m/maling?inspectionId=${r.inspection_id}&resultId=${id}`)}>Måling</Button>
+        </Group>
         <PhotoStrip photos={photos} onAdd={locked ? undefined : (f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError)}
           onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
       </Box>
@@ -169,6 +205,9 @@ export function CheckpointPage() {
           <Button color="dark" onClick={() => void saveIk(false)}>Lagre</Button>
         </Group>
       </Modal>
+      <QuickDeviationSheet r={r} opened={quickDev} onClose={() => setQuickDev(false)}
+        onSaved={() => { setQuickDev(false); notifyOk('Avvik lagret'); advance(); }}
+        onFullForm={(dId) => { setQuickDev(false); nav(`/m/avvik/${dId}`); }} />
       <Modal opened={importing} onClose={() => setImporting(false)} title="Importer målinger fra sjekkpunkt" centered>
         {(() => {
           const list = siblings.filter((s) => s.id !== id && allMeasurements.some((m) => m.inspection_result_id === s.id));

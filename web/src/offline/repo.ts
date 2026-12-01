@@ -157,7 +157,7 @@ const titleFor = (kind: string) => (kind === 'anbefaling' ? 'Ny anbefaling' : ki
 /** Avvik/anbefaling/observasjon fra sjekkpunkt. Avvik setter punktet til «Avvik». */
 /** [opts.keepResult]: behold svaret på punktet (f.eks. «Ikke kontrollert»); title/action/severity overstyrer malens forslag. */
 export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avvik' | 'anbefaling' | 'observasjon' = 'avvik',
-  opts: { keepResult?: boolean; title?: string; action?: string | null; severity?: number | null } = {}): Promise<string> {
+  opts: { keepResult?: boolean; title?: string; action?: string | null; severity?: number | null; location?: string | null } = {}): Promise<string> {
   const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
   if (!insp) throw new Error('Kontrollen finnes ikke');
   // Forslag til avvik/tiltak/grad: fra malpunktet, eller fra banken hvis punktet er lagt til derfra
@@ -173,6 +173,7 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
         r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
       kind, severity: opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
+      location: opts.location ?? null,
       created_by: requireUserId(), created_at: now,
     }, now);
   });

@@ -1,14 +1,25 @@
-import { Badge, Button, Checkbox, Group, Loader, MultiSelect, Paper, SegmentedControl, Select, Table, Text, TextInput } from '@mantine/core';
+import { Badge, Button, Checkbox, Chip, CloseButton, Group, MultiSelect, Paper, SegmentedControl, Select, Table, Text, TextInput } from '@mantine/core';
 import { IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react';
 
 const VIEW_KEY = 'ik.avvik.visning';
+const FILTER_KEY = 'ik.avvik.filtre';
+const DEFAULT_STATUSES = ['apen', 'utbedret'];
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+type Filters = { statuses: string[]; category: string[]; discipline: string | null; overdueOnly: boolean; mine: boolean; noOrder: boolean; sort: string };
+function loadFilters(): Filters | null { try { const v = localStorage.getItem(FILTER_KEY); return v ? JSON.parse(v) as Filters : null; } catch { return null; } }
+function saveFilters(f: Filters) { try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* privat modus */ } }
+
+function QuickChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) {
+  return <Chip checked={on} onChange={onClick} variant={on ? 'filled' : 'outline'} color="dark" size="sm">{children}</Chip>;
+}
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useMe } from '../lib/auth';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DeviationCards } from '../components/DeviationCards';
 import { inScope, useScope } from '../lib/scope';
-import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace } from '../components/Ui';
-import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
+import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace, Loading } from '../components/Ui';
+import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue, statusLabel } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { DeviationWithPlace } from '../lib/types';
@@ -34,13 +45,21 @@ export function DeviationsPage() {
   const profiles = useProfiles();
   const { scope } = useScope();
   // Filtre kan komme fra oversikten via URL (?status=apen,utbedret&alvor=3&forfalt=1)
+  // Uten URL-filtre brukes brukerens sist valgte filtre (huskes i nettleseren)
   const [params] = useSearchParams();
+  const fromUrl = params.has('status') || params.has('kat') || params.has('forfalt');
+  const saved = fromUrl ? null : loadFilters();
   const [search, setSearch] = useState('');
-  const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? ['apen', 'utbedret']);
-  const [category, setCategory] = useState<string[]>(params.get('kat')?.split(',').filter(Boolean) ?? []);
-  const [discipline, setDiscipline] = useState<string | null>(null);
-  const [overdueOnly, setOverdueOnly] = useState(params.get('forfalt') === '1');
-  const [sort, setSort] = useState<string>('severity');
+  const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? saved?.statuses ?? DEFAULT_STATUSES);
+  const [category, setCategory] = useState<string[]>(params.get('kat')?.split(',').filter(Boolean) ?? saved?.category ?? []);
+  const [discipline, setDiscipline] = useState<string | null>(saved?.discipline ?? null);
+  const [overdueOnly, setOverdueOnly] = useState(params.get('forfalt') === '1' || (saved?.overdueOnly ?? false));
+  const [mine, setMine] = useState(saved?.mine ?? false);
+  const [noOrder, setNoOrder] = useState(saved?.noOrder ?? false);
+  const [sort, setSort] = useState<string>(saved?.sort ?? 'severity');
+  const [more, setMore] = useState(false);
+  const { userId } = useMe();
+  useEffect(() => { saveFilters({ statuses, category, discipline, overdueOnly, mine, noOrder, sort }); }, [statuses, category, discipline, overdueOnly, mine, noOrder, sort]);
   const [selected, setSelected] = useState<string[]>([]);
   const [ordering, setOrdering] = useState(false);
   const orders = useOrders();
@@ -54,6 +73,8 @@ export function DeviationsPage() {
       (category.length === 0 || category.includes(categoryOf(d))) &&
       (!discipline || d.installations?.discipline === discipline) &&
       (!overdueOnly || isOverdue(d)) &&
+      (!mine || d.created_by === userId || d.responsible_profile_id === userId) &&
+      (!noOrder || !d.work_order_id) &&
       (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text]
         .filter(Boolean).some((x) => x!.toLowerCase().includes(s))),
     );
@@ -64,7 +85,7 @@ export function DeviationsPage() {
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, scope, search, statuses, category, discipline, overdueOnly, sort]);
+  }, [data, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId]);
 
   return (
     <>
@@ -75,17 +96,50 @@ export function DeviationsPage() {
       </>} />
       <CreateOrderModal opened={ordering} onClose={() => setOrdering(false)} onCreated={() => setSelected([])}
         deviations={(data ?? []).filter((d) => selected.includes(d.id))} />
-      <Group gap="xs" mb="md" wrap="wrap">
-        <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk tittel, kunde, sted, nr …" aria-label="Søk"
-          value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={240} />
-        <MultiSelect aria-label="Status" placeholder={statuses.length ? undefined : 'Alle statuser'} data={STATUSES} value={statuses} onChange={setStatuses} w={250} clearable />
-        <MultiSelect aria-label="Kategori" placeholder={category.length ? undefined : 'Alle kategorier'} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={230} />
-        <Select aria-label="Fag" placeholder="Alle fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={150} />
-        <Select aria-label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
-          data={[{ value: 'severity', label: 'Sorter: kategori' }, { value: 'due', label: 'Sorter: frist' }, { value: 'number', label: 'Sorter: nummer' }, { value: 'place', label: 'Sorter: kunde/sted' }]} />
-        <Checkbox label="Kun forfalte" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.currentTarget.checked)} />
+      {/* Ett søkefelt + hurtigfiltre; resten bak «Flere filtre». Aktive filtre vises som brikker. */}
+      <Group gap="xs" mb={6} wrap="wrap">
+        <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk tittel, nr, kunde, sted …" aria-label="Søk"
+          value={search} onChange={(e) => setSearch(e.currentTarget.value)} style={{ flex: '1 1 260px', maxWidth: 420 }} />
+        <QuickChip on={same(statuses, DEFAULT_STATUSES)} onClick={() => setStatuses(same(statuses, DEFAULT_STATUSES) ? [] : DEFAULT_STATUSES)}>Åpne</QuickChip>
+        <QuickChip on={category.length === 1 && category[0] === '3'} onClick={() => setCategory(category.length === 1 && category[0] === '3' ? [] : ['3'])}>Haster</QuickChip>
+        <QuickChip on={overdueOnly} onClick={() => setOverdueOnly(!overdueOnly)}>Passert frist</QuickChip>
+        <QuickChip on={same(statuses, ['utbedret'])} onClick={() => setStatuses(same(statuses, ['utbedret']) ? DEFAULT_STATUSES : ['utbedret'])}>Utbedret</QuickChip>
+        <QuickChip on={mine} onClick={() => setMine(!mine)}>Mine</QuickChip>
+        <QuickChip on={noOrder} onClick={() => setNoOrder(!noOrder)}>Uten ordre</QuickChip>
+        <Button variant="subtle" size="xs" onClick={() => setMore(!more)}>{more ? 'Færre filtre' : 'Flere filtre'}</Button>
       </Group>
-      {isLoading ? <Loader /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} /> : (
+      {more && (
+        <Group gap="xs" mb={6} wrap="wrap">
+          <MultiSelect aria-label="Status" placeholder={statuses.length ? undefined : 'Alle statuser'} data={STATUSES} value={statuses} onChange={setStatuses} w={250} clearable />
+          <MultiSelect aria-label="Kategori" placeholder={category.length ? undefined : 'Alle kategorier'} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={230} />
+          <Select aria-label="Fag" placeholder="Alle fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={170} />
+          <Select aria-label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
+            data={[{ value: 'severity', label: 'Sorter: kategori' }, { value: 'due', label: 'Sorter: frist' }, { value: 'number', label: 'Sorter: nummer' }, { value: 'place', label: 'Sorter: kunde/sted' }]} />
+        </Group>
+      )}
+      {(() => {
+        const active: [string, () => void][] = [
+          ...(statuses.length && !same(statuses, DEFAULT_STATUSES) ? [[`Status: ${statuses.map(statusLabel).join(', ')}`, () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
+          ...(statuses.length === 0 ? [['Alle statuser', () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
+          ...(category.length ? [[`Kategori: ${category.map((c) => CATEGORIES.find((x) => x.value === c)?.label ?? c).join(', ')}`, () => setCategory([])] as [string, () => void]] : []),
+          ...(discipline ? [[`Fag: ${disciplineLabel(discipline)}`, () => setDiscipline(null)] as [string, () => void]] : []),
+          ...(overdueOnly ? [['Passert frist', () => setOverdueOnly(false)] as [string, () => void]] : []),
+          ...(mine ? [['Mine', () => setMine(false)] as [string, () => void]] : []),
+          ...(noOrder ? [['Uten ordre', () => setNoOrder(false)] as [string, () => void]] : []),
+          ...(search.trim() ? [[`Søk: «${search.trim()}»`, () => setSearch('')] as [string, () => void]] : []),
+        ];
+        if (!active.length) return <Text size="xs" c="dimmed" mb="md">Viser åpne og utbedrede avvik</Text>;
+        return (
+          <Group gap={6} mb="md">
+            {active.map(([label, clear]) => (
+              <Badge key={label} variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}
+                rightSection={<CloseButton size="xs" aria-label={`Fjern ${label}`} onClick={clear} />}>{label}</Badge>
+            ))}
+            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setSearch(''); }}>Nullstill</Button>
+          </Group>
+        );
+      })()}
+      {isLoading ? <Loading what="avvik" /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} /> : (
         <Paper withBorder>
           <Table.ScrollContainer minWidth={860}>
             <Table highlightOnHover striped>

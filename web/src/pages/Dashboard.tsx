@@ -1,19 +1,22 @@
-import { Anchor, Badge, Card, Grid, Group, Image, Loader, Paper, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Card, Grid, Group, Image, Loader, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useMe } from '../lib/auth';
+import { useOrderInScope } from '../components/Nav';
+import { useOrders } from './Orders';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../components/Nav';
-import { InspectionStatusBadge } from '../components/Ui';
+import { InspectionStatusBadge, Loading } from '../components/Ui';
 import { useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
-import { categoryOf, categoryRank, controlNumber, devNumber, disciplineLabel, dueState, fmtDate, fmtMoney, isOverdue } from '../lib/labels';
+import { categoryOf, controlNumber, devNumber, disciplineLabel, fmtDate, orderNumber, fmtMoney, isOverdue } from '../lib/labels';
 import { placeLabel, profileName, q, useInstallationsWithPlace, useProfiles } from '../lib/queries';
 import { inScope, scopeLink, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
-import type { Attachment, Building, Customer, Inspection } from '../lib/types';
+import type { Attachment, Building, Customer, DeviationWithPlace, Inspection } from '../lib/types';
 import { useDeviations } from './Deviations';
 import { useSchedule } from './Schedule';
 
@@ -90,8 +93,7 @@ export function DashboardPage() {
     return buckets;
   }, [inspections.data, tasks, placeById, scope, year]);
 
-  if (deviations.isLoading || schedule.isLoading) return <Loader />;
-  const due = tasks.filter((t) => ['overdue', 'soon'].includes(dueState(t.next_due)));
+  if (deviations.isLoading || schedule.isLoading) return <Loading what="oversikten" />;
   const toDev = (params: string) => nav(`/avvik?${params}`);
   const nowYear = dayjs().year();
 
@@ -102,69 +104,32 @@ export function DashboardPage() {
           subtitle={scope.kind === 'all' ? 'Alle kunder – velg en kunde eller et bygg til venstre for å se bare det' : scope.label}
           actions={scope.kind !== 'all' && <Anchor component={Link} to={scopeLink(scope)} size="sm">Åpne siden</Anchor>} />}
 
-      {scope.kind === 'building' && <Title order={4} mb="xs">Avvik</Title>}
-      <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="xs" mb="lg">
-        <Tile filled={stats.open.length > 0} color={stats.open.length ? BRAND.red : GREY} value={stats.open.length} label="Åpne avvik" sub={`Kostnad ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen,utbedret')} />
-        <Tile color="#C62828" value={stats.sev3.length} label="Haster" sub={`Grad 3 · ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&kat=3')} />
-        <Tile color="#E65100" value={stats.sev2.length} label="Må utbedres" sub={`Grad 2 · ${fmtMoney(stats.sum(stats.sev2))}`} onClick={() => toDev('status=apen,utbedret&kat=2')} />
-        <Tile color="#F9A825" value={stats.sev1.length} label="Bør utbedres" sub={`Grad 1 · ${fmtMoney(stats.sum(stats.sev1))}`} onClick={() => toDev('status=apen,utbedret&kat=1')} />
-        {/* «Annet» = ikke gradert + observasjoner + anbefalinger */}
-        <Tile color={GREY} value={stats.other.length} label="Annet" sub="Ikke gradert, obs., anb." onClick={() => toDev('status=apen,utbedret&kat=annet,observasjon,anbefaling')} />
-        <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen,utbedret&forfalt=1')} />
-        <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=lukket')} />
-      </SimpleGrid>
+      <Grid gutter="md" mb="lg">
+        <Grid.Col span={{ base: 12, lg: 8 }}>
+          <OurWork devs={devs} tasks={tasks} />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 4 }}>
+          <SimpleGrid cols={2} spacing="xs">
+            <Tile filled={stats.open.length > 0} color={stats.open.length ? BRAND.red : GREY} value={stats.open.length} label="Åpne avvik" sub={`Kostnad ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen,utbedret')} />
+            <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen,utbedret&forfalt=1')} />
+            <Tile color="#E65100" value={stats.sev3.length} label="Haster" sub={`Grad 3 · ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&kat=3')} />
+            <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=lukket')} />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed" mt={6}>Grad 2: {stats.sev2.length} · grad 1: {stats.sev1.length} · annet: {stats.other.length}</Text>
+        </Grid.Col>
+      </Grid>
 
       {scope.kind !== 'all' && <RecentInspections />}
 
       <Card withBorder mb="lg">
         <Group justify="space-between" mb="sm">
-          <Title order={3}>Kontroller {year}</Title>
+          <Title order={4}>Kontroller {year}</Title>
           <Select size="xs" w={100} value={year} onChange={(v) => setYear(v ?? String(nowYear))} allowDeselect={false}
             data={[nowYear - 2, nowYear - 1, nowYear, nowYear + 1].map(String)} />
         </Group>
         <Text size="sm" c="dimmed" mb="md">Utført = fullførte kontroller · Pågår = startet i appen, ikke fullført · Planlagt = planlagte kontroller og forfall i årshjulet</Text>
         {inspections.isLoading ? <Loader size="sm" /> : <ControlsChart data={chart} />}
       </Card>
-
-      <Grid>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder>
-            <Title order={4} mb="xs">Viktigste åpne avvik</Title>
-            <Stack gap={6}>
-              {[...stats.open].sort((a, b) => categoryRank(b) - categoryRank(a) || (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).slice(0, 10).map((d) => (
-                <Group key={d.id} justify="space-between" wrap="nowrap">
-                  <div style={{ minWidth: 0 }}>
-                    <Anchor component={Link} to={`/avvik/${d.id}`} size="sm">{devNumber(d)} {d.title}</Anchor>
-                    <Text size="xs" c="dimmed" truncate>{placeLabel(d.installations)}</Text>
-                  </div>
-                  <Group gap={4} wrap="nowrap">
-                    {isOverdue(d) && <Badge color="red" size="xs">Forfalt</Badge>}
-                    <SeverityBadge d={d} />
-                  </Group>
-                </Group>
-              ))}
-              {stats.open.length === 0 && <Text c="dimmed" size="sm">Ingen åpne avvik</Text>}
-            </Stack>
-          </Card>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card withBorder>
-            <Title order={4} mb="xs">Årshjul – forfall neste 30 dager</Title>
-            <Stack gap={6}>
-              {due.slice(0, 10).map((t) => (
-                <Group key={t.id} justify="space-between" wrap="nowrap">
-                  <div style={{ minWidth: 0 }}>
-                    <Anchor component={Link} to={`/anlegg/${t.installation_id}`} size="sm">{t.title}</Anchor>
-                    <Text size="xs" c="dimmed" truncate>{placeLabel(t.installations)}</Text>
-                  </div>
-                  <Badge color={dueState(t.next_due) === 'overdue' ? 'red' : 'orange'} variant="light">{fmtDate(t.next_due)}</Badge>
-                </Group>
-              ))}
-              {due.length === 0 && <Text c="dimmed" size="sm">Ingenting forfaller de neste 30 dagene</Text>}
-            </Stack>
-          </Card>
-        </Grid.Col>
-      </Grid>
     </>
   );
 }
@@ -258,5 +223,106 @@ function RecentInspections() {
         </Table>
       </Paper>
     </>
+  );
+}
+
+/** Når en kontroll skal utføres: dato, ellers første dag i planlagt måned. */
+const plannedDay = (k: Inspection) =>
+  k.planned_date ?? (k.planned_year ? `${k.planned_year}-${String(k.planned_month ?? 1).padStart(2, '0')}-01` : null);
+
+type Line = { key: string; title: string; sub: string; when: string | null; late: boolean; right?: ReactNode; onClick: () => void };
+
+/**
+ * «Vårt arbeid»: det firmaet selv har forpliktet seg til – kontroller som forfaller, åpne ordre og avvik
+ * som er tildelt en av våre brukere eller ligger i en ordre. Kundenes øvrige avvik vises bare som tall.
+ * «Mine» viser bare det som er tildelt innlogget bruker.
+ */
+function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullable<ReturnType<typeof useSchedule>['data']> }) {
+  const nav = useNavigate();
+  const { userId } = useMe();
+  const { scope } = useScope();
+  const inspections = useInspections();
+  const orders = useOrders();
+  const orderIn = useOrderInScope();
+  const profiles = useProfiles();
+  const [mine, setMine] = useState(() => { try { return localStorage.getItem('ik.vaart.mine') !== 'alle'; } catch { return true; } });
+  const setMineSaved = (v: boolean) => { setMine(v); try { localStorage.setItem('ik.vaart.mine', v ? 'mine' : 'alle'); } catch { /* privat modus */ } };
+  const today = dayjs().format('YYYY-MM-DD');
+  const horizon = dayjs().add(30, 'day').format('YYYY-MM-DD');
+
+  // Kontroller: pågående + planlagte til og med 30 dager frem (også forfalte), og årshjulsforfall som ikke er planlagt ennå
+  const insp = (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status !== 'fullfort'
+    && (!mine || k.performed_by === userId || k.responsible_id === userId)
+    && (k.status === 'utkast' || (plannedDay(k) ?? '9') <= horizon));
+  const planned = new Set((inspections.data ?? []).filter((k) => k.status === 'planlagt' && k.schedule_task_id).map((k) => k.schedule_task_id));
+  const taskLines = tasks.filter((t) => t.next_due && t.next_due <= horizon && !planned.has(t.id) && (!mine || t.assigned_to === userId));
+  const controls: Line[] = [
+    ...insp.map((k) => ({
+      key: k.id, title: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, sub: `${placeLabel(k.installations)} · ${profileName(profiles.data, k.performed_by)}`,
+      when: k.status === 'utkast' ? null : plannedDay(k), late: k.status !== 'utkast' && (plannedDay(k) ?? '9') < today,
+      right: k.status === 'utkast' ? <Badge size="sm" variant="light" color="red">Pågår</Badge> : undefined, onClick: () => nav(`/kontroller/${k.id}`),
+    })),
+    ...taskLines.map((t) => ({
+      key: t.id, title: t.title, sub: `${placeLabel(t.installations)} · ikke planlagt`, when: t.next_due, late: t.next_due! < today,
+      onClick: () => nav(`/anlegg/${t.installation_id}`),
+    })),
+  ].sort((a, b) => (a.when ?? '0').localeCompare(b.when ?? '0'));
+
+  // Ordre: åpne, med frist
+  const ord = (orders.data ?? []).filter((o) => o.status === 'apen' && orderIn(o) && (!mine || o.assignee_id === userId));
+  const orderLines: Line[] = ord.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).map((o) => {
+    const inOrder = devs.filter((d) => d.work_order_id === o.id);
+    return { key: o.id, title: `${orderNumber(o)} ${o.title}`, sub: `${profileName(profiles.data, o.assignee_id)} · ${inOrder.length} åpne avvik`,
+      when: o.due_date, late: !!o.due_date && o.due_date < today, onClick: () => nav(`/ordre/${o.id}`) };
+  });
+
+  // Avvik tildelt oss: en av våre brukere er ansvarlig, eller avviket ligger i en ordre
+  const myOrders = new Set((orders.data ?? []).filter((o) => o.assignee_id === userId).map((o) => o.id));
+  const assigned = devs.filter((d) => d.status !== 'lukket' && (d.responsible_profile_id || d.work_order_id)
+    && (!mine || d.responsible_profile_id === userId || (d.work_order_id != null && myOrders.has(d.work_order_id))));
+  const devLines: Line[] = assigned.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).map((d) => ({
+    key: d.id, title: `${devNumber(d)} ${d.title}`, sub: placeLabel(d.installations), when: d.due_date, late: isOverdue(d),
+    right: <SeverityBadge d={d} />, onClick: () => nav(`/avvik/${d.id}`),
+  }));
+
+  const groups = [
+    { title: 'Kontroller – forfalte og neste 30 dager', lines: controls, empty: mine ? 'Ingen kontroller på deg de neste 30 dagene' : 'Ingen kontroller de neste 30 dagene', all: '/kontroller' },
+    { title: 'Åpne ordre', lines: orderLines, empty: 'Ingen åpne ordre', all: '/ordre' },
+    { title: 'Avvik tildelt oss', lines: devLines, empty: mine ? 'Ingen avvik er tildelt deg' : 'Ingen avvik er tildelt en av oss', all: null },
+  ];
+  return (
+    <Card withBorder p="md">
+      <Group justify="space-between" mb="sm">
+        <Title order={3}>Vårt arbeid</Title>
+        <SegmentedControl size="xs" value={mine ? 'mine' : 'alle'} onChange={(v) => setMineSaved(v === 'mine')}
+          data={[{ value: 'mine', label: 'Mine' }, { value: 'alle', label: 'Alle' }]} />
+      </Group>
+      <Stack gap="md">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <Group justify="space-between" mb={2}>
+              <Text fw={700} size="sm">{g.title} · {g.lines.length}{g.lines.some((l) => l.late) && <Text span c="red.7" fw={700}> ({g.lines.filter((l) => l.late).length} forfalt)</Text>}</Text>
+              {g.lines.length > 6 && g.all && <Anchor size="sm" component={Link} to={g.all}>Vis alle →</Anchor>}
+            </Group>
+            {g.lines.length === 0 && <Text size="sm" c="dimmed">{g.empty}</Text>}
+            {g.lines.slice(0, 6).map((l) => (
+              <UnstyledButton key={l.key} onClick={l.onClick} w="100%" py={6} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
+                <Group justify="space-between" wrap="nowrap" gap="sm">
+                  <div style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500} truncate>{l.title}</Text>
+                    <Text size="xs" c="dimmed" truncate>{l.sub}</Text>
+                  </div>
+                  <Group gap={6} wrap="nowrap">
+                    {l.when && <Text size="xs" c={l.late ? 'red.7' : 'dimmed'} fw={l.late ? 600 : 400} style={{ whiteSpace: 'nowrap' }}>{l.late ? 'Forfalt ' : ''}{fmtDate(l.when)}</Text>}
+                    {l.right}
+                  </Group>
+                </Group>
+              </UnstyledButton>
+            ))}
+            {g.lines.length > 6 && !g.all && <Text size="xs" c="dimmed" mt={4}>… og {g.lines.length - 6} til</Text>}
+          </div>
+        ))}
+      </Stack>
+    </Card>
   );
 }

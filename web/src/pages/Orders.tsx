@@ -1,12 +1,12 @@
 import { useOrderInScope } from '../components/Nav';
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FormModal } from '../components/FormModal';
-import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace, confirmDelete, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, newId, nowIso, softDelete, updateRow } from '../lib/db';
 import { ORDER_STATUS, devNumber, fmtDate, fmtDateTime, orderNumber } from '../lib/labels';
@@ -124,7 +124,7 @@ export function OrdersPage() {
             data={[{ value: 'apen', label: 'Åpne' }, { value: 'lukket', label: 'Lukket' }, { value: 'alle', label: 'Alle' }]} />
         </Group>
       </Paper>
-      {orders.isLoading ? <Loader /> : (
+      {orders.isLoading ? <Loading what="ordre" /> : (
         <Paper withBorder>
           <Table.ScrollContainer minWidth={700}>
             <Table highlightOnHover striped>
@@ -187,7 +187,7 @@ export function OrderDetailPage() {
     qc.invalidateQueries({ queryKey: ['deviation_actions'] });
   };
 
-  if (order.isLoading) return <Loader />;
+  if (order.isLoading) return <Loading what="ordren" />;
   const o = order.data;
   if (!o) return <Text c="red">Fant ikke ordren</Text>;
   const list = devs.data ?? [];

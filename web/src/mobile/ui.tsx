@@ -14,12 +14,29 @@ export const C = {
   ok: '#2E7D32', avvik: '#C62828', ia: '#616161', ik: '#B9770E', obs: '#2E86C1', anb: '#7D3C98', maling: '#138D75', group: '#EEF1F5',
 };
 
-/** Hele mobilskjermen: topp (fast), innhold (ruller), bunn (fast). */
-export function Screen({ top, bottom, children }: { top: ReactNode; bottom?: ReactNode; children: ReactNode }) {
+/**
+ * Hele mobilskjermen: topp (fast), innhold (ruller), bunn (fast).
+ * [scrollKey]: husker hvor langt brukeren har scrollet (f.eks. i sjekklisten), også etter et besøk i et sjekkpunkt.
+ */
+export function Screen({ top, bottom, children, scrollKey }: { top: ReactNode; bottom?: ReactNode; children: ReactNode; scrollKey?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !scrollKey) return;
+    let want = 0;
+    try { want = Number(sessionStorage.getItem(`ik.scroll.${scrollKey}`) ?? 0); } catch { /* privat modus */ }
+    // Innholdet lastes asynkront: prøv til siden er høy nok (maks ~1 s)
+    let tries = 0;
+    const restore = () => { if (!want) return; el.scrollTop = want; if (el.scrollTop < want - 2 && tries++ < 20) setTimeout(restore, 50); };
+    restore();
+    const save = () => { try { sessionStorage.setItem(`ik.scroll.${scrollKey}`, String(el.scrollTop)); } catch { /* privat modus */ } };
+    el.addEventListener('scroll', save, { passive: true });
+    return () => el.removeEventListener('scroll', save);
+  }, [scrollKey]);
   return (
     <Box style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: C.page }}>
       <Box style={{ flex: 'none' }}>{top}</Box>
-      <Box style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>{children}</Box>
+      <Box ref={ref} style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>{children}</Box>
       {bottom && <Box style={{ flex: 'none' }}>{bottom}</Box>}
     </Box>
   );

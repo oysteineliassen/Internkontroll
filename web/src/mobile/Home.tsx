@@ -2,7 +2,7 @@ import { ActionIcon, Box, Button, Group, Indicator, Modal, Tabs, Text, TextInput
 import { IconAlertCircle, IconBuildingFactory2, IconCloudUp, IconLogout, IconMenu2, IconRefresh, IconSearch, IconTool, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, statusLabel } from '../lib/labels';
+import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { syncNow, useSyncState } from '../offline/sync';
 import { type DeviationCard, type InspectionCard, type OrderCard, useMyInspections, useMyOpenDeviations, useMyOrders, useOrgName, usePending, useProfile } from './data';
@@ -54,6 +54,20 @@ export function HomePage({ userId }: { userId: string }) {
             </Tabs.List>
           </Tabs>
         ) : <Box bg="white" p={12}><Text fw={600}>Mine ordre og avvik</Text></Box>}
+        {(() => {
+          // Påminnelse: usendte endringer og ingen vellykket synk de siste 2 timene (synk skjer aldri automatisk)
+          const waiting = (pending?.changes ?? 0) + (pending?.uploads ?? 0);
+          const last = pending?.lastOk?.finishedAt;
+          if (!waiting || (last && Date.now() - Date.parse(last) < 2 * 3600_000)) return null;
+          return (
+            <Group px={12} py={8} gap={8} wrap="nowrap" style={{ background: '#FFF6E5', borderBottom: '1px solid #F0C36D' }}>
+              <Text size="sm" c="#5a3d00" style={{ flex: 1 }}>
+                <b>{waiting} {waiting === 1 ? 'endring' : 'endringer'} er ikke sendt</b>{last ? ` · siste synk ${fmtDateTime(last)}` : ' · aldri synkronisert'}
+              </Text>
+              <Button size="xs" color="dark" onClick={() => nav('/m/synk')}>Synk</Button>
+            </Group>
+          );
+        })()}
         {searching && (
           <Box bg="white" p={8}>
             <TextInput autoFocus placeholder="Søk" leftSection={<IconSearch size={16} />} value={q} onChange={(e) => setQ(e.currentTarget.value)}

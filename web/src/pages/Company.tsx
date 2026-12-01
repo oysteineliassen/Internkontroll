@@ -1,8 +1,8 @@
-import { Alert, Button, Card, FileButton, Grid, Group, Image, Loader, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Card, FileButton, Grid, Group, Image, Stack, Text, TextInput } from '@mantine/core';
 import { IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { q } from '../lib/queries';
@@ -26,7 +26,7 @@ export function CompanyPage() {
   useEffect(() => {
     if (org.data) setForm({ name: org.data.name, org_no: org.data.org_no, address: org.data.address, phone: org.data.phone, email: org.data.email });
   }, [org.data]);
-  if (org.isLoading || !form) return <Loader />;
+  if (org.isLoading || !form) return <Loading what="firmaopplysninger" />;
   const set = (k: keyof Form, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   async function uploadLogo(file: File | null) {

@@ -1,10 +1,10 @@
-import { Alert, Anchor, Badge, Button, Card, Grid, Group, Loader, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
 import { blanksToNull, softDelete } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, inspectionNumber, plannedLabel } from '../lib/labels';
-import { confirmDelete, notifyOk } from '../components/Ui';
+import { confirmDelete, notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -59,7 +59,7 @@ export function InspectionPage() {
   }, [k0]);
   const [savingInfo, setSavingInfo] = useState(false);
 
-  if (insp.isLoading || results.isLoading) return <Loader />;
+  if (insp.isLoading || results.isLoading) return <Loading what="kontrollen" />;
   const k = insp.data;
   if (!k) return <Text c="red">Fant ikke kontrollen</Text>;
   const rs = results.data ?? [];

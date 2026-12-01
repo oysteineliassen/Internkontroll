@@ -21,7 +21,7 @@ export function DeviationPage({ userId }: { userId: string }) {
   const me = profiles.find((p) => p.id === userId);
   const utbedrer = me?.role === 'utbedrer';
   const [draft, setDraft] = useState<Local<Deviation> | null>(null);
-  const [acting, setActing] = useState(false);
+  const [acting, setActing] = useState<DeviationStatus | null>(null);
   useEffect(() => { if (stored && (!draft || draft.id !== stored.id)) setDraft(stored); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (stored === undefined) return null;
@@ -44,7 +44,10 @@ export function DeviationPage({ userId }: { userId: string }) {
           {locked
             ? <Group gap={4} mt={4}><IconLock size={14} /><Text size="xs">{utbedrer ? 'Du kan registrere utbedring og endre status.' : 'Synket – kan kun endres på web. Du kan registrere utbedring og endre status her.'}</Text></Group>
             : <Text size="xs" c="dimmed" mt={4}>Ikke synket – kan endres fritt til du synkroniserer.</Text>}
-          <Button mt="sm" color="dark" onClick={() => setActing(true)}>Registrer utbedring / endre status</Button>
+          <Group mt="sm" gap="xs" grow>
+            <Button color="dark" onClick={() => setActing(stored.status)}>Registrer utbedring</Button>
+            {stored.status !== 'lukket' && <Button color="green" onClick={() => setActing('lukket')}>Lukk avvik</Button>}
+          </Group>
         </Box>
         <TextInput label="Tittel" required disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
         <Textarea label="Beskrivelse" autosize minRows={2} disabled={locked} value={d.description ?? ''} onChange={(e) => set({ description: e.currentTarget.value || null })} />
@@ -68,8 +71,8 @@ export function DeviationPage({ userId }: { userId: string }) {
         {actions.length === 0 && <Text size="sm" c="dimmed">Ingen registrerte utbedringer</Text>}
         {actions.map((a) => <ActionCard key={a.id} a={a} who={profiles.find((p) => p.id === a.performed_by)} />)}
       </Stack>
-      <ActionModal opened={acting} onClose={() => setActing(false)} status={stored.status}
-        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(false); notifyOk('Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
+      <ActionModal opened={acting != null} onClose={() => setActing(null)} status={stored.status} initial={acting ?? stored.status}
+        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(null); notifyOk(status === 'lukket' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
     </Screen>
   );
 }
@@ -86,20 +89,22 @@ function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
   );
 }
 
-function ActionModal({ opened, onClose, status, onSave }: {
-  opened: boolean; onClose: () => void; status: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: File[]) => void;
+/** Utbedring og statusendring. Kommentarfeltet vises alltid, også når avviket lukkes (det kan stå tomt). */
+function ActionModal({ opened, onClose, status, initial, onSave }: {
+  opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: File[]) => void;
 }) {
   const [comment, setComment] = useState('');
   const [newStatus, setNewStatus] = useState<DeviationStatus>(status);
   const [photos, setPhotos] = useState<File[]>([]);
   const [open, input] = useFilePicker((f) => setPhotos((p) => [...p, f]));
-  useEffect(() => { if (opened) { setComment(''); setNewStatus(status); setPhotos([]); } }, [opened, status]);
+  useEffect(() => { if (opened) { setComment(''); setNewStatus(initial); setPhotos([]); } }, [opened, initial]);
   const can = comment.trim() !== '' || newStatus !== status || photos.length > 0;
   return (
-    <Modal opened={opened} onClose={onClose} title="Registrer utbedring" centered>
+    <Modal opened={opened} onClose={onClose} title={newStatus === 'lukket' && status !== 'lukket' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
       {input}
       <Stack>
-        <Textarea label="Hva er gjort?" autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+        <Textarea label={newStatus === 'lukket' ? 'Kommentar ved lukking (valgfritt)' : 'Hva er gjort?'} placeholder="F.eks. byttet detektor, testet OK" data-autofocus
+          autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" allowDeselect={false} value={newStatus} data={STATUSES.map((s) => ({ value: s.value, label: s.label }))}
           onChange={(v) => v && setNewStatus(v as DeviationStatus)} comboboxProps={{ withinPortal: true }} />
         <Group><Button variant="default" leftSection={<IconCamera size={16} />} onClick={open}>Ta bilde (etter)</Button><Text size="sm">{photos.length} bilde(r)</Text></Group>

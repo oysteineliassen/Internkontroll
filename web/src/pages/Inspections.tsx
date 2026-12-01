@@ -1,11 +1,11 @@
-import { Button, Card, Checkbox, Grid, Group, Loader, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { Button, Card, Checkbox, Grid, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk } from '../components/Ui';
+import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useDeviations } from './Deviations';
 
 /** Fargestripe per status: grå = planlagt, rød = pågår, grønn = fullført. */
@@ -63,7 +63,7 @@ export function InspectionsPage() {
         { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' }, { value: 'utkast', label: 'Pågår' },
         { value: 'fullfort', label: 'Fullført' }, { value: 'alle', label: 'Alle' },
       ]} />
-      {inspections.isLoading ? <Loader /> : (
+      {inspections.isLoading ? <Loading what="kontroller" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover>

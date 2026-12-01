@@ -1,9 +1,10 @@
-import { Badge, Button, Card, Checkbox, Group, Loader, Modal, ScrollArea, SegmentedControl, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Badge, Button, Card, Checkbox, Group, Modal, ScrollArea, SegmentedControl, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { searchBank } from '../lib/bank';
 import { blanksToNull, insertRow, updateRow } from '../lib/db';
@@ -59,7 +60,8 @@ export function BankPage() {
   const bank = useBankItems();
   const usage = useBankUsage();
   const profiles = useProfiles();
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get('q') ?? '');
   const [fag, setFag] = useState<string | null>(null);
   const [status, setStatus] = useState('alle');
   const [selected, setSelected] = useState<string[]>([]);
@@ -115,7 +117,7 @@ export function BankPage() {
           <Button size="xs" variant="default" color="gray" onClick={() => setStatusFor(selected, 'utgatt')}>Merk som utgått</Button>
         </Group>
       )}
-      {bank.isLoading ? <Loader /> : (
+      {bank.isLoading ? <Loading what="sjekkpunkter" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover verticalSpacing={6}>

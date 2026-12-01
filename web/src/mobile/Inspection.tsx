@@ -1,7 +1,7 @@
 import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
-  IconFileTypePdf, IconListSearch, IconPlayerPlay, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+  IconCircleMinus, IconFileTypePdf, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -15,6 +15,7 @@ import {
 } from '../offline/repo';
 import { syncNow } from '../offline/sync';
 import { useCard, useCarryover, useRows, useTable } from './data';
+import { QuickDeviationSheet } from './QuickAnswer';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk, notifySync } from './util';
 import { measurementText } from './Measurement';
@@ -41,6 +42,9 @@ export function InspectionPage() {
   const [summary, setSummary] = useState('');
   const [addingForm, setAddingForm] = useState(false);
   const [filter, setFilter] = useState<'alle' | 'sist' | 'ubesvart'>('alle');
+  const [answering, setAnswering] = useState<Local<InspectionResult> | null>(null);
+  const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
+  const [askSync, setAskSync] = useState(false);
   const carry = useCarryover(id);
 
   if (card === undefined) return null;
@@ -65,7 +69,7 @@ export function InspectionPage() {
   const count = (k: string) => deviations.filter((d) => d.kind === k).length;
 
   return (
-    <Screen
+    <Screen scrollKey={`kontroll-${id}`}
       top={<>
         <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
@@ -126,7 +130,7 @@ export function InspectionPage() {
         {results.length === 0 && <Empty>Kontrollen har ingen sjekkpunkter.</Empty>}
         {results.length > 0 && shown.length === 0 && <Empty>Ingen punkter i dette utvalget.</Empty>}
         <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
-          onToggle={(r) => run(() => saveResult({ ...r, result: r.result === 'ok' ? null : 'ok' }))}
+          onToggle={(r) => (r.result == null ? run(() => saveResult({ ...r, result: 'ok' })) : setAnswering(r))}
           onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
         {!locked && results.length > 0 && (
           <Box p="md"><Button fullWidth variant="default" leftSection={<IconListSearch size={16} />} onClick={() => nav(`/m/legg-til/${id}`)}>Legg til sjekkpunkt</Button></Box>
@@ -199,9 +203,28 @@ export function InspectionPage() {
         <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>
-          <Button color="dark" onClick={() => { setCompleting(false); run(() => completeInspection(i, summary.trim() || null), 'Kontrollen er fullført. Trykk synk for å sende.'); }}>Fullfør</Button>
+          <Button color="dark" onClick={() => { setCompleting(false); run(async () => { await completeInspection(i, summary.trim() || null); setAskSync(true); }); }}>Fullfør</Button>
         </Group>
       </Modal>
+
+      <Modal opened={askSync} onClose={() => setAskSync(false)} title="Kontrollen er fullført" centered>
+        <Text size="sm">Vil du synkronisere nå? Da sendes kontrollen, avvik og bilder til kontoret. Uten nett ligger alt trygt på telefonen til du synkroniserer.</Text>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => { setAskSync(false); notifyOk('Lagret på telefonen. Husk å synkronisere.'); }}>Senere</Button>
+          <Button color="dark" leftSection={<IconRefresh size={16} />} onClick={async () => { setAskSync(false); notifySync(await syncNow()); }}>Synkroniser nå</Button>
+        </Group>
+      </Modal>
+
+      <ActionMenu opened={answering != null} onClose={() => setAnswering(null)} items={answering ? [
+        { label: 'OK', icon: IconCircleCheck, color: C.ok, onClick: () => run(() => saveResult({ ...answering, result: 'ok' })) },
+        { label: 'Avvik …', icon: IconAlertCircle, color: C.avvik, onClick: () => (deviations.some((d) => d.inspection_result_id === answering.id && d.kind === 'avvik')
+          ? run(() => saveResult({ ...answering, result: 'avvik' })) : setQuickDev(answering)) },
+        { label: 'Ikke aktuelt', icon: IconCircleMinus, color: C.ia, onClick: () => run(() => saveResult({ ...answering, result: 'ia' })) },
+        { label: 'Ikke kontrollert (åpne punktet for årsak)', icon: IconQuestionMark, color: C.ik, onClick: () => nav(`/m/punkt/${answering.id}`) },
+        { label: 'Fjern svaret', icon: IconX, divider: true, onClick: () => run(() => saveResult({ ...answering, result: null })) },
+      ] : []} />
+      {quickDev && <QuickDeviationSheet r={quickDev} opened onClose={() => setQuickDev(null)}
+        onSaved={() => { setQuickDev(null); notifyOk('Avvik lagret'); }} onFullForm={(dId) => { setQuickDev(null); nav(`/m/avvik/${dId}`); }} />}
 
       <Modal opened={addingForm} onClose={() => setAddingForm(false)} title="Legg til vedlegg" centered>
         <Stack gap={4}>

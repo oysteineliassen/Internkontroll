@@ -1,4 +1,4 @@
-import { Anchor, Badge, Breadcrumbs, Group, Image, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Breadcrumbs, Group, Image, Loader, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
 import classes from './Ui.module.css';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
@@ -120,5 +120,15 @@ export function ListRow({ left, title, sub, right, onClick }: { left?: ReactNode
         {right && <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>{right}</Group>}
       </Group>
     </UnstyledButton>
+  );
+}
+
+/** Lasting med tekst, så brukeren vet hva som hentes. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <Group gap="sm" py="lg" c="dimmed">
+      <Loader size="sm" color="gray" />
+      <Text size="sm" c="dimmed">Henter {what} …</Text>
+    </Group>
   );
 }

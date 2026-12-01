@@ -1,10 +1,10 @@
-import { Alert, Badge, Button, Card, Checkbox, Code, Group, Loader, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Card, Checkbox, Code, Group, Table, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconMail, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useAuth } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, roleLabel } from '../lib/labels';
@@ -101,7 +101,7 @@ export function UsersPage() {
         Info-e-posten inneholder en lenke der brukeren velger passord selv. Den samme lenken brukes ved «Glemt passord?».
         Deaktiverte brukere mister tilgang til data.
       </Alert>
-      {profiles.isLoading ? <Loader /> : (
+      {profiles.isLoading ? <Loading what="brukere" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={700}>
             <Table highlightOnHover>
