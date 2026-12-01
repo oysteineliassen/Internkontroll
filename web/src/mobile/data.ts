@@ -162,7 +162,8 @@ export const usePending = () =>
     const failed = files.filter((a) => a._file === 'FAILED').length;
     const downloads = await db().t('attachments').where('_file').equals('REMOTE_ONLY').count();
     const lastOk = (await db().runs.orderBy('id').reverse().toArray()).find((r) => r.outcome === 'OK' || r.outcome === 'PARTIAL') ?? null;
-    return { changes, uploads, failed, downloads, lastOk };
+    const overridden = (await db().conflicts.toArray()).filter((c) => c.resolution === 'SERVER_WON' && !(c as { reviewed?: boolean }).reviewed).length;
+    return { changes, uploads, failed, downloads, lastOk, overridden };
   }, []);
 
 /** Sjekkpunktbanken (lokalt, virker uten nett). */

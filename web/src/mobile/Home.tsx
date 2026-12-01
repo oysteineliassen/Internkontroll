@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
 import { supabase } from '../lib/supabase';
-import { syncNow, useSyncState } from '../offline/sync';
+import { useSyncState } from '../offline/sync';
 import { type DeviationCard, type InspectionCard, type OrderCard, useMyInspections, useMyOpenDeviations, useMyOrders, useOrgName, usePending, useProfile } from './data';
 import { ActionMenu, BottomBar, C, DarkHeader, Empty, GroupHeader, Row, Screen, Thumb } from './ui';
-import { notifySync } from './util';
+import { useSyncAction } from './useSync';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 export function shortPlanned(i: { planned_date?: string | null; planned_year?: number | null; planned_month?: number | null }) {
@@ -40,7 +40,8 @@ export function HomePage({ userId }: { userId: string }) {
   const pendingCount = (pending?.changes ?? 0) + (pending?.uploads ?? 0);
   const neverSynced = pending != null && pending.lastOk == null;
 
-  const doSync = async () => notifySync(await syncNow());
+  const runSync = useSyncAction();
+  const doSync = () => runSync();
 
   return (
     <Screen
@@ -54,6 +55,12 @@ export function HomePage({ userId }: { userId: string }) {
             </Tabs.List>
           </Tabs>
         ) : <Box bg="white" p={12}><Text fw={600}>Mine ordre og avvik</Text></Box>}
+        {(pending?.overridden ?? 0) > 0 && (
+          <Group px={12} py={8} gap={8} wrap="nowrap" style={{ background: '#FDECEC', borderBottom: '1px solid #f3b4b4' }}>
+            <Text size="sm" c="#7a1010" style={{ flex: 1 }}><b>{pending!.overridden} {pending!.overridden === 1 ? 'endring' : 'endringer'} ble overstyrt</b> av noen andre</Text>
+            <Button size="xs" color="red" onClick={() => nav('/m/konflikter')}>Se gjennom</Button>
+          </Group>
+        )}
         {(() => {
           // Påminnelse: usendte endringer og ingen vellykket synk de siste 2 timene (synk skjer aldri automatisk)
           const waiting = (pending?.changes ?? 0) + (pending?.uploads ?? 0);

@@ -2,6 +2,7 @@ import { Alert, Button, Center, Loader, PasswordInput, Stack, Text, TextInput, T
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AddCheckpointPage } from './AddCheckpoint';
+import { ConflictsPage } from './Conflicts';
 import { isConfigured, supabase } from '../lib/supabase';
 import { setCurrentUser } from '../offline/repo';
 import { claimDevice } from '../offline/sync';
@@ -60,6 +61,7 @@ export function MobileApp() {
         <Route path="/m/bygg/:id" element={<BuildingPage />} />
         <Route path="/m/anlegg/:id" element={<InstallationPage />} />
         <Route path="/m/synk" element={<SyncPage />} />
+        <Route path="/m/konflikter" element={<ConflictsPage />} />
         <Route path="*" element={<Navigate to="/m" replace />} />
       </Routes>
     </>

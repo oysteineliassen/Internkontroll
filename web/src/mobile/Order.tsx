@@ -5,16 +5,17 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { fmtDate, fmtDateTime } from '../lib/labels';
 import type { WorkOrder } from '../lib/types';
 import { closeWorkOrder, type Local, reopenWorkOrder } from '../offline/repo';
-import { syncNow } from '../offline/sync';
+import { useSyncAction } from './useSync';
 import { useOrderDeviations, useRow } from './data';
 import { DeviationRow } from './Home';
 import { ActionMenu, BottomBar, DarkHeader, Empty, GroupHeader, Screen } from './ui';
-import { notifyError, notifyOk, notifySync } from './util';
+import { notifyError, notifyOk } from './util';
 
 /** Ordre for utbedring: avvikene i ordren, og lukking med kommentar. */
 export function OrderPage() {
   const { id = '' } = useParams();
   const nav = useNavigate();
+  const sync = useSyncAction();
   const order = useRow<Local<WorkOrder>>('work_orders', id);
   const devs = useOrderDeviations(id) ?? [];
   const [menu, setMenu] = useState(false);
@@ -42,7 +43,7 @@ export function OrderPage() {
         order.status === 'lukket'
           ? { label: 'Gjenåpne ordren', icon: IconRotate, onClick: () => reopenWorkOrder(order).catch(notifyError) }
           : { label: 'Lukk ordren', icon: IconCircleCheck, onClick: () => { setComment(''); setCloseAll(true); setClosing(true); } },
-        { label: 'Synkroniser', icon: IconRefresh, divider: true, onClick: async () => notifySync(await syncNow()) },
+        { label: 'Synkroniser', icon: IconRefresh, divider: true, onClick: () => void sync() },
       ]} />
       <Modal opened={closing} onClose={() => setClosing(false)} title="Lukk ordre" centered>
         <Stack>

@@ -6,10 +6,10 @@ import { useNavigate } from 'react-router-dom';
 import { fmtDateTime } from '../lib/labels';
 import { localDb, SYNC_TABLES } from '../offline/localdb';
 import { retryFailedUploads } from '../offline/repo';
-import { syncNow, useSyncState } from '../offline/sync';
+import { useSyncState } from '../offline/sync';
+import { useSyncAction } from './useSync';
 import { usePending } from './data';
 import { DarkHeader, Screen } from './ui';
-import { notifySync } from './util';
 
 const OUTCOME: Record<string, [string, string]> = {
   OK: ['OK', 'green'], PARTIAL: ['Delvis', 'orange'], NETWORK_ERROR: ['Uten nett', 'gray'], AUTH_ERROR: ['Innlogging', 'red'], FAILED: ['Feilet', 'red'],
@@ -20,6 +20,7 @@ export function SyncPage() {
   const nav = useNavigate();
   const pending = usePending();
   const sync = useSyncState();
+  const runSync = useSyncAction();
   const runs = useLiveQuery(() => localDb().runs.orderBy('id').reverse().limit(10).toArray(), []) ?? [];
   const conflicts = useLiveQuery(() => localDb().conflicts.orderBy('id').reverse().limit(10).toArray(), []) ?? [];
   const rowErrors = useLiveQuery(async () => {
@@ -44,7 +45,7 @@ export function SyncPage() {
           <Text>{pending?.uploads ?? 0} bilder venter på opplasting</Text>
           {(pending?.downloads ?? 0) > 0 && <Text size="sm" c="dimmed">{pending?.downloads} bilder ligger bare på serveren (lastes ned ved behov – kun egne kontroller, avvik og ordre hentes automatisk)</Text>}
           <Text size="sm" c="dimmed" mt={4}>Sist synkronisert: {pending?.lastOk ? fmtDateTime(pending.lastOk.finishedAt) : 'aldri'}</Text>
-          <Button mt="sm" color="dark" fullWidth leftSection={<IconRefresh size={16} />} loading={sync.running} onClick={async () => notifySync(await syncNow())}>Synkroniser nå</Button>
+          <Button mt="sm" color="dark" fullWidth leftSection={<IconRefresh size={16} />} loading={sync.running} onClick={() => void runSync()}>Synkroniser nå</Button>
           {(pending?.failed ?? 0) > 0 && (
             <Alert color="red" mt="sm" p="xs">
               {pending?.failed} bilde(r) kunne ikke lastes opp.
@@ -78,7 +79,8 @@ export function SyncPage() {
         </Box>
         {conflicts.length > 0 && (
           <Box p={12} bg="white" style={{ borderRadius: 12 }}>
-            <Text fw={600} mb={4}>Konflikter (siste)</Text>
+            <Group justify="space-between" mb={4}><Text fw={600}>Konflikter (siste)</Text>
+              <Button size="xs" variant="light" color="orange" onClick={() => nav('/m/konflikter')}>Se gjennom</Button></Group>
             {conflicts.map((c) => <Text key={c.id} size="xs">{fmtDateTime(c.at)} · {c.table} · {c.resolution === 'SERVER_WON' ? 'serverens versjon beholdt' : 'din versjon beholdt'}</Text>)}
           </Box>
         )}

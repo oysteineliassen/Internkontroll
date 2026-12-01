@@ -13,11 +13,11 @@ import type { Deviation, FormTemplate, InspectionForm, InspectionMeasurement, In
 import {
   addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
 } from '../offline/repo';
-import { syncNow } from '../offline/sync';
+import { useSyncAction } from './useSync';
 import { useCard, useCarryover, useRows, useTable } from './data';
 import { QuickDeviationSheet } from './QuickAnswer';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
-import { notifyError, notifyOk, notifySync } from './util';
+import { notifyError, notifyOk } from './util';
 import { measurementText } from './Measurement';
 
 export const kindTitle = (k: string) => (k === 'observasjon' ? 'Observasjoner' : k === 'anbefaling' ? 'Anbefalinger' : 'Avvik');
@@ -45,6 +45,7 @@ export function InspectionPage() {
   const [answering, setAnswering] = useState<Local<InspectionResult> | null>(null);
   const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
   const [askSync, setAskSync] = useState(false);
+  const sync = useSyncAction();
   const carry = useCarryover(id);
 
   if (card === undefined) return null;
@@ -174,7 +175,7 @@ export function InspectionPage() {
         { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: locked, onClick: () => setAddingForm(true) },
         { label: 'Last ned rapport (PDF)', icon: IconFileTypePdf, divider: true, onClick: () => void downloadReport(id) },
         { label: 'Detaljer og forsidebilde', icon: IconCamera, onClick: () => nav(`/m/detaljer/${id}`) },
-        { label: 'Synkroniser', icon: IconRefresh, onClick: async () => notifySync(await syncNow()) },
+        { label: 'Synkroniser', icon: IconRefresh, onClick: () => void sync() },
       ]} />
 
       <Modal opened={allOk != null} onClose={() => setAllOk(null)} title="Sette ubesvarte til OK?" centered>
@@ -211,7 +212,7 @@ export function InspectionPage() {
         <Text size="sm">Vil du synkronisere nå? Da sendes kontrollen, avvik og bilder til kontoret. Uten nett ligger alt trygt på telefonen til du synkroniserer.</Text>
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => { setAskSync(false); notifyOk('Lagret på telefonen. Husk å synkronisere.'); }}>Senere</Button>
-          <Button color="dark" leftSection={<IconRefresh size={16} />} onClick={async () => { setAskSync(false); notifySync(await syncNow()); }}>Synkroniser nå</Button>
+          <Button color="dark" leftSection={<IconRefresh size={16} />} onClick={() => { setAskSync(false); void sync(); }}>Synkroniser nå</Button>
         </Group>
       </Modal>
 
