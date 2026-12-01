@@ -1,8 +1,9 @@
-import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title } from '@mantine/core';
+import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title, Tooltip } from '@mantine/core';
 import { spotlight } from '@mantine/spotlight';
 import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBar';
 import { useDisclosure } from '@mantine/hooks';
-import { IconSearch } from '@tabler/icons-react';
+import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconSearch } from '@tabler/icons-react';
+import { useState } from 'react';
 import { DesktopUpdateBanner } from './mobile/Update';
 import { AdminMenu, BRAND, NavTab, ScopeBar, useNavCounts } from './components/Nav';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -58,12 +59,15 @@ export function App() {
 /** Innlogget: toppmeny, kundetre og sider. (Egen komponent så spørringene først kjøres etter innlogging.) */
 function Shell({ isAdmin }: { isAdmin: boolean }) {
   const [opened, { toggle, close }] = useDisclosure();
+  // Kundetreet kan skjules på PC for mer plass (huskes i nettleseren)
+  const [treeHidden, setTreeHidden] = useState(() => { try { return localStorage.getItem('ik.tree.hidden') === '1'; } catch { return false; } });
+  const toggleTree = () => setTreeHidden((h) => { try { localStorage.setItem('ik.tree.hidden', h ? '0' : '1'); } catch { /* privat modus */ } return !h; });
   const location = useLocation();
   const counts = useNavCounts();
   const isActive = (to: string, exact?: boolean) => (exact ? location.pathname === to : location.pathname.startsWith(to));
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg"
+    <AppShell header={{ height: 56 }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened, desktop: treeHidden } }} padding="lg"
       styles={{
         main: { background: 'var(--mantine-color-gray-0)' },
         header: { background: BRAND.charcoal, borderBottom: `3px solid ${BRAND.red}` },
@@ -72,6 +76,11 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
       <AppShell.Header>
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="white" aria-label="Vis kundeliste" />
+          <Tooltip label={treeHidden ? 'Vis kundetreet' : 'Skjul kundetreet'}>
+            <ActionIcon variant="subtle" color="gray" size="lg" visibleFrom="sm" onClick={toggleTree} aria-label={treeHidden ? 'Vis kundetreet' : 'Skjul kundetreet'}>
+              {treeHidden ? <IconLayoutSidebarLeftExpand size={20} color="white" /> : <IconLayoutSidebarLeftCollapse size={20} color="white" />}
+            </ActionIcon>
+          </Tooltip>
           <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
             <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={26} height={26} style={{ borderRadius: 4, display: 'block' }} />
             <Title order={4} c="white" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>

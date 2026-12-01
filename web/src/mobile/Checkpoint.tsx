@@ -10,7 +10,9 @@ import { categoryOf, CATEGORIES, fmtDate, statusLabel } from '../lib/labels';
 import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, removeAdded, saveResult } from '../offline/repo';
 import { bankGuidance } from '../lib/bank';
-import { useCarryover, usePhotos, useRow, useRows } from './data';
+import { useCarryover, useInstallationHistory, usePhotos, useRow, useRows } from './data';
+import { PreviousValue } from '../components/History';
+import { resultKey, type Trend } from '../lib/history';
 import { measurementText } from './Measurement';
 import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
 import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
@@ -35,6 +37,7 @@ export function CheckpointPage() {
   const tplItem = useRow<ChecklistItem>('checklist_items', r?.checklist_item_id);
   const bankItem = useRow<CheckpointBankItem>('checkpoint_bank', r?.bank_item_id);
   const [showHelp, setShowHelp] = useState(false);
+  const history = useInstallationHistory(inspection?.installation_id);
   const [askIk, setAskIk] = useState(false);
   const [reason, setReason] = useState('');
   const [rev, setRev] = useState(0);
@@ -141,7 +144,7 @@ export function CheckpointPage() {
         {nextOpen && nextOpen.id !== next?.id && (
           <UnstyledButton mt={8} onClick={() => go(nextOpen)}><Text size="sm" fw={600} c={C.header}>Neste ubesvarte →</Text></UnstyledButton>
         )}
-        <Texts key={`${r.id}:${rev}`} r={r} locked={locked} />
+        <Texts key={`${r.id}:${rev}`} r={r} locked={locked} previous={history?.trends.get(resultKey(r))} />
         <Group grow mt="sm" gap={8}>
           <Button variant="default" leftSection={<IconCamera size={16} />} disabled={locked} onClick={openCamera}>Bilde</Button>
           <Button variant="default" leftSection={<IconGauge size={16} />} disabled={locked} onClick={() => nav(`/m/maling?inspectionId=${r.inspection_id}&resultId=${id}`)}>Måling</Button>
@@ -233,7 +236,7 @@ export function CheckpointPage() {
 }
 
 /** Kommentar og eventuelt målefelt fra malen. Lagres litt etter at man slutter å skrive. */
-function Texts({ r, locked }: { r: Local<InspectionResult>; locked: boolean }) {
+function Texts({ r, locked, previous }: { r: Local<InspectionResult>; locked: boolean; previous?: Trend }) {
   const [comment, setComment] = useState(r.comment ?? '');
   const [measured, setMeasured] = useState(r.measurement_type === 'number' ? (r.measured_value?.toString() ?? '') : (r.measured_text ?? ''));
   const latest = useRef(r);
@@ -263,6 +266,7 @@ function Texts({ r, locked }: { r: Local<InspectionResult>; locked: boolean }) {
           inputMode={r.measurement_type === 'number' ? 'decimal' : 'text'} onChange={(e) => setMeasured(e.currentTarget.value)}
           error={outside ? 'Utenfor grenseverdi – vurder avvik' : undefined} description={!outside && limits ? `Grense: ${limits} ${r.measurement_unit ?? ''}` : undefined} />
       )}
+      {r.measurement_type === 'number' && <PreviousValue trend={previous} />}
       <Textarea mt="sm" label="Kommentar" autosize minRows={1} disabled={locked} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
     </>
   );

@@ -5,7 +5,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { DISCIPLINES, disciplineLabel, controlNumber, INSPECTION_STATUS } from '../lib/labels';
 import type { Building, ChecklistTemplate, Customer, Deviation, Inspection, Installation } from '../lib/types';
 import { addPhoto, createStandaloneDeviation, saveBuilding, saveCustomer, saveInstallation, startInspection } from '../offline/repo';
-import { useRow, useRows, useTable } from './data';
+import { useInstallationHistory, useRow, useRows, useTable } from './data';
+import { HistoryTimeline, TrendList } from '../components/History';
 import { BottomBar, DarkHeader, Empty, GroupHeader, Row, Screen, Thumb } from './ui';
 import { notifyError } from './util';
 import { localDb } from '../offline/localdb';
@@ -167,6 +168,7 @@ export function InstallationPage() {
   const templates = (useTable<ChecklistTemplate>('checklist_templates') ?? []).filter((t) => t.is_active && t.discipline === inst?.discipline);
   const [starting, setStarting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const history = useInstallationHistory(id);
   if (!inst) return null;
   return (
     <Screen top={<DarkHeader title={inst.name} onBack={() => nav(-1)} right={<ActionIcon variant="transparent" c="white" onClick={() => setEditing(true)} aria-label="Endre"><IconPencil /></ActionIcon>} />}
@@ -191,6 +193,14 @@ export function InstallationPage() {
       {deviations.map((d) => (
         <Row key={d.id} onClick={() => nav(`/m/avvik/${d.id}`)}><Text style={{ flex: 1 }}>{d.number != null ? `#${d.number} ` : ''}{d.title}</Text></Row>
       ))}
+      {deviations.length === 0 && <Empty>Ingen åpne avvik</Empty>}
+      <GroupHeader title="Måleverdier over tid" count={history?.trends.size ?? 0} collapsed={false} onToggle={() => {}} />
+      <Box bg="white" p={12}><TrendList trends={[...(history?.trends.values() ?? [])]} /></Box>
+      <GroupHeader title="Historikk" count={history?.events.length ?? 0} collapsed={false} onToggle={() => {}} />
+      <Box bg="white" p={12}>
+        <HistoryTimeline events={history?.events ?? []} initial={8}
+          onOpen={(e) => nav(e.link.kind === 'inspection' ? `/m/kontroll/${e.link.id}` : e.link.kind === 'order' ? `/m/ordre/${e.link.id}` : `/m/avvik/${e.link.id}`)} />
+      </Box>
       <Modal opened={starting} onClose={() => setStarting(false)} title="Start kontroll – velg mal" centered>
         <Stack gap={4}>
           {templates.map((t) => (

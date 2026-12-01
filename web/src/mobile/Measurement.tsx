@@ -6,6 +6,9 @@ import type { Inspection, InspectionMeasurement, InspectionResult } from '../lib
 import { deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
 import { localDb } from '../offline/localdb';
 import { BottomBar, DarkHeader, Screen } from './ui';
+import { useInstallationHistory } from './data';
+import { PreviousValue } from '../components/History';
+import { measurementKey } from '../lib/history';
 import { notifyError } from './util';
 
 /** «Sentral · Spenning: 230 V (min 207, maks 253)» */
@@ -32,12 +35,15 @@ export function MeasurementPage() {
   const [m, setM] = useState<Local<InspectionMeasurement> | null>(null);
   const [itemText, setItemText] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [installationId, setInstallationId] = useState<string | null>(null);
+  const history = useInstallationHistory(installationId);
 
   useEffect(() => {
     (async () => {
       const db = localDb();
       const existing = id ? ((await db.t('inspection_measurements').get(id)) as unknown as Local<InspectionMeasurement> | undefined) : undefined;
       const insp = (await db.t('inspections').get(inspectionId)) as unknown as Inspection | undefined;
+      setInstallationId(insp?.installation_id ?? null);
       const mm = existing ?? (insp ? newMeasurement(insp, resultId) : null);
       setM(mm);
       const rid = mm?.inspection_result_id;
@@ -75,6 +81,8 @@ export function MeasurementPage() {
           {UNITS.map((u) => <Chip key={u} size="xs" checked={m.unit === u} onChange={() => setM({ ...m, unit: u })}>{u}</Chip>)}
         </Group></ScrollArea>
         <TextInput label="Resultat" value={m.result ?? ''} onChange={(e) => set('result', e.currentTarget.value)} description={`${(m.result ?? '').length} / 50`} />
+        {/* Forrige måling av samme element og type på anlegget */}
+        <PreviousValue trend={history?.trends.get(measurementKey(m))} />
         <Group grow gap="sm">
           <TextInput label="Min resultat" value={m.min_result ?? ''} onChange={(e) => set('min_result', e.currentTarget.value)} />
           <TextInput label="Maks resultat" value={m.max_result ?? ''} onChange={(e) => set('max_result', e.currentTarget.value)} />

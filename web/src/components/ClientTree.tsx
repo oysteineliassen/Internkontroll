@@ -1,5 +1,9 @@
 import { ActionIcon, Badge, Box, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconChevronDown, IconChevronRight, IconExternalLink, IconSearch, IconX } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronRight, IconExternalLink, IconSearch, IconStar, IconStarFilled, IconX } from '@tabler/icons-react';
+import { useMe } from '../lib/auth';
+
+function readList(key: string): Scope[] { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as Scope[]) : []; } catch { return []; } }
+function writeList(key: string, list: Scope[]) { try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* privat modus */ } }
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -16,9 +20,9 @@ const useAllBuildings = () =>
     queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')),
   });
 
-function Row({ depth, label, sub, selected, expanded, hasChildren, count, onToggle, onSelect, onOpen }: {
+function Row({ depth, label, sub, selected, expanded, hasChildren, count, onToggle, onSelect, onOpen, fav, onFav }: {
   depth: number; label: ReactNode; sub?: string; selected: boolean; expanded?: boolean; hasChildren?: boolean; count?: number;
-  onToggle?: () => void; onSelect: () => void; onOpen?: () => void;
+  onToggle?: () => void; onSelect: () => void; onOpen?: () => void; fav?: boolean; onFav?: () => void;
 }) {
   return (
     <Group gap={2} wrap="nowrap" pl={depth * 14} pr={4}
@@ -34,6 +38,14 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
       </UnstyledButton>
       {count != null && count > 0 && (
         <Tooltip label={`${count} åpne avvik`}><Badge size="xs" variant={selected ? 'filled' : 'light'} color="red">{count}</Badge></Tooltip>
+      )}
+      {onFav && (
+        <Tooltip label={fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
+          <ActionIcon variant="subtle" size="sm" color={fav ? 'yellow' : selected ? 'gray.3' : 'gray'} className={fav ? undefined : 'ik-tree-open'} onClick={onFav}
+            aria-label={fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
+            {fav ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+          </ActionIcon>
+        </Tooltip>
       )}
       {onOpen && (
         <Tooltip label="Gå til siden"><ActionIcon variant="subtle" size="sm" color={selected ? 'gray.3' : undefined} className="ik-tree-open" onClick={onOpen} aria-label="Gå til siden"><IconExternalLink size={14} /></ActionIcon></Tooltip>
@@ -79,7 +91,23 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
     }).filter((x) => x.match);
   }, [customers.data, buildings.data, installations.data, s]);
 
-  const select = (sc: Scope) => { setScope(sc); onNavigate?.(); };
+  // Favoritter og nylig valgte (per bruker, i nettleseren)
+  const { userId } = useMe();
+  const [favs, setFavs] = useState<Scope[]>(() => readList(`ik.tree.fav.${userId}`));
+  const [recent, setRecent] = useState<Scope[]>(() => readList(`ik.tree.recent.${userId}`));
+  const keyOf = (sc: Scope) => (sc.kind === 'all' ? 'all' : `${sc.kind}:${sc.id}`);
+  const isFav = (sc: Scope) => favs.some((f) => keyOf(f) === keyOf(sc));
+  const toggleFav = (sc: Scope) => {
+    const next = isFav(sc) ? favs.filter((f) => keyOf(f) !== keyOf(sc)) : [...favs, sc];
+    setFavs(next); writeList(`ik.tree.fav.${userId}`, next);
+  };
+  const select = (sc: Scope) => {
+    setScope(sc); onNavigate?.();
+    if (sc.kind !== 'all') {
+      const next = [sc, ...recent.filter((r) => keyOf(r) !== keyOf(sc))].slice(0, 5);
+      setRecent(next); writeList(`ik.tree.recent.${userId}`, next);
+    }
+  };
   const go = (to: string) => { nav(to); onNavigate?.(); };
   // Valgt bygg/anlegg skal synes: åpne kunden (og bygget) det ligger under, med mindre brukeren har lukket dem
   const ancestors = useMemo(() => {
@@ -102,17 +130,34 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
         value={search} onChange={(e) => setSearch(e.currentTarget.value)}
         rightSection={search ? <ActionIcon variant="subtle" size="sm" onClick={() => setSearch('')} aria-label="Tøm søk"><IconX size={14} /></ActionIcon> : null} />
       <ScrollArea style={{ flex: 1 }} type="auto" offsetScrollbars>
+        {!s && favs.length > 0 && <>
+          <Text size="xs" fw={700} c="dimmed" px={6} pt={2}>Favoritter</Text>
+          {favs.map((f) => f.kind !== 'all' && (
+            <Row key={`f-${keyOf(f)}`} depth={0} label={f.label.split(' › ').pop()} sub={f.label.includes(' › ') ? f.label.split(' › ').slice(0, -1).join(' › ') : undefined}
+              selected={keyOf(scope) === keyOf(f)} onSelect={() => select(f)} fav onFav={() => toggleFav(f)} />
+          ))}
+        </>}
+        {!s && recent.filter((r) => !isFav(r)).length > 0 && <>
+          <Text size="xs" fw={700} c="dimmed" px={6} pt={6}>Nylig</Text>
+          {recent.filter((r) => !isFav(r)).slice(0, 3).map((f) => f.kind !== 'all' && (
+            <Row key={`r-${keyOf(f)}`} depth={0} label={f.label.split(' › ').pop()} sub={f.label.includes(' › ') ? f.label.split(' › ').slice(0, -1).join(' › ') : undefined}
+              selected={keyOf(scope) === keyOf(f)} onSelect={() => select(f)} />
+          ))}
+        </>}
+        {!s && (favs.length > 0 || recent.length > 0) && <Text size="xs" fw={700} c="dimmed" px={6} pt={6}>Alle</Text>}
         <Row depth={0} label="(Alle kunder)" selected={scope.kind === 'all'} onSelect={() => select({ kind: 'all' })}
           count={undefined} />
         {tree.map(({ c, bs }) => (
           <Box key={c.id}>
             <Row depth={0} label={c.name} selected={scope.kind === 'customer' && scope.id === c.id}
               hasChildren={bs.length > 0} expanded={isOpen(c.id)} onToggle={() => toggle(c.id)} count={openCount[c.id]}
+              fav={isFav({ kind: 'customer', id: c.id, label: c.name })} onFav={() => toggleFav({ kind: 'customer', id: c.id, label: c.name })}
               onSelect={() => select({ kind: 'customer', id: c.id, label: c.name })} onOpen={() => go(`/kunder/${c.id}`)} />
             {isOpen(c.id) && bs.map(({ b, is }) => (
               <Box key={b.id}>
                 <Row depth={1} label={b.name} sub={b.address ?? undefined} selected={scope.kind === 'building' && scope.id === b.id}
                   hasChildren={is.length > 0} expanded={isOpen(b.id)} onToggle={() => toggle(b.id)} count={openCount[b.id]}
+                  fav={isFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onFav={() => toggleFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })}
                   onSelect={() => select({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onOpen={() => go(`/bygg/${b.id}`)} />
                 {isOpen(b.id) && is.map((i) => (
                   <Row key={i.id} depth={2} label={i.name} sub={disciplineLabel(i.discipline)}

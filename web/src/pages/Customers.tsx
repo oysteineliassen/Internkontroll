@@ -19,7 +19,36 @@ import { IconCamera } from '@tabler/icons-react';
 import { PhotoGrid, notifyError, notifyOk } from '../components/Ui';
 import { uploadPhoto } from '../lib/photos';
 import { controlNumber, plannedLabel } from '../lib/labels';
-import type { Attachment } from '../lib/types';
+import type { Attachment, DeviationAction, InspectionMeasurement, InspectionResult, WorkOrder } from '../lib/types';
+import { HistoryTimeline, TrendList } from '../components/History';
+import { buildHistory, buildTrends } from '../lib/history';
+
+/** Historikk og måletrend for et anlegg: utbedringer, ordre, resultater og målinger fra fullførte kontroller. */
+function useInstallationHistory(id: string, deviations: Deviation[] | undefined, inspections: Inspection[] | undefined) {
+  const devIds = (deviations ?? []).map((d) => d.id);
+  const orderIds = [...new Set((deviations ?? []).map((d) => d.work_order_id).filter((x): x is string => !!x))];
+  const doneIds = (inspections ?? []).filter((k) => k.status === 'fullfort').map((k) => k.id);
+  const extra = useQuery({
+    queryKey: ['installation_history', id, devIds, orderIds, doneIds],
+    enabled: deviations != null && inspections != null,
+    queryFn: async () => {
+      const [actions, orders, results, measurements] = await Promise.all([
+        devIds.length ? q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', devIds).is('deleted_at', null)) : Promise.resolve([]),
+        orderIds.length ? q<WorkOrder[]>(supabase.from('work_orders').select('*').in('id', orderIds).is('deleted_at', null)) : Promise.resolve([]),
+        doneIds.length ? q<InspectionResult[]>(supabase.from('inspection_results').select('*').in('inspection_id', doneIds).not('measured_value', 'is', null).is('deleted_at', null)) : Promise.resolve([]),
+        doneIds.length ? q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').in('inspection_id', doneIds).is('deleted_at', null)) : Promise.resolve([]),
+      ]);
+      return { actions, orders, results, measurements };
+    },
+  });
+  return useMemo(() => {
+    const x = extra.data;
+    return {
+      events: buildHistory({ inspections: inspections ?? [], deviations: deviations ?? [], actions: x?.actions ?? [], orders: x?.orders ?? [] }),
+      trends: [...buildTrends(inspections ?? [], x?.results ?? [], x?.measurements ?? []).values()],
+    };
+  }, [extra.data, inspections, deviations]);
+}
 
 const customerFields: Field[] = [
   { key: 'name', label: 'Navn', type: 'text', required: true },
@@ -267,6 +296,7 @@ export function InstallationPage() {
     queryKey: ['schedule', 'installation', id],
     queryFn: () => q<ScheduleTask[]>(supabase.from('schedule_tasks').select('*').eq('installation_id', id).is('deleted_at', null).order('next_due')),
   });
+  const history = useInstallationHistory(id, deviations.data, inspections.data);
   const [editing, setEditing] = useState(false);
   const [task, setTask] = useState<ScheduleTask | 'new' | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -345,6 +375,15 @@ export function InstallationPage() {
               })}
               {(tasks.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen oppgaver i årshjulet</Text>}
             </Stack>
+          </Card>
+          <Card withBorder mt="md">
+            <Title order={4} mb="xs">Måleverdier over tid</Title>
+            <TrendList trends={history.trends} />
+          </Card>
+          <Card withBorder mt="md">
+            <Title order={4} mb="sm">Historikk</Title>
+            <HistoryTimeline events={history.events}
+              onOpen={(e) => nav(e.link.kind === 'inspection' ? `/kontroller/${e.link.id}` : e.link.kind === 'order' ? `/ordre/${e.link.id}` : `/avvik/${e.link.id}`)} />
           </Card>
           {i.description && <Card withBorder mt="md"><Title order={5}>Beskrivelse</Title><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{i.description}</Text></Card>}
         </Grid.Col>

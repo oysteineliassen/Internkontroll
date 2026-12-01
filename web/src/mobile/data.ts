@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, Inspection, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
+import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, DeviationAction, Inspection, InspectionMeasurement, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
+import { buildHistory, buildTrends } from '../lib/history';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
 import type { Local, LocalAttachment } from '../offline/repo';
 import { buildCarryover, priorInspections } from '../lib/carryover';
@@ -176,3 +177,19 @@ export const useTemplateItems = () =>
     return alive(await all<ChecklistItem>('checklist_items')).filter((i) => name.has(i.template_id))
       .map((i) => ({ ...i, templateName: name.get(i.template_id)! }));
   }, []);
+
+/** Historikk og måletrend for et anlegg, fra telefonens lokale data (virker uten nett). */
+export const useInstallationHistory = (installationId: string | null | undefined) =>
+  useLiveQuery(async () => {
+    if (!installationId) return null;
+    const inspections = alive((await db().t('inspections').where('installation_id').equals(installationId).toArray()) as unknown as Inspection[]);
+    const deviations = alive((await db().t('deviations').where('installation_id').equals(installationId).toArray()) as unknown as Deviation[]);
+    const devIds = deviations.map((d) => d.id);
+    const actions = devIds.length ? alive((await db().t('deviation_actions').where('deviation_id').anyOf(devIds).toArray()) as unknown as DeviationAction[]) : [];
+    const orderIds = [...new Set(deviations.map((d) => d.work_order_id).filter((x): x is string => !!x))];
+    const orders = alive(((await Promise.all(orderIds.map((id) => db().t('work_orders').get(id)))).filter(Boolean)) as unknown as WorkOrder[]);
+    const doneIds = inspections.filter((k) => k.status === 'fullfort').map((k) => k.id);
+    const results = doneIds.length ? (await db().t('inspection_results').where('inspection_id').anyOf(doneIds).toArray()) as unknown as InspectionResult[] : [];
+    const measurements = doneIds.length ? (await db().t('inspection_measurements').where('inspection_id').anyOf(doneIds).toArray()) as unknown as InspectionMeasurement[] : [];
+    return { events: buildHistory({ inspections, deviations, actions, orders }), trends: buildTrends(inspections, results, measurements) };
+  }, [installationId]);
