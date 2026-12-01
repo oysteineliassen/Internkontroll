@@ -26,7 +26,7 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
 }) {
   return (
     <Group gap={2} wrap="nowrap" pl={depth * 14} pr={4}
-      style={{ borderRadius: 6, background: selected ? '#232326' : undefined, color: selected ? 'white' : undefined }}
+      style={{ borderRadius: 6, background: selected ? '#2B2D42' : undefined, color: selected ? 'white' : undefined }}
       className="ik-tree-row">
       <ActionIcon variant="transparent" size="sm" c={selected ? 'gray.4' : 'dimmed'} onClick={onToggle} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
         aria-label={expanded ? 'Skjul innhold' : 'Vis innhold'}>

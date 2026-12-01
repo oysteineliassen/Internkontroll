@@ -70,7 +70,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
     <AppShell header={{ height: 56 }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened, desktop: treeHidden } }} padding="lg"
       styles={{
         main: { background: 'var(--mantine-color-gray-0)' },
-        header: { background: BRAND.charcoal, borderBottom: `3px solid ${BRAND.red}` },
+        header: { background: BRAND.navy, borderBottom: `3px solid ${BRAND.red}` },
         navbar: { background: 'var(--mantine-color-body)' },
       }}>
       <AppShell.Header>

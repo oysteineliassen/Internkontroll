@@ -49,8 +49,8 @@ export function Sparkline({ trend, width = 120, height = 32 }: { trend: Trend; w
   const d = v.map((n, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ');
   return (
     <svg width={width} height={height} role="img" aria-label={`Utvikling: ${v.join(', ')} ${trend.unit ?? ''}`} style={{ display: 'block', flexShrink: 0 }}>
-      <path d={d} fill="none" stroke="#6c6c75" strokeWidth={1.5} />
-      <circle cx={x(v.length - 1)} cy={y(v[v.length - 1])} r={3} fill="#232326" />
+      <path d={d} fill="none" stroke="#6E7290" strokeWidth={1.5} />
+      <circle cx={x(v.length - 1)} cy={y(v[v.length - 1])} r={3} fill="#2B2D42" />
     </svg>
   );
 }

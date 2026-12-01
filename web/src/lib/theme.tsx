@@ -2,15 +2,15 @@ import { createTheme, type MantineColorsTuple } from '@mantine/core';
 
 /*
  * Utseende: lys grå bakgrunn, hvite kort med kant, god luft. Farger fra logoen:
- * koksgrå (hovedfarge: knapper og lenker) og rød (aksent). Brukes av nettsiden og mobilappen.
+ * marineblå #2B2D42 (hovedfarge: mørke felt, knapper og lenker) og rød (aksent). Brukes av nettsiden og mobilappen.
  */
-const CHARCOAL: MantineColorsTuple = ['#f4f4f5', '#e4e4e7', '#c9c9cf', '#a9a9b1', '#8a8a93', '#6c6c75', '#4a4a52', '#232326', '#1a1a1c', '#111113'];
+const NAVY: MantineColorsTuple = ['#f3f3f7', '#e3e4ec', '#c7c9d8', '#a8abc2', '#8b8fab', '#6e7290', '#4c4f6a', '#2B2D42', '#222436', '#191a28'];
 const FONT = "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 export const theme = createTheme({
   primaryColor: 'brand',
   primaryShade: { light: 7, dark: 5 },
-  colors: { brand: CHARCOAL },
+  colors: { brand: NAVY },
   fontFamily: FONT,
   headings: {
     fontFamily: FONT, fontWeight: '650',

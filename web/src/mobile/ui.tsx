@@ -10,7 +10,7 @@ import { downloadOne } from '../offline/sync';
 import type { LocalAttachment } from '../offline/repo';
 
 export const C = {
-  header: '#232326', accent: '#E30613', onHeader: '#FFFFFF', onHeaderDim: '#BDBDC4', page: '#F5F7FA', line: '#E6EAEF',
+  header: '#2B2D42', accent: '#E30613', onHeader: '#FFFFFF', onHeaderDim: '#B9BBCC', page: '#F5F7FA', line: '#E6EAEF',
   ok: '#2E7D32', avvik: '#C62828', ia: '#616161', ik: '#B9770E', obs: '#2E86C1', anb: '#7D3C98', maling: '#138D75', group: '#EEF1F5',
 };
 

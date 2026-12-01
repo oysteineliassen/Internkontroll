@@ -107,7 +107,7 @@ export function CheckpointPage() {
             <Text size="sm" fw={700} c="white">Punkt {index + 1} av {siblings.length}</Text>
             <Text size="sm" c={C.onHeaderDim}>{left === 0 ? 'Alle besvart' : `${left} gjenstår`}</Text>
           </Group>
-          <Progress value={siblings.length ? (answered * 100) / siblings.length : 0} color="green" size={5} mt={6} bg="#3a3a3f" />
+          <Progress value={siblings.length ? (answered * 100) / siblings.length : 0} color="green" size={5} mt={6} bg="#3F4260" />
         </Box>
       </>}
       bottom={
