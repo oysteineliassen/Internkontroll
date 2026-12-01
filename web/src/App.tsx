@@ -72,7 +72,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
         <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="white" aria-label="Vis kundeliste" />
           <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ width: 22, height: 22, borderRadius: 5, background: BRAND.red, display: 'inline-block' }} />
+            <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={26} height={26} style={{ borderRadius: 4, display: 'block' }} />
             <Title order={4} c="white" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
           </Link>
           <ScrollArea type="never" style={{ flex: 1 }}>
