@@ -133,6 +133,7 @@ describe('SyncEngine (PWA)', () => {
     expect((await db.t('customers').get('c3'))?.name).toBe('Endret');
     // Uendrede rader i overlappen telles ikke på nytt
     expect(r.pulled).toBe(1);
+    expect(r.pulledBy).toEqual({ customers: 1 });
     expect((await engine.sync()).pulled).toBe(0);
   });
 

@@ -60,6 +60,7 @@ export interface Conflict { id?: number; table: string; rowId: string; resolutio
 export interface SyncRun {
   id?: number; startedAt: string; finishedAt: string; outcome: string; message: string | null;
   pushed: number; pulled: number; conflicts: number; uploads: number; downloads: number; errors: number;
+  pushedBy?: Record<string, number>; pulledBy?: Record<string, number>;
 }
 
 export class LocalDb extends Dexie {

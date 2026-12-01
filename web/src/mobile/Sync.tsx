@@ -8,6 +8,7 @@ import { localDb, SYNC_TABLES } from '../offline/localdb';
 import { retryFailedUploads } from '../offline/repo';
 import { useSyncState } from '../offline/sync';
 import { useSyncAction } from './useSync';
+import { syncSummary } from './util';
 import { usePending } from './data';
 import { DarkHeader, Screen } from './ui';
 
@@ -70,9 +71,12 @@ export function SyncPage() {
         <Box p={12} bg="white" style={{ borderRadius: 12 }}>
           <Text fw={600} mb={4}>Siste synkroniseringer</Text>
           {runs.map((r) => (
-            <Group key={r.id} gap={6} wrap="nowrap" py={2}>
+            <Group key={r.id} gap={8} wrap="nowrap" py={4} align="flex-start">
               <Badge size="sm" color={OUTCOME[r.outcome]?.[1]}>{OUTCOME[r.outcome]?.[0] ?? r.outcome}</Badge>
-              <Text size="xs">{fmtDateTime(r.finishedAt)} · ↑{r.pushed} ↓{r.pulled}{r.uploads ? ` · ${r.uploads} bilder opp` : ''}{r.message ? ` · ${r.message}` : ''}</Text>
+              <div style={{ minWidth: 0 }}>
+                <Text size="xs" fw={600}>{fmtDateTime(r.finishedAt)}{r.message ? ` · ${r.message}` : ''}</Text>
+                <Text size="xs" c="dimmed" style={{ whiteSpace: 'pre-line' }}>{syncSummary(r).join('\n') || 'Ingenting nytt'}</Text>
+              </div>
             </Group>
           ))}
           {runs.length === 0 && <Text size="sm" c="dimmed">Ingen ennå</Text>}

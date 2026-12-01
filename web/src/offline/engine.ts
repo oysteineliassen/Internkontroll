@@ -35,10 +35,17 @@ export interface RowError { table: string; rowId: string; message: string }
 export interface SyncReport {
   startedAt: string; finishedAt: string; outcome: Outcome; message: string | null;
   pushed: number; pulled: number; conflicts: number; uploads: number; downloads: number;
+  /** Antall per tabell (for «Sendt: 5 avvik, 20 sjekkpunkter»). */
+  pushedBy?: Record<string, number>; pulledBy?: Record<string, number>;
   rowErrors: RowError[]; tableErrors: { table: string; message: string }[];
 }
 
 export const MAX_UPLOAD_ATTEMPTS = 10;
+
+function tally(r: SyncReport, key: 'pushedBy' | 'pulledBy', table: string) {
+  const m = (r[key] ??= {});
+  m[table] = (m[table] ?? 0) + 1;
+}
 /** Eksponentiell backoff: 30 s, 1 min, 2 min … maks 1 time. */
 export function retryDelayMs(attempts: number): number {
   if (attempts <= 0) return 0;
@@ -79,7 +86,7 @@ export class SyncEngine {
   private async run(): Promise<SyncReport> {
     const r: SyncReport = {
       startedAt: nowIso(), finishedAt: '', outcome: 'FAILED', message: null,
-      pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, rowErrors: [], tableErrors: [],
+      pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, pushedBy: {}, pulledBy: {}, rowErrors: [], tableErrors: [],
     };
     const failed = new Map<string, Set<string>>();
     try {
@@ -176,6 +183,7 @@ export class SyncEngine {
         if (!current || (current._v ?? 0) !== (row._v ?? 0)) continue;
         await this.db.t(table).put(this.merged(table, current, server, current._v ?? 0));
         r.pushed++;
+        tally(r, 'pushedBy', table);
       }
     });
     const unresolved = new Set<string>();
@@ -246,6 +254,7 @@ export class SyncEngine {
     if (!current || !current._dirty) {
       await this.db.t(table).put(this.merged(table, current, server, current?._v ?? 0));
       r.pulled++;
+      tally(r, 'pulledBy', table);
       return;
     }
     // Lokalt endret og ikke pushet: last-write-wins på client_updated_at.
@@ -257,6 +266,7 @@ export class SyncEngine {
     } else if (cmp > 0) {
       await this.db.t(table).put(this.merged(table, current, server, current._v ?? 0));
       r.pulled++;
+      tally(r, 'pulledBy', table);
       await this.logConflict(table, current.id, 'SERVER_WON', serverFields(current), server, r);
     } else {
       await this.logConflict(table, current.id, 'LOCAL_KEPT', serverFields(current), server, r);

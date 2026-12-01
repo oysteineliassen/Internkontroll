@@ -33,7 +33,7 @@ export async function syncNow(): Promise<SyncReport> {
     if (!navigator.onLine) {
       const r: SyncReport = {
         startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), outcome: 'NETWORK_ERROR',
-        message: 'Ingen nettforbindelse', pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, rowErrors: [], tableErrors: [],
+        message: 'Ingen nettforbindelse', pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, pushedBy: {}, pulledBy: {}, rowErrors: [], tableErrors: [],
       };
       await saveRun(r);
       set({ last: r });
@@ -58,6 +58,7 @@ async function saveRun(r: SyncReport) {
     startedAt: r.startedAt, finishedAt: r.finishedAt, outcome: r.outcome,
     message: r.message ?? (r.tableErrors[0] ? `${r.tableErrors[0].table}: ${r.tableErrors[0].message}` : r.rowErrors[0]?.message ?? null),
     pushed: r.pushed, pulled: r.pulled, conflicts: r.conflicts, uploads: r.uploads, downloads: r.downloads,
+    pushedBy: r.pushedBy, pulledBy: r.pulledBy,
     errors: r.rowErrors.length + r.tableErrors.length,
   });
   // Behold de siste 50 rundene og 200 konfliktene
