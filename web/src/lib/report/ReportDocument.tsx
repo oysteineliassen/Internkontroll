@@ -1,9 +1,10 @@
-import { Document, Font, Image, Link, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Font, Image, Link, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
 import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, statusLabel } from '../labels';
 import { displayValue, fieldsOf } from '../forms';
+import { Q_MARK_PATH } from './qmark';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
@@ -27,7 +28,7 @@ export function registerReportFonts(regular: string, bold: string) {
   Font.registerHyphenationCallback((word) => [word]); // ikke del ord
 }
 
-// Farger i stil med logoen: koksgrå hovedfarge og rød aksent
+// Farger fra profilen: marineblå hovedfarge og rød aksent
 const C = {
   navy: '#2B2D42', accent: '#e30613', text: '#1f1f22', dim: '#6b6b72', line: '#e2e2e6', soft: '#f1f1f3', row: '#fafafa',
   ok: '#2e7d32', avvik: '#c62828', ia: '#616161', ik: '#b9770e',
@@ -54,7 +55,7 @@ const s = StyleSheet.create({
   coverPage: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, padding: 0 },
   coverPhoto: { width: '100%', height: 400, objectFit: 'cover' },
   coverNoPhoto: { width: '100%', height: 400, backgroundColor: C.soft },
-  coverBand: { backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 22, paddingBottom: 24, borderTopWidth: 5, borderTopColor: C.accent },
+  coverBand: { position: 'relative', overflow: 'hidden', backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 22, paddingBottom: 24, borderTopWidth: 5, borderTopColor: C.accent },
   coverKicker: { fontSize: 9.5, color: '#ff6b74', letterSpacing: 2 },
   coverTitle: { fontSize: 26, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
   coverSub: { fontSize: 12, color: '#c9c9cf', marginTop: 4 },
@@ -200,6 +201,10 @@ function CoverPage({ data }: { data: ReportData }) {
     <Page size="A4" style={s.coverPage}>
       {data.cover ? <Image src={data.cover} style={s.coverPhoto} /> : <View style={s.coverNoPhoto} />}
       <View style={s.coverBand}>
+        {/* Svak Q fra logoen i høyre del, som i profilens bannere */}
+        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 185, height: 185, right: -22, top: -18 }}>
+          <Path d={Q_MARK_PATH} fill="#3C3E53" />
+        </Svg>
         <Text style={s.coverKicker}>KONTROLLRAPPORT · {fag.toUpperCase()}{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
         <Text style={s.coverTitle}>{title}</Text>
         <Text style={s.coverSub}>{[sub, data.customer?.name].filter(Boolean).join('  ·  ')}</Text>
