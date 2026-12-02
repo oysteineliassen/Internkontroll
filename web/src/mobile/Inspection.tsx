@@ -75,7 +75,7 @@ export function InspectionPage() {
         <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
-        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header }, tab: { color: C.onHeaderDim } }} color={C.accent}>
+        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header, paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
           <Tabs.List grow>
             <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
             <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length}</Tabs.Tab>
@@ -282,7 +282,7 @@ function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle,
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <Text>{r.item_text}</Text>
                 {carried && <CarryTag times={times} />}
-                {r.added_from && <Text span size="xs" fw={600} px={6} py={1} ml={carried ? 6 : 0} style={{ borderRadius: 4, display: 'inline-block', color: '#1565c0', background: '#E3F2FD' }}>Lagt til · {r.added_from}</Text>}
+                {r.added_from && <Text span size="xs" fw={600} px={6} py={1} ml={carried ? 6 : 0} style={{ borderRadius: 4, display: 'inline-block', color: '#2B6B78', background: '#E1F0F2' }}>Lagt til · {r.added_from}</Text>}
                 {(d > 0 || m > 0 || r.comment) && (
                   <Group gap={10} mt={2}>
                     {d > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{d}</Text></Group>}

@@ -122,13 +122,13 @@ export function CheckpointPage() {
         {r.section && <Text size="xs" c="dimmed" fw={600}>{r.section}</Text>}
         <Text fw={700} size="lg" lh={1.3}>{r.item_text}</Text>
         {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
-        {r.added_from && <Text size="xs" fw={600} c="#1565c0">Lagt til · {r.added_from}</Text>}
+        {r.added_from && <Text size="xs" fw={600} c="#388697">Lagt til · {r.added_from}</Text>}
         {(() => {
           const help = bankItem ? bankGuidance(bankItem) : tplItem?.guidance;
           if (!help) return null;
           return showHelp
             ? <Text size="xs" ta="left" style={{ whiteSpace: 'pre-line' }} onClick={() => setShowHelp(false)}>{help}</Text>
-            : <UnstyledButton onClick={() => setShowHelp(true)} style={{ alignSelf: 'flex-start' }}><Text size="xs" c={C.accent} fw={600}>Vis veiledning</Text></UnstyledButton>;
+            : <UnstyledButton onClick={() => setShowHelp(true)} style={{ alignSelf: 'flex-start' }}><Text size="xs" c="#2B6B78" fw={600}>Vis veiledning</Text></UnstyledButton>;
         })()}
       </Stack>
       {carried && (
@@ -152,7 +152,7 @@ export function CheckpointPage() {
         <PhotoStrip photos={photos} onAdd={locked ? undefined : (f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError)}
           onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
       </Box>
-      <Tabs value={tab} color={C.accent} onChange={(v) => setTab(v ?? 'tiltak')} bg="white">
+      <Tabs value={tab} color={C.header} onChange={(v) => setTab(v ?? 'tiltak')} bg="white">
         <Tabs.List grow>
           <Tabs.Tab value="tiltak">Tiltak {deviations.length}</Tabs.Tab>
           <Tabs.Tab value="malinger">Målinger {measurements.length}</Tabs.Tab>

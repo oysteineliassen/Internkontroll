@@ -110,7 +110,7 @@ function BankRow({ item, added, open, onToggle, onAdd }: { item: CheckpointBankI
     <Group px={14} py={10} gap={10} wrap="nowrap" align="flex-start" bg="white" style={{ borderBottom: `1px solid ${C.line}` }}>
       <UnstyledButton style={{ flex: 1, minWidth: 0 }} onClick={onToggle}>
         <Text size="sm">
-          {item.code && <Text span size="xs" fw={700} c={C.accent} mr={6} px={5} style={{ background: '#FDECEC', borderRadius: 4 }}>{item.code}</Text>}
+          {item.code && <Text span size="xs" fw={700} c="#2B6B78" mr={6} px={5} style={{ background: '#E1F0F2', borderRadius: 4 }}>{item.code}</Text>}
           {item.text}
         </Text>
         <Group gap={6} mt={2}>

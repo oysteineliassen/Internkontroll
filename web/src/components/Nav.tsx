@@ -85,7 +85,7 @@ export function NavTab({ to, label, count, active }: { to: string; label: string
       }}>
       {label}
       {count != null && (
-        <Text span fz={11} fw={600} px={7} style={{ borderRadius: 9, background: active ? BRAND.red : BRAND.line, color: 'white', lineHeight: '17px' }}>{count}</Text>
+        <Text span fz={11} fw={600} px={7} style={{ borderRadius: 9, background: active ? 'white' : BRAND.line, color: active ? BRAND.navy : 'white', lineHeight: '17px' }}>{count}</Text>
       )}
     </UnstyledButton>
   );

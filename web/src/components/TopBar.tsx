@@ -68,7 +68,7 @@ export function NewMenu() {
   return (
     <>
       <Menu position="bottom-end" withinPortal>
-        <Menu.Target><Button color="#EB1846" leftSection={<IconPlus size={16} />}>Ny</Button></Menu.Target>
+        <Menu.Target><Button color="white" c="#2B2D42" leftSection={<IconPlus size={16} />}>Ny</Button></Menu.Target>
         <Menu.Dropdown>
           <Menu.Item leftSection={<IconClipboardCheck size={16} />} onClick={() => setPlan(true)}>Ny kontroll</Menu.Item>
           <Menu.Item leftSection={<IconAlertTriangle size={16} />} onClick={() => setDev(true)}>Nytt avvik</Menu.Item>
