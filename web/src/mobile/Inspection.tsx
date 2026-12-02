@@ -178,7 +178,7 @@ export function InspectionPage() {
           </Row>
         ))}
         {measurements.length === 0 && <Empty>Ingen målinger. Legg til fra et sjekkpunkt (… → Ny måling) eller her.</Empty>}
-        {!locked && <Box p="md"><Button variant="default" leftSection={<IconGauge size={16} />} onClick={() => nav(`/m/maling?inspectionId=${id}`)}>Ny generell måling</Button></Box>}
+        {!locked && <Box p="md"><Button variant="default" leftSection={<IconGauge size={16} />} onClick={() => nav(`/m/maling?inspectionId=${id}`)}>Ny måling</Button></Box>}
       </>}
 
       <ActionMenu opened={menu} onClose={() => setMenu(false)} items={[
