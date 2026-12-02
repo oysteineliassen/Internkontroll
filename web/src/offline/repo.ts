@@ -221,10 +221,11 @@ export async function registerAction(d: Local<Deviation>, comment: string, newSt
 // ---------------------------------------------------------------- bilder
 
 export type Owner =
-  | { table: 'inspection_results' | 'deviations' | 'deviation_actions' | 'installations' | 'buildings'; id: string }
+  | { table: 'inspections' | 'inspection_results' | 'deviations' | 'deviation_actions' | 'installations' | 'buildings'; id: string }
   | { table: 'inspection_forms'; id: string; rowId: string };
 
 const ownerColumn: Record<Owner['table'], string> = {
+  inspections: 'inspection_id',
   inspection_results: 'inspection_result_id', deviations: 'deviation_id', deviation_actions: 'deviation_action_id',
   installations: 'installation_id', buildings: 'building_id', inspection_forms: 'inspection_form_id',
 };
@@ -243,6 +244,30 @@ export async function addPhoto(owner: Owner, file: File, kind: Attachment['kind'
       ...(owner.table === 'inspection_forms' ? { form_row_id: owner.rowId } : {}),
       kind, storage_path: `${orgId}/${owner.table}/${owner.id}/${id}.jpg`, mime_type: 'image/jpeg',
       width, height, size_bytes: blob.size, taken_at: now, created_at: now, sort_order: 0,
+      _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
+    } as unknown as AttachmentRow, now);
+  });
+  return id;
+}
+
+/**
+ * Fil som vedlegg på kontrollen (PDF eller bilde). Lagres på telefonen og lastes opp ved synk.
+ * PDF-er legges bakerst i rapporten.
+ */
+export async function addDocument(inspectionId: string, file: File): Promise<string> {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (!isPdf) return addPhoto({ table: 'inspections', id: inspectionId }, file, 'dokument');
+  if (file.size > 25 * 1024 * 1024) throw new Error('PDF-en er større enn 25 MB');
+  const orgId = await requireOrgId();
+  const id = newId();
+  const d = db();
+  await d.transaction('rw', d.tables, async () => {
+    const now = nowIso();
+    await d.files.put({ id, blob: file });
+    await save('attachments', {
+      id, org_id: orgId, inspection_id: inspectionId, kind: 'dokument',
+      storage_path: `${orgId}/inspections/${inspectionId}/${id}.pdf`, mime_type: 'application/pdf',
+      width: null, height: null, size_bytes: file.size, caption: file.name.replace(/\.[^.]+$/, ''), taken_at: now, created_at: now, sort_order: 0,
       _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
     } as unknown as AttachmentRow, now);
   });

@@ -70,6 +70,17 @@ export const localSource: ReportSource = {
   forms: async (id) => alive(await rows<InspectionForm>('inspection_forms', 'inspection_id', id)).sort((a, b) => a.sort_order - b.sort_order),
   formsByIds: async (ids) => (await Promise.all(ids.map((id) => db().t('inspection_forms').get(id)))).filter(Boolean).map((r) => strip<InspectionForm>(r)),
   documents: async (id) => byCreated(alive(await rows<Attachment>('attachments')).filter((a) => a.inspection_id === id && a.kind === 'dokument')),
+  pdfAppendices: async (id) => {
+    const docs = byCreated(alive(await rows<Attachment>('attachments')).filter((a) => a.inspection_id === id && a.kind === 'dokument' && a.mime_type === 'application/pdf'));
+    const out: { name: string; bytes: ArrayBuffer }[] = [];
+    for (const d of docs) {
+      const local = await db().files.get(d.id);
+      let blob: Blob | null = local?.blob ?? null;
+      if (!blob && navigator.onLine) { try { blob = await new SupabaseFiles(supabase).download(d.storage_path); } catch { blob = null; } }
+      if (blob) out.push({ name: d.caption ?? 'Vedlegg', bytes: await blob.arrayBuffer() });
+    }
+    return out;
+  },
   image: async (a, max) => {
     const local = await db().files.get(a.id);
     if (local) return blobToDataUrl(local.blob, max);

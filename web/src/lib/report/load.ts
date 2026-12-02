@@ -47,6 +47,8 @@ export interface ReportSource {
   forms(inspectionId: string): Promise<InspectionForm[]>;
   formsByIds(ids: string[]): Promise<InspectionForm[]>;
   documents(inspectionId: string): Promise<Attachment[]>;
+  /** Opplastede PDF-er som legges bakerst i rapporten (valgfri). */
+  pdfAppendices?(inspectionId: string): Promise<{ name: string; bytes: ArrayBuffer }[]>;
   /** Bilde som data-URL, nedskalert til maxSide (null hvis det ikke finnes). */
   image(a: Attachment, maxSide: number): Promise<string | null>;
   logo(path: string | null): Promise<string | null>;

@@ -1,4 +1,4 @@
-import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, FileButton, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
   IconCircleMinus, IconFileTypePdf, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
@@ -9,9 +9,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
 import { carriedFor, type Carryover } from '../lib/carryover';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, plannedLabel } from '../lib/labels';
-import type { Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
+import type { Attachment, Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
 import {
-  addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
+  addDocument, addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
 } from '../offline/repo';
 import { useSyncAction } from './useSync';
 import { useCard, useCarryover, useRows, useTable } from './data';
@@ -32,6 +32,8 @@ export function InspectionPage() {
   const measurements = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
   const forms = useRows<Local<InspectionForm>>('inspection_forms', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
   const formTemplates = useTable<FormTemplate>('form_templates') ?? [];
+  const docs = (useRows<Local<Attachment>>('attachments', 'inspection_id', id, (a, b) => String(a.created_at).localeCompare(String(b.created_at))) ?? [])
+    .filter((a) => a.kind === 'dokument' && a.deleted_at == null);
   const [tab, setTab] = useState<string>('sjekkliste');
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
@@ -75,10 +77,10 @@ export function InspectionPage() {
         <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
-        <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header, paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
+        <Tabs className="ik-dark-tabs" value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header, paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
           <Tabs.List grow>
             <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
-            <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length}</Tabs.Tab>
+            <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length + docs.length}</Tabs.Tab>
             <Tabs.Tab value="malinger" c={tab === 'malinger' ? 'white' : undefined}>Målinger {measurements.length}</Tabs.Tab>
           </Tabs.List>
         </Tabs>
@@ -145,8 +147,24 @@ export function InspectionPage() {
             <IconChevronRight size={18} color="#868E96" />
           </Row>
         ))}
-        {forms.length === 0 && <Empty>Ingen vedlegg</Empty>}
-        {!locked && <Box p="md"><Button variant="default" leftSection={<IconPaperclip size={16} />} onClick={() => setAddingForm(true)}>Legg til vedlegg</Button></Box>}
+        {docs.map((a) => (
+          <Row key={a.id}>
+            <IconFileTypePdf size={22} color={a.mime_type === 'application/pdf' ? C.avvik : '#868E96'} />
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={500} truncate>{a.caption || (a.mime_type === 'application/pdf' ? 'PDF' : 'Bilde')}</Text>
+              <Text size="xs" c="dimmed">{a.mime_type === 'application/pdf' ? 'PDF – legges bakerst i rapporten' : 'Bilde'}{a.size_bytes ? ` · ${Math.max(1, Math.round(a.size_bytes / 1024))} kB` : ''}{(a as { _file?: string })._file === 'LOCAL_PENDING' ? ' · lastes opp ved synk' : ''}</Text>
+            </Box>
+          </Row>
+        ))}
+        {forms.length === 0 && docs.length === 0 && <Empty>Ingen vedlegg</Empty>}
+        {!locked && <Group p="md" gap="sm">
+          <Button variant="default" leftSection={<IconPaperclip size={16} />} onClick={() => setAddingForm(true)}>Legg til vedlegg</Button>
+          <FileButton accept="application/pdf,image/*" multiple onChange={(files) => run(async () => {
+            for (const f of files) await addDocument(i.id, f);
+          }, files.length === 1 ? 'Filen er lagt ved' : `${files.length} filer er lagt ved`)}>
+            {(props) => <Button {...props} variant="default" leftSection={<IconFileTypePdf size={16} />}>Legg ved PDF/fil</Button>}
+          </FileButton>
+        </Group>}
       </>}
 
       {tab === 'malinger' && <>

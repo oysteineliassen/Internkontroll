@@ -420,9 +420,9 @@ select pg_temp.assert((select updated_at > now() - interval '1 minute' from publ
 
 -- FG-790-sjekklister finnes for alle organisasjoner
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 115, 'FG-790 1.gangskontroll: 115 punkter');
+  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text not like 'Batterispenning batteri _') = 115, 'FG-790 1.gangskontroll: 115 punkter');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 101, 'FG-790 rutinekontroll: 101 punkter');
+  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text not like 'Batterispenning batteri _') = 101, 'FG-790 rutinekontroll: 101 punkter');
 select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
@@ -534,12 +534,12 @@ select pg_temp.assert((select definition::text like '%batteridato%' from public.
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
                         where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.measurement_type = 'number') = 5,
                       'målinger: 5 faste målepunkter i malen');
-select pg_temp.assert((select limit_min = 207 and limit_max = 253 and measurement_unit = 'V' from public.checklist_items where text = 'Nettspenning'),
+select pg_temp.assert((select limit_min = 207 and limit_max = 253 and measurement_unit = 'V' from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where i.text = 'Nettspenning' and t.name = 'Periodisk kontroll – brannalarmanlegg'),
                       'målinger: nettspenning med grenseverdier');
 -- Migrasjonen mot eksisterende mal og pågående kontroll (kjøres på nytt: ingen duplikater)
 reset role;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
-update public.checklist_items set deleted_at = now() where text = 'Strømtrekk';
+update public.checklist_items set deleted_at = now() where text = 'Strømtrekk' and template_id in (select id from public.checklist_templates where name = 'Periodisk kontroll – brannalarmanlegg');
 insert into public.inspections (id, org_id, installation_id, template_id, status, started_at)
 select 'aaaaaaaa-0000-4000-8000-00000000f1b1', t.org_id, 'aaaaaaaa-0000-4000-8000-00000000a001', t.id, 'utkast', now()
   from public.checklist_templates t where t.name = 'Periodisk kontroll – brannalarmanlegg' limit 1;
@@ -550,3 +550,13 @@ select pg_temp.assert((select count(*) from public.checklist_items i join public
                       'målinger: migrasjonen legger inn manglende punkt i eksisterende mal, uten duplikater');
 select pg_temp.assert((select count(*) from public.inspection_results where inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1b1' and section = 'Målinger') = 5,
                       'målinger: pågående kontroll får målepunktene');
+select pg_temp.assert((select bool_and(n = 2 and d = 0 and ok) from (select
+                          count(i.id) filter (where i.text in ('Batterispenning batteri 1', 'Batterispenning batteri 2', 'Strømtrekk')) n,
+                          count(i.id) filter (where i.text in ('Nettspenning', 'Ladespenning') and i.section = 'Målinger') d,
+                          bool_and(i.section = 'Funksjonsprøving') filter (where i.text like 'Batterispenning batteri _') ok
+                         from public.checklist_templates t join public.checklist_items i on i.template_id = t.id and i.deleted_at is null
+                        where t.name like 'FG-790%' and t.deleted_at is null group by t.id) x),
+                      'målinger: FG-790-maler (også nye org) får batteri 1 og 2 i Funksjonsprøving, uten duplikater');
+select pg_temp.assert((select count(*) from public.inspection_results r join public.inspections k on k.id = r.inspection_id
+                        where k.id = 'aaaaaaaa-0000-4000-8000-00000000f1a1' and r.section = 'Målinger') = 0,
+                      'målinger: fullført FG-790-kontroll endres ikke');

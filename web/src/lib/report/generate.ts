@@ -4,7 +4,7 @@ import { loadPdfAppendices, loadReportData, type ReportSource } from './load';
 /** Lager PDF i nettleseren og laster den ned. Biblioteket lastes først ved bruk (holder resten av siden rask). */
 /**
  * [source]: nettsiden henter fra Supabase; mobilappen fra telefonens lokale database (virker uten nett).
- * Opplastede PDF-er flettes bare inn når de hentes fra Supabase.
+ * Opplastede PDF-er flettes inn bakerst (i appen fra telefonen, eller fra Supabase hvis filen ikke ligger lokalt).
  */
 export async function downloadInspectionReport(inspectionId: string, source?: ReportSource): Promise<void> {
   const [{ pdf }, { ReportDocument, registerReportFonts }, regular, bold, data] = await Promise.all([
@@ -20,7 +20,7 @@ export async function downloadInspectionReport(inspectionId: string, source?: Re
   let blob = await pdf(doc).toBlob();
 
   // Opplastede PDF-er («Last opp fil») legges bakerst i rapporten
-  const appendices = source ? [] : await loadPdfAppendices(inspectionId);
+  const appendices = source ? ((await source.pdfAppendices?.(inspectionId)) ?? []) : await loadPdfAppendices(inspectionId);
   if (appendices.length) {
     const { PDFDocument } = await import('pdf-lib');
     const merged = await PDFDocument.load(await blob.arrayBuffer());

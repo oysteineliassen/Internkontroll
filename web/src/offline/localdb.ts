@@ -90,13 +90,13 @@ export class LocalDb extends Dexie {
       deviations: 'id, _dirty, installation_id, inspection_id, inspection_result_id, work_order_id, form_id',
       deviation_actions: 'id, _dirty, deviation_id',
       asset_items: 'id, _dirty, installation_id',
-      attachments: 'id, _dirty, _file, deviation_id, deviation_action_id, inspection_result_id, building_id, inspection_form_id, installation_id',
+      attachments: 'id, _dirty, _file, deviation_id, deviation_action_id, inspection_result_id, building_id, inspection_form_id, installation_id, inspection_id',
       files: 'id',
       meta: 'key',
       conflicts: '++id, at',
       runs: '++id, startedAt',
     };
-    this.version(2).stores(idx); // 2: sjekkpunktbank
+    this.version(3).stores(idx); // 2: sjekkpunktbank, 3: vedlegg (PDF) på kontroll – indeks attachments.inspection_id
   }
 
   t(name: string): Table<Row, string> {

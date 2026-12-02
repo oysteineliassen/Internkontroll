@@ -26,3 +26,6 @@
 /* Svak Q på innloggingssiden: stor til høyre på PC, mindre nede i hjørnet på mobil */
 .ik-login-q { height: 130vh; width: 130vh; right: -28vh; top: -8vh; }
 @media (max-width: 600px) { .ik-login-q { width: 100vw; height: 100vw; right: -28vw; top: auto; bottom: -40vw; } }
+
+/* Faner på mørk bakgrunn (kontroll i appen): dempet hover, så hvit tekst alltid synes */
+.ik-dark-tabs .mantine-Tabs-tab:hover { background-color: rgba(255, 255, 255, 0.08); }
