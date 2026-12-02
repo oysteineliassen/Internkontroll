@@ -168,6 +168,22 @@ begin
       'Batteri for brannalarmsentral svekket/for gammelt',
       'Skifte batterier', 2::smallint,
       'number', 'V');
+    -- Faste målinger (samme som migrasjon 19)
+    perform pg_temp.item(t, 900, 'Målinger', 'Nettspenning', 'NS 3960',
+      'Nettspenning til brannalarmsentral utenfor toleranse', 'Feilsøke tilførsel/kurs til sentralen', 2::smallint,
+      'number', 'V', 207, 253, 'Måles på inntaket til sentralen. 230 V ±10 % (207–253 V).');
+    perform pg_temp.item(t, 910, 'Målinger', 'Batterispenning batteri 1', 'NS 3960',
+      'Batteri 1 har for lav spenning', 'Skifte batterier', 2::smallint, 'number', 'V', null, null,
+      'Måles over batteriet med nett frakoblet eller under belastning. Sammenlign med forrige måling og produsentens verdier.');
+    perform pg_temp.item(t, 920, 'Målinger', 'Batterispenning batteri 2', 'NS 3960',
+      'Batteri 2 har for lav spenning', 'Skifte batterier', 2::smallint, 'number', 'V', null, null,
+      'Måles over batteriet med nett frakoblet eller under belastning. Sammenlign med forrige måling og produsentens verdier.');
+    perform pg_temp.item(t, 930, 'Målinger', 'Ladespenning', 'NS 3960',
+      'Ladespenning utenfor produsentens verdier', 'Justere eller skifte lader', 2::smallint, 'number', 'V', null, null,
+      'Måles over batteriene med nett tilkoblet. Typisk 13,6–13,8 V per 12 V-batteri (27,2–27,6 V for 24 V-system) – følg produsentens verdier.');
+    perform pg_temp.item(t, 940, 'Målinger', 'Strømtrekk', 'NS 3960',
+      'Batterikapasitet dekker ikke strømtrekket', 'Beregne nødstrøm på nytt og skifte til større batterier', 2::smallint, 'number', 'mA', null, null,
+      'Strømtrekk i hvile. Brukes til å kontrollere at batterikapasiteten dekker kravet til drift uten nett.');
   end if;
 
   ------------------------------------------------------------------------------

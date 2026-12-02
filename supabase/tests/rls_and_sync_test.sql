@@ -527,3 +527,26 @@ select pg_temp.assert(public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"ke
 insert into public.organizations (id, name) values ('dddddddd-0000-4000-8000-000000000000', 'Org D');
 select pg_temp.assert((select definition::text like '%batteridato%' from public.form_templates where org_id = 'dddddddd-0000-4000-8000-000000000000' and name = 'Brannalarmsentral'),
                       'brannsentral: ny organisasjon får feltene');
+
+-- ============================================================================
+-- Periodisk kontroll brannalarm: faste målinger
+-- ============================================================================
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.measurement_type = 'number') = 5,
+                      'målinger: 5 faste målepunkter i malen');
+select pg_temp.assert((select limit_min = 207 and limit_max = 253 and measurement_unit = 'V' from public.checklist_items where text = 'Nettspenning'),
+                      'målinger: nettspenning med grenseverdier');
+-- Migrasjonen mot eksisterende mal og pågående kontroll (kjøres på nytt: ingen duplikater)
+reset role;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
+update public.checklist_items set deleted_at = now() where text = 'Strømtrekk';
+insert into public.inspections (id, org_id, installation_id, template_id, status, started_at)
+select 'aaaaaaaa-0000-4000-8000-00000000f1b1', t.org_id, 'aaaaaaaa-0000-4000-8000-00000000a001', t.id, 'utkast', now()
+  from public.checklist_templates t where t.name = 'Periodisk kontroll – brannalarmanlegg' limit 1;
+\ir ../migrations/20261210000019_brannalarm_malinger.sql
+\ir ../migrations/20261210000019_brannalarm_malinger.sql
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.deleted_at is null) = 5,
+                      'målinger: migrasjonen legger inn manglende punkt i eksisterende mal, uten duplikater');
+select pg_temp.assert((select count(*) from public.inspection_results where inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1b1' and section = 'Målinger') = 5,
+                      'målinger: pågående kontroll får målepunktene');

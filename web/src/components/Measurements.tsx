@@ -32,7 +32,7 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
   const list = data.data ?? [];
   const itemText = (id: string | null) => results.find((r) => r.id === id)?.item_text ?? 'Generelt';
   const fields: Field[] = [
-    { key: 'inspection_result_id', label: 'Sjekkpunkt', type: 'select', clearable: true, searchable: true,
+    { key: 'inspection_result_id', label: 'Sjekkpunkt (valgfritt)', type: 'select', clearable: true, searchable: true, description: 'La stå tomt for en generell måling',
       options: results.map((r) => ({ value: r.id, label: r.item_text })) },
     { key: 'element', label: 'Element', type: 'text', placeholder: 'F.eks. Sentral, kurs 3' },
     { key: 'type', label: 'Type', type: 'text', placeholder: 'F.eks. Spenning' },
