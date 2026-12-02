@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { useSyncState } from '../offline/sync';
-import { type DeviationCard, type InspectionCard, type OrderCard, useMyInspections, useMyOpenDeviations, useMyOrders, useOrgName, usePending, useProfile } from './data';
+import { type DeviationCard, type InspectionCard, type OrderCard, useMyCompleted, useMyInspections, useMyOpenDeviations, useMyOrders, useOrgName, usePending, useProfile } from './data';
 import { ActionMenu, BottomBar, C, DarkHeader, Empty, GroupHeader, Row, Screen, Thumb } from './ui';
 import { useSyncAction } from './useSync';
 
@@ -23,6 +23,8 @@ export function HomePage({ userId }: { userId: string }) {
   const profile = useProfile(userId);
   const org = useOrgName();
   const inspections = useMyInspections(userId) ?? [];
+  const completed = useMyCompleted(userId) ?? [];
+  const [showDone, setShowDone] = useState(false);
   const orders = useMyOrders(userId) ?? [];
   const deviations = useMyOpenDeviations(userId) ?? [];
   const pending = usePending();
@@ -97,7 +99,25 @@ export function HomePage({ userId }: { userId: string }) {
             empty={neverSynced ? 'Ingen data ennå. Trykk på synk-knappen nederst til venstre for å hente kontrollene dine (krever nett).'
               : 'Ingen kontroller tildelt deg. Kontroller planlegges på nettsiden, eller startes fra «Kunder og anlegg» i menyen.'}
             onOpen={(id) => nav(`/m/kontroll/${id}`)} />
-        : <MeasuresList
+        : null}
+      {active === 'kontroller' && completed.length > 0 && <Box mt="md">
+        {/* Fullførte i egen gruppe nederst – ligger på telefonen i 30 dager, deretter bare på nettsiden */}
+        <GroupHeader title="Fullført siste 30 dager" count={completed.length} collapsed={!showDone} onToggle={() => setShowDone((v) => !v)} />
+        {showDone && completed.filter((c) => hit(c.inspection.title, c.customer?.name, c.building?.name, c.installation?.name, controlNumber(c.inspection))).map((c) => (
+          <Row key={c.inspection.id} onClick={() => nav(`/m/kontroll/${c.inspection.id}`)}>
+            <Thumb attachmentId={c.coverId} />
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={600} lineClamp={2}>{[controlNumber(c.inspection) !== '–' ? controlNumber(c.inspection) : null, c.inspection.title ?? disciplineLabel(c.installation?.discipline ?? '')].filter(Boolean).join(' ')}</Text>
+              <Text size="sm" c="dimmed" fs="italic" truncate>{[c.customer?.name, c.building?.name].filter(Boolean).join(' · ')}</Text>
+              <Group gap={10}>
+                <Text size="xs" c="dimmed">Fullført {fmtDate(c.inspection.completed_at)}</Text>
+                {c.inspection._dirty === 1 && <Text size="xs" c="orange">Ikke synket</Text>}
+              </Group>
+            </Box>
+          </Row>
+        ))}
+      </Box>}
+      {active !== 'kontroller' && <MeasuresList
             orders={orders.filter((o) => hit(o.order.title, o.customer?.name, o.building?.name, `O-${o.order.number}`))}
             deviations={deviations.filter((d) => hit(d.deviation.title, d.customer?.name, d.building?.name, d.installation?.name))}
             empty={neverSynced ? 'Ingen data ennå. Trykk på synk-knappen nederst til venstre (krever nett).'

@@ -30,7 +30,11 @@ export type AttachmentRow = Row & {
   _terr?: string | null;
 };
 
-export interface SyncTableSpec { name: string; push: boolean }
+/**
+ * push: sendes fra telefonen. pull: false = hentes ikke til telefonen.
+ * scoped: hentes bare innenfor brukerens arbeidsmengde (ik_mobile_pull) og ryddes når den faller ut.
+ */
+export interface SyncTableSpec { name: string; push: boolean; pull?: boolean; scoped?: boolean }
 
 /** Tabellene som synkes, i FK-rekkefølge (foreldre før barn). Samme som appen. */
 export const SYNC_TABLES: SyncTableSpec[] = [
@@ -44,16 +48,19 @@ export const SYNC_TABLES: SyncTableSpec[] = [
   // Sjekkpunktbanken: tekniker kan bare sende egne forslag (styres av databasen)
   { name: 'checkpoint_bank', push: true },
   { name: 'form_templates', push: false },
-  { name: 'schedule_tasks', push: true },
-  { name: 'inspections', push: true },
-  { name: 'inspection_results', push: true },
-  { name: 'inspection_measurements', push: true },
-  { name: 'inspection_forms', push: true },
-  { name: 'work_orders', push: true },
-  { name: 'deviations', push: true },
-  { name: 'deviation_actions', push: true },
-  { name: 'asset_items', push: true },
-  { name: 'attachments', push: true },
+  // Årshjul og utstyr brukes ikke i appen (planlegging skjer i nettleseren)
+  { name: 'schedule_tasks', push: true, pull: false },
+  // Arbeidsmengden: egne kontroller (aktive + fullført siste 30 dager), forrige kontroll på anlegget,
+  // åpne avvik på anleggene, egne ordre – se ik_mobile_scope i migrasjon 21
+  { name: 'inspections', push: true, scoped: true },
+  { name: 'inspection_results', push: true, scoped: true },
+  { name: 'inspection_measurements', push: true, scoped: true },
+  { name: 'inspection_forms', push: true, scoped: true },
+  { name: 'work_orders', push: true, scoped: true },
+  { name: 'deviations', push: true, scoped: true },
+  { name: 'deviation_actions', push: true, scoped: true },
+  { name: 'asset_items', push: true, pull: false },
+  { name: 'attachments', push: true, scoped: true },
 ];
 
 export interface Conflict { id?: number; table: string; rowId: string; resolution: 'SERVER_WON' | 'LOCAL_KEPT'; local: unknown; server: unknown; at: string }

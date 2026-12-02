@@ -19,10 +19,18 @@ export class NetworkError extends Error {}
 export class AuthError extends Error {}
 export class RejectedError extends Error {}
 
+/** Brukerens arbeidsmengde (id-er) fra serveren. */
+export interface Scope { inspections: string[]; reference: string[]; deviations: string[]; orders: string[]; buildings: string[] }
+/** Bare radene som hører til disse (nye i arbeidsmengden) – uavhengig av tidspunkt. */
+export interface ScopeOnly { inspections?: string[]; deviations?: string[] }
+
 export interface RemoteSource {
   upsert(table: string, rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]>;
   fetchByIds(table: string, ids: string[]): Promise<Record<string, unknown>[]>;
   pullPage(table: string, afterTs: string | null, afterId: string | null, limit: number): Promise<Record<string, unknown>[]>;
+  /** Arbeidsmengde (valgfri). Mangler den, eller serveren ikke har den ennå, hentes alt som før. */
+  scope?(): Promise<Scope>;
+  pullScopedPage?(table: string, afterTs: string | null, afterId: string | null, limit: number, only?: ScopeOnly): Promise<Record<string, unknown>[]>;
 }
 
 export interface RemoteFiles {
@@ -212,22 +220,113 @@ export class SyncEngine {
   // ------------------------------------------------------------------ pull
 
   private async pullAll(r: SyncReport) {
+    // Arbeidsmengden hentes etter push, så kontroller som nettopp er sendt er med.
+    let scope: Scope | null = null;
+    if (this.remote.scope && this.remote.pullScopedPage) {
+      try { scope = await this.remote.scope(); }
+      catch (e) { if (!(e instanceof RejectedError)) throw e; scope = null; /* serveren mangler migrasjon 21: hent alt */ }
+    }
+    const prev = scope ? await this.db.getMeta<{ inspections: string[]; deviations: string[] }>('scope:last') : undefined;
+    const ok = new Set<string>();
     for (const spec of this.tables) {
+      if (spec.pull === false) continue;
       try {
-        await this.pullTable(spec.name, r);
+        const viaScope = !!(scope && spec.scoped);
+        await this.pullTable(spec.name, r, viaScope ? {} : null);
+        if (viaScope && scope) {
+          // Nye kontroller/avvik i arbeidsmengden: hent alt innhold (også eldre enn cursoren)
+          const known = prev ? new Set([...prev.inspections, ...prev.deviations]) : null;
+          const newIns = [...scope.inspections, ...scope.reference].filter((id) => !known || !known.has(id));
+          const newDev = scope.deviations.filter((id) => !known || !known.has(id));
+          if (known && (newIns.length || newDev.length)) {
+            for (let i = 0; i < Math.max(newIns.length, newDev.length); i += 100) {
+              await this.pullTable(spec.name, r, { inspections: newIns.slice(i, i + 100), deviations: newDev.slice(i, i + 100) });
+            }
+          }
+        }
+        ok.add(spec.name);
       } catch (e) {
         if (!(e instanceof RejectedError)) throw e;
         r.tableErrors.push({ table: spec.name, message: e.message || 'Henting feilet' });
       }
     }
+    if (scope && this.tables.filter((t) => t.scoped && t.pull !== false).every((t) => ok.has(t.name))) {
+      await this.db.setMeta('scope:last', { inspections: [...scope.inspections, ...scope.reference], deviations: scope.deviations });
+      await this.prune(scope);
+    }
   }
 
-  private async pullTable(table: string, r: SyncReport) {
-    const cursor = await this.db.getMeta<string>(`cursor:${table}`);
+  /**
+   * Fjern det som har falt ut av arbeidsmengden (f.eks. kontroll fullført for over 30 dager siden).
+   * Aldri noe som ikke er sendt: rader som er endret lokalt, filer som venter, og kontroller/avvik
+   * som har slike rader under seg, blir liggende.
+   */
+  private async prune(scope: Scope) {
+    const ins = new Set([...scope.inspections, ...scope.reference]);
+    const active = new Set(scope.inspections);
+    const dev = new Set(scope.deviations);
+    const ord = new Set(scope.orders);
+    const bld = new Set(scope.buildings);
+    const has = (n: string) => this.tables.some((t) => t.name === n && t.scoped);
+    // Endret lokalt og ikke sendt, eller fil som venter på opplasting
+    const keepLocal = (x: Row) => x._dirty === 1 || PENDING_FILE.has((x as AttachmentRow)._file ?? '');
+    const all = async (t: string) => (has(t) ? await this.db.t(t).toArray() : []);
+    const [insp, results, meas, forms, devs, actions, orders, atts] = await Promise.all(
+      ['inspections', 'inspection_results', 'inspection_measurements', 'inspection_forms', 'deviations', 'deviation_actions', 'work_orders', 'attachments'].map(all));
+    // Fest kontroller/avvik som har ulagrede rader under seg
+    for (const x of [...results, ...meas, ...forms]) if (keepLocal(x)) ins.add(x.inspection_id as string);
+    for (const x of insp) if (keepLocal(x)) ins.add(x.id);
+    for (const x of actions) if (keepLocal(x)) dev.add(x.deviation_id as string);
+    for (const x of devs) if (keepLocal(x)) dev.add(x.id);
+    for (const a of atts) if (keepLocal(a)) {
+      if (a.inspection_id) ins.add(a.inspection_id as string);
+      if (a.deviation_id) dev.add(a.deviation_id as string);
+    }
+    const resultIns = new Map(results.map((x) => [x.id, x.inspection_id as string]));
+    const formIns = new Map(forms.map((x) => [x.id, x.inspection_id as string]));
+    const actionDev = new Map(actions.map((x) => [x.id, x.deviation_id as string]));
+    for (const a of atts) if (keepLocal(a)) {
+      if (a.inspection_result_id) ins.add(resultIns.get(a.inspection_result_id as string) ?? '');
+      if (a.inspection_form_id) ins.add(formIns.get(a.inspection_form_id as string) ?? '');
+      if (a.deviation_action_id) dev.add(actionDev.get(a.deviation_action_id as string) ?? '');
+    }
+    const keepAtt = (a: Row) =>
+      (a.inspection_id != null && active.has(a.inspection_id as string) && ins.has(a.inspection_id as string))
+      || (a.inspection_result_id != null && active.has(resultIns.get(a.inspection_result_id as string) ?? ''))
+      || (a.inspection_form_id != null && ins.has(formIns.get(a.inspection_form_id as string) ?? ''))
+      || (a.deviation_id != null && dev.has(a.deviation_id as string))
+      || (a.deviation_action_id != null && dev.has(actionDev.get(a.deviation_action_id as string) ?? ''))
+      || (a.kind === 'forside' && a.building_id != null && bld.has(a.building_id as string));
+    const drop: [string, Row[]][] = [
+      ['inspections', insp.filter((x) => !ins.has(x.id))],
+      ['inspection_results', results.filter((x) => !ins.has(x.inspection_id as string))],
+      ['inspection_measurements', meas.filter((x) => !ins.has(x.inspection_id as string))],
+      ['inspection_forms', forms.filter((x) => !(active.has(x.inspection_id as string) || (ins.has(x.inspection_id as string) && keepLocal(x))))],
+      ['deviations', devs.filter((x) => !dev.has(x.id))],
+      ['deviation_actions', actions.filter((x) => !dev.has(x.deviation_id as string))],
+      ['work_orders', orders.filter((x) => !ord.has(x.id))],
+      ['attachments', atts.filter((a) => !keepAtt(a))],
+    ];
+    await this.tx(async () => {
+      for (const [table, rows] of drop) {
+        const ids = rows.filter((x) => !keepLocal(x)).map((x) => x.id);
+        if (!ids.length) continue;
+        await this.db.t(table).bulkDelete(ids);
+        if (isAttachments(table)) await this.db.files.bulkDelete(ids);
+      }
+    });
+  }
+
+  /** @param scoped null = vanlig henting; {} = innenfor arbeidsmengden; med id-er = alt for nye kontroller/avvik */
+  private async pullTable(table: string, r: SyncReport, scoped: ScopeOnly | null = null) {
+    const only = scoped && (scoped.inspections?.length || scoped.deviations?.length) ? scoped : null;
+    const cursor = only ? null : await this.db.getMeta<string>(`cursor:${table}`);
     let afterTs: string | null = cursor ? minusMinutes(cursor, this.cfg.pullOverlapMinutes) : null;
     let afterId: string | null = null;
     for (let i = 0; i < this.cfg.maxBatches; i++) {
-      const page = await this.remote.pullPage(table, afterTs, afterId, this.cfg.pullPageSize);
+      const page = scoped && this.remote.pullScopedPage
+        ? await this.remote.pullScopedPage(table, afterTs, afterId, this.cfg.pullPageSize, only ?? undefined)
+        : await this.remote.pullPage(table, afterTs, afterId, this.cfg.pullPageSize);
       if (page.length === 0) return;
       await this.tx(async () => {
         for (const server of page) await this.applyPulled(table, server, r);

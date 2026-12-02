@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { AuthError, NetworkError, RejectedError, type RemoteFiles, type RemoteSource } from './engine';
+import { AuthError, NetworkError, RejectedError, type RemoteFiles, type RemoteSource, type Scope, type ScopeOnly } from './engine';
 
 /** Mobilappen sender denne; serveren låser da synkede avvik (bare status kan endres fra appen). */
 export const CLIENT_HEADER = 'pwa';
@@ -41,6 +41,19 @@ export class SupabaseRemote implements RemoteSource {
   fetchByIds(table: string, ids: string[]) {
     if (ids.length === 0) return Promise.resolve([]);
     return call<Record<string, unknown>[]>(this.client.from(table).select('*').in('id', ids).setHeader('x-ik-client', CLIENT_HEADER));
+  }
+
+  /** Arbeidsmengden til innlogget bruker (migrasjon 21). */
+  async scope(): Promise<Scope> {
+    const s = await call<Partial<Scope>>(this.client.rpc('ik_mobile_scope'));
+    return { inspections: s.inspections ?? [], reference: s.reference ?? [], deviations: s.deviations ?? [], orders: s.orders ?? [], buildings: s.buildings ?? [] };
+  }
+
+  pullScopedPage(table: string, afterTs: string | null, afterId: string | null, limit: number, only?: ScopeOnly) {
+    return call<Record<string, unknown>[]>(this.client.rpc('ik_mobile_pull', {
+      p_table: table, p_after_ts: afterTs, p_after_id: afterId, p_limit: limit,
+      p_only_inspections: only ? only.inspections ?? [] : null, p_only_deviations: only ? only.deviations ?? [] : null,
+    }));
   }
 
   pullPage(table: string, afterTs: string | null, afterId: string | null, limit: number) {

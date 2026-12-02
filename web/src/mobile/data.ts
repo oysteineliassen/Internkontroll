@@ -61,6 +61,17 @@ export const useMyInspections = (userId: string | null) =>
     return cards.sort((a, b) => (a.customer?.name ?? '').localeCompare(b.customer?.name ?? '', 'nb') || key(a).localeCompare(key(b)));
   }, [userId]);
 
+/** Mine kontroller fullført siste 30 dager (ligger på telefonen så lenge), nyeste først. */
+export const useMyCompleted = (userId: string | null) =>
+  useLiveQuery(async () => {
+    if (!userId) return [];
+    const cutoff = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const done = alive(await all<Local<Inspection>>('inspections'))
+      .filter((i) => i.status === 'fullfort' && String(i.completed_at ?? '') >= cutoff && [i.performed_by, i.responsible_id, i.observer_id].includes(userId));
+    const cards = await Promise.all(done.map(card));
+    return cards.sort((a, b) => String(b.inspection.completed_at ?? '').localeCompare(String(a.inspection.completed_at ?? '')));
+  }, [userId]);
+
 export const useCard = (inspectionId: string) =>
   useLiveQuery(async () => {
     const i = (await db().t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined;

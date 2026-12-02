@@ -27,6 +27,8 @@ beforeEach(async () => {
     { id: 'd-annen-ordre', installation_id: 'i3', work_order_id: 'o2', status: 'apen' },
     { id: 'd-min', installation_id: 'i3', created_by: ME, status: 'apen' },
     { id: 'd-andre', installation_id: 'i3', created_by: 'x', status: 'apen' },
+    { id: 'd-fjor', installation_id: 'i1', created_by: 'x', status: 'apen' },
+    { id: 'd-fjor-lukket', installation_id: 'i1', created_by: 'x', status: 'lukket' },
   ]);
   await db.t('deviation_actions').bulkPut([{ id: 'act1', deviation_id: 'd-ordre' }]);
 });
@@ -47,6 +49,8 @@ describe('nedlasting av bilder: bare egne', () => {
     expect(want(a('10', { building_id: 'b1', kind: 'forside' }))).toBe(true);
     expect(want(a('11', { building_id: 'b2', kind: 'forside' }))).toBe(true);
     expect(want(a('12', { building_id: 'b3', kind: 'forside' }))).toBe(true); // bygget til mitt eget avvik
+    expect(want(a('13', { deviation_id: 'd-fjor' }))).toBe(true); // åpent avvik på anlegg jeg skal kontrollere
+    expect(want(a('14', { deviation_id: 'd-fjor-lukket' }))).toBe(false);
   });
 
   it('synk laster bare ned de valgte bildene; resten blir liggende på serveren', async () => {

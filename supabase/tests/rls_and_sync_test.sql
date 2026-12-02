@@ -560,3 +560,59 @@ select pg_temp.assert((select bool_and(n = 2 and d = 0 and ok) from (select
 select pg_temp.assert((select count(*) from public.inspection_results r join public.inspections k on k.id = r.inspection_id
                         where k.id = 'aaaaaaaa-0000-4000-8000-00000000f1a1' and r.section = 'Målinger') = 0,
                       'målinger: fullført FG-790-kontroll endres ikke');
+
+-- ============================================================================
+-- Mobil arbeidsmengde (ik_mobile_scope / ik_mobile_pull)
+-- ============================================================================
+reset role;
+-- Testdata: aktiv kontroll for tekniker på eget anlegg, forrige fullførte (av admin), åpent avvik fra i fjor,
+-- og en kontroll for noen andre som ikke skal med.
+insert into public.installations (id, org_id, building_id, discipline, name) values
+  ('aaaaaaaa-0000-4000-8000-00000000a0c1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Scope-anlegg'),
+  ('aaaaaaaa-0000-4000-8000-00000000a0c2', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Annet anlegg');
+insert into public.inspections (id, org_id, installation_id, status, started_at, completed_at, performed_by) values
+  ('aaaaaaaa-0000-4000-8000-0000000c0001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c1', 'planlagt', null, null, 'aaaaaaaa-0000-4000-8000-0000000000ee'),
+  ('aaaaaaaa-0000-4000-8000-0000000c0002', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c1', 'fullfort', now() - interval '400 days', now() - interval '365 days', 'aaaaaaaa-0000-4000-8000-0000000000ad'),
+  ('aaaaaaaa-0000-4000-8000-0000000c0003', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c2', 'planlagt', null, null, 'aaaaaaaa-0000-4000-8000-0000000000ad'),
+  ('aaaaaaaa-0000-4000-8000-0000000c0004', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c2', 'fullfort', now() - interval '60 days', now() - interval '45 days', 'aaaaaaaa-0000-4000-8000-0000000000ee');
+insert into public.inspection_results (org_id, inspection_id, item_text, result) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0001', 'Punkt aktiv', null),
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0002', 'Punkt i fjor', 'ik'),
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0003', 'Punkt andres', null);
+insert into public.deviations (id, org_id, installation_id, inspection_id, title, kind, status) values
+  ('aaaaaaaa-0000-4000-8000-0000000cd001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c1', 'aaaaaaaa-0000-4000-8000-0000000c0002', 'Åpent fra i fjor', 'avvik', 'apen'),
+  ('aaaaaaaa-0000-4000-8000-0000000cd002', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c1', 'aaaaaaaa-0000-4000-8000-0000000c0002', 'Lukket i fjor', 'avvik', 'lukket'),
+  ('aaaaaaaa-0000-4000-8000-0000000cd003', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a0c2', null, 'Åpent på annet anlegg', 'avvik', 'apen');
+insert into public.attachments (org_id, deviation_id, kind, storage_path) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000cd001', 'foto', 'x/deviations/cd001/1.jpg');
+
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+create temp table sc as select public.ik_mobile_scope() s;
+select pg_temp.assert((select s->'inspections' ? 'aaaaaaaa-0000-4000-8000-0000000c0001' from sc), 'mobil: egen planlagt kontroll er med');
+select pg_temp.assert((select not (s->'inspections' ? 'aaaaaaaa-0000-4000-8000-0000000c0003') from sc), 'mobil: andres kontroll er ikke med');
+select pg_temp.assert((select not (s->'inspections' ? 'aaaaaaaa-0000-4000-8000-0000000c0004') from sc), 'mobil: egen kontroll fullført for over 30 dager siden er ikke med');
+select pg_temp.assert((select s->'reference' ? 'aaaaaaaa-0000-4000-8000-0000000c0002' from sc), 'mobil: forrige kontroll på anlegget er referanse');
+select pg_temp.assert((select s->'deviations' ? 'aaaaaaaa-0000-4000-8000-0000000cd001' from sc), 'mobil: åpent avvik fra i fjor følger med');
+select pg_temp.assert((select not (s->'deviations' ? 'aaaaaaaa-0000-4000-8000-0000000cd002') from sc), 'mobil: lukket avvik fra i fjor er ikke med');
+select pg_temp.assert((select not (s->'deviations' ? 'aaaaaaaa-0000-4000-8000-0000000cd003') from sc), 'mobil: åpent avvik på annet anlegg er ikke med');
+select pg_temp.assert((select count(*) from public.ik_mobile_pull('inspection_results') x where x->>'inspection_id' in
+                        ('aaaaaaaa-0000-4000-8000-0000000c0001', 'aaaaaaaa-0000-4000-8000-0000000c0002')) = 2
+                      and not exists (select 1 from public.ik_mobile_pull('inspection_results') x where x->>'inspection_id' = 'aaaaaaaa-0000-4000-8000-0000000c0003'),
+                      'mobil: svar for egne kontroller og referanse, ikke andres');
+select pg_temp.assert(exists (select 1 from public.ik_mobile_pull('attachments') x where x->>'deviation_id' = 'aaaaaaaa-0000-4000-8000-0000000cd001'),
+                      'mobil: bilder på åpent avvik fra i fjor følger med');
+select pg_temp.assert(not exists (select 1 from public.ik_mobile_pull('inspection_forms') x where x->>'inspection_id' = 'aaaaaaaa-0000-4000-8000-0000000c0002'),
+                      'mobil: vedlegg fra referansekontrollen følger ikke med');
+select pg_temp.assert((select count(*) from public.ik_mobile_pull('inspection_results', p_only_inspections => array['aaaaaaaa-0000-4000-8000-0000000c0001'::uuid])) = 1,
+                      'mobil: henting for ny kontroll i arbeidsmengden');
+select pg_temp.assert((select count(*) from public.ik_mobile_pull('inspection_results', p_only_inspections => array['aaaaaaaa-0000-4000-8000-0000000c0003'::uuid])) = 0,
+                      'mobil: kan ikke hente kontroll utenfor arbeidsmengden');
+select pg_temp.assert((select count(*) from public.ik_mobile_pull('inspection_results', now() + interval '1 day')) = 0,
+                      'mobil: bare endringer etter tidspunkt');
+do $$ begin
+  perform public.ik_mobile_pull('customers');
+  raise exception 'TEST FEILET: ukjent tabell';
+exception when raise_exception then raise notice 'ok: mobil: tabeller utenfor arbeidsmengden avvises';
+end $$;
+reset role;

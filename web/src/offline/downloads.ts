@@ -7,6 +7,7 @@ const KEEP_COMPLETED_DAYS = 30;
  * Hvilke bilder skal lastes ned til denne telefonen? Bare det brukeren trenger:
  *  - bilder på mine kontroller (utførende, ansvarlig eller observatør) som ikke er fullført,
  *    eller som ble fullført de siste 30 dagene: sjekkpunkter, vedlegg og avvik fra kontrollen
+ *  - åpne avvik på anleggene til mine aktive kontroller (f.eks. fra i fjor – sjekkes ut på stedet)
  *  - avvik jeg har registrert, og avvik i ordre der jeg er utførende (med utbedringsbilder)
  *  - forsidebilder for byggene til disse kontrollene og ordrene
  * Andre bilder kan lastes ned ved å trykke på dem (krever nett).
@@ -22,6 +23,7 @@ export async function buildDownloadFilter(db: LocalDb, userId: string | null, no
   const inspectionIds = new Set(inspections.map((i) => i.id));
 
   const installationIds = new Set(inspections.map((i) => i.installation_id as string));
+  const activeInstallations = new Set(inspections.filter((i) => i.status !== 'fullfort').map((i) => i.installation_id as string));
   const orders = alive(await db.t('work_orders').toArray()).filter((o) => o.assignee_id === userId && o.status === 'apen');
   const orderIds = new Set(orders.map((o) => o.id));
 
@@ -29,6 +31,7 @@ export async function buildDownloadFilter(db: LocalDb, userId: string | null, no
   const forms = new Set((await db.t('inspection_forms').toArray()).filter((f) => inspectionIds.has(f.inspection_id as string)).map((f) => f.id));
   const deviations = alive(await db.t('deviations').toArray()).filter((d) =>
     inspectionIds.has(d.inspection_id as string)
+    || (d.status !== 'lukket' && activeInstallations.has(d.installation_id as string))
     || (d.created_by === userId && d.status !== 'lukket')
     || (d.work_order_id != null && orderIds.has(d.work_order_id as string)));
   const deviationIds = new Set(deviations.map((d) => d.id));
