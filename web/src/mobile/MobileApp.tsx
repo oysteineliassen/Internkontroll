@@ -1,4 +1,5 @@
-import { Alert, Button, Center, Loader, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Button, Center, Group, Loader, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { QMark } from '../components/QMark';
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AddCheckpointPage } from './AddCheckpoint';
@@ -87,18 +88,26 @@ function MobileLogin() {
   }
 
   return (
-    <Center h="100dvh" p="lg" style={{ background: C.page }}>
-      <Stack w="100%" maw={380}>
-        <Title order={2} ta="center">Internkontroll</Title>
-        <Text c="dimmed" ta="center" size="sm">Logg inn med firmakontoen din</Text>
-        {!isConfigured && <Alert color="red">Supabase er ikke konfigurert for nettsiden.</Alert>}
-        <TextInput label="E-post" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
-        <PasswordInput label="Passord" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void login(); }} />
-        {error && <Text c="red" size="sm">{error}</Text>}
-        <Button loading={busy} onClick={login} size="md" color="dark">Logg inn</Button>
-        <Text size="xs" c="dimmed" ta="center">Tips: legg appen på hjemskjermen (Del → «Legg til på Hjem-skjerm» på iPhone, menyen → «Installer app» på Android).</Text>
-      </Stack>
+    <Center h="100dvh" p="md" style={{ background: C.header, position: 'relative', overflow: 'hidden' }}>
+      <QMark className="ik-login-q" />
+      <Paper shadow="md" radius="lg" p={24} w="100%" maw={400} style={{ position: 'relative' }}>
+        <Stack>
+          <Group gap="sm" wrap="nowrap">
+            <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={44} height={44} style={{ borderRadius: 6, display: 'block' }} />
+            <div>
+              <Title order={3}>Internkontroll</Title>
+              <Text c="dimmed" size="sm">Logg inn med firmakontoen din</Text>
+            </div>
+          </Group>
+          {!isConfigured && <Alert color="red">Supabase er ikke konfigurert for nettsiden.</Alert>}
+          <TextInput label="E-post" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+          <PasswordInput label="Passord" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void login(); }} />
+          {error && <Text c="red" size="sm">{error}</Text>}
+          <Button loading={busy} onClick={login} size="md">Logg inn</Button>
+          <Text size="xs" c="dimmed" ta="center">Tips: legg appen på hjemskjermen (Del → «Legg til på Hjem-skjerm» på iPhone, menyen → «Installer app» på Android).</Text>
+        </Stack>
+      </Paper>
     </Center>
   );
 }
