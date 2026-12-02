@@ -18,6 +18,7 @@ export interface PlanValues {
   comment: string | null;
   declaration: string | null;
   schedule_task_id: string | null;
+  interval_months?: number | null;
 }
 
 /**
@@ -32,6 +33,8 @@ export async function createPlannedInspection(orgId: string, v: PlanValues): Pro
   );
   const inspection = await insertRow<Inspection>('inspections', orgId, {
     ...v,
+    // Sendes bare når satt, så planlegging virker også før migrasjon 17 er kjørt
+    interval_months: v.interval_months || undefined,
     title: v.title || template.name,
     status: 'planlagt',
     started_at: null,

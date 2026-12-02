@@ -156,6 +156,9 @@ export interface Inspection extends Common {
   planned_year: number | null;
   planned_month: number | null;
   planned_date: string | null;
+  /** Gjentas hver N. måned: neste kontroll planlegges når denne fullføres (migrasjon 17). */
+  interval_months?: number | null;
+  previous_inspection_id?: string | null;
   responsible_id: string | null;
   observer_id: string | null;
   hour_estimate: number | null;

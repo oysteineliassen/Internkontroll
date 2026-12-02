@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
 import { blanksToNull, softDelete } from '../lib/db';
-import { INSPECTION_STATUS, MONTHS, inspectionNumber, plannedLabel } from '../lib/labels';
+import { INSPECTION_STATUS, INTERVALS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
 import { confirmDelete, notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { IconFileTypePdf } from '@tabler/icons-react';
@@ -80,6 +80,7 @@ export function InspectionPage() {
     { key: 'planned_month', label: 'Kontrollmåned', type: 'select', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) },
     { key: 'planned_year', label: 'Kontrollår', type: 'number', min: 2000 },
     { key: 'planned_date', label: 'Kontrolldato', type: 'date' },
+    { key: 'interval_months', label: 'Intervall (neste kontroll planlegges når denne fullføres)', type: 'select', options: INTERVALS, clearable: true },
     { key: 'performed_by', label: 'Utføres av', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'responsible_id', label: 'Ansvarlig', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'observer_id', label: 'Observatør', type: 'select', options: staff, clearable: true, searchable: true },
@@ -102,9 +103,9 @@ export function InspectionPage() {
     <>
       <PageHeader title={`${k.title ?? 'Kontroll'} ${inspectionNumber(k)}`}
         crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: placeLabel(k.installations), to: `/anlegg/${k.installation_id}` }]}
-        subtitle={k.status === 'planlagt'
+        subtitle={(k.status === 'planlagt'
           ? `Planlagt ${plannedLabel(k)} · utføres av ${profileName(profiles.data, k.performed_by)}`
-          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`}
+          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '')}
         actions={<>
           <Badge color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
           <Button variant="default" size="xs" onClick={() => setEditPlan(true)}>Planlegging</Button>
@@ -183,13 +184,15 @@ export function InspectionPage() {
       </Card>
       <MeasurementsCard inspectionId={id} results={rs} />
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
-        initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null }}
+        initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ? String(k.interval_months) : null }}
         onSubmit={async (raw) => {
           const v = blanksToNull(raw);
           await updateRow('inspections', id, {
             title: v.title, planned_month: v.planned_month ? Number(v.planned_month) : null, planned_year: v.planned_year,
             planned_date: v.planned_date, performed_by: v.performed_by, responsible_id: v.responsible_id, observer_id: v.observer_id,
             hour_estimate: v.hour_estimate, is_self_check: Boolean(v.is_self_check), comment: v.comment,
+            // Bare med når satt eller endret, så lagring virker også før migrasjon 17 er kjørt
+            ...(v.interval_months || k.interval_months ? { interval_months: v.interval_months ? Number(v.interval_months) : null } : {}),
           });
           qc.invalidateQueries({ queryKey: ['inspection', id] });
           qc.invalidateQueries({ queryKey: ['inspections'] });

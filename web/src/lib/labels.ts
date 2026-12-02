@@ -79,6 +79,15 @@ export const INSPECTION_STATUS: Record<string, { label: string; color: string }>
   utkast: { label: 'Pågår', color: 'orange' },
   fullfort: { label: 'Fullført', color: 'green' },
 };
+/** Intervall for gjentakende kontroller. */
+export const INTERVALS = [
+  { value: '1', label: 'Hver måned' }, { value: '3', label: 'Hver 3. måned' }, { value: '6', label: 'Hver 6. måned' },
+  { value: '12', label: 'Hvert år (12 mnd)' }, { value: '24', label: 'Hvert 2. år (24 mnd)' }, { value: '36', label: 'Hvert 3. år (36 mnd)' },
+  { value: '60', label: 'Hvert 5. år (60 mnd)' },
+];
+export const intervalLabel = (m: number | null | undefined) =>
+  !m ? null : m === 12 ? 'hvert år' : m % 12 === 0 ? `hvert ${m / 12}. år` : m === 1 ? 'hver måned' : `hver ${m}. mnd`;
+
 export const MONTHS = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
 export const plannedLabel = (k: { planned_month: number | null; planned_year: number | null; planned_date?: string | null }) =>
   k.planned_date ? dayjs(k.planned_date).format('DD.MM.YYYY')

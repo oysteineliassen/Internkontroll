@@ -460,3 +460,52 @@ insert into public.installations (org_id, building_id, discipline, name) values
   ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'elbillading', 'Ladeanlegg garasje');
 select pg_temp.assert(true, 'nytt fag elbillading på anlegg');
 reset role;
+
+-- ============================================================================
+-- Intervall: fullført kontroll med intervall planlegger neste
+-- ============================================================================
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+insert into public.inspections (id, org_id, installation_id, template_id, title, status, started_at, planned_year, planned_month, interval_months, performed_by)
+select 'aaaaaaaa-0000-4000-8000-00000000f1a1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001',
+       t.id, 'Årskontroll', 'utkast', now(), 2026, 11, 12, 'aaaaaaaa-0000-4000-8000-0000000000ee'
+  from public.checklist_templates t where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name like 'FG-790%' order by t.name limit 1;
+insert into public.inspection_forms (org_id, inspection_id, title, kind, data) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f1a1', 'Detektorliste', 'table',
+   '{"rows":[{"id":"r1","values":{"adr":"1.001"},"status":"ok"}]}');
+select pg_temp.assert(not exists (select 1 from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1'),
+                      'intervall: ingen ny kontroll før fullført');
+update public.inspections set status = 'fullfort', completed_at = '2026-12-02T10:00:00Z', client_updated_at = now() + interval '1 minute'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+select pg_temp.assert((select status = 'planlagt' and planned_year = 2027 and planned_month = 11 and interval_months = 12 and started_at is null and title = 'Årskontroll'
+                         from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1'),
+                      'intervall: neste kontroll planlagt november 2027');
+select pg_temp.assert((select count(*) from public.inspection_results r join public.inspections k on k.id = r.inspection_id
+                        where k.previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1')
+                      = (select count(*) from public.checklist_items i join public.inspections k on k.template_id = i.template_id
+                          where k.id = 'aaaaaaaa-0000-4000-8000-00000000f1a1' and i.deleted_at is null) and
+                      (select count(*) from public.inspection_results r join public.inspections k on k.id = r.inspection_id
+                        where k.previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1') > 0,
+                      'intervall: sjekkpunkter fra malen');
+select pg_temp.assert((select f.data->'rows'->0->'values'->>'adr' = '1.001' and f.data->'rows'->0->'status' = 'null'::jsonb
+                         from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
+                        where k.previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1'),
+                      'intervall: vedlegg kopiert med nullstilt status');
+update public.inspections set summary = 'Endret etterpå', client_updated_at = now() + interval '2 minutes'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+select pg_temp.assert((select count(*) from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1') = 1,
+                      'intervall: planlegges bare én gang');
+update public.inspections set deleted_at = now(), client_updated_at = now() + interval '3 minutes'
+ where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+update public.inspections set summary = 'Endret igjen', client_updated_at = now() + interval '4 minutes'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+select pg_temp.assert((select count(*) from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a1') = 1,
+                      'intervall: slettet planlagt kontroll lages ikke på nytt');
+-- Uten planlagt måned: regnes fra fullført-måned
+insert into public.inspections (id, org_id, installation_id, status, started_at, interval_months)
+values ('aaaaaaaa-0000-4000-8000-00000000f1a2', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'utkast', now(), 6);
+update public.inspections set status = 'fullfort', completed_at = '2026-12-02T10:00:00Z', client_updated_at = now() + interval '1 minute'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000f1a2';
+select pg_temp.assert((select planned_year = 2027 and planned_month = 6 from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a2'),
+                      'intervall: 6 mnd fra fullført desember → juni');
+reset role;

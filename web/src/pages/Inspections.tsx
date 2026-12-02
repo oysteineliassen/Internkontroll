@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Grid, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { Button, Card, Checkbox, Chip, Grid, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +13,7 @@ const STRIPE: Record<string, string> = { planlagt: '#8D99AE', utkast: '#EB1846',
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
-import { DISCIPLINES, MONTHS, controlNumber, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { DISCIPLINES, INTERVALS, MONTHS, controlNumber, intervalLabel, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { insertRow } from '../lib/db';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
@@ -40,7 +40,12 @@ export function InspectionsPage() {
   const { scope } = useScope();
   const profiles = useProfiles();
   const inspections = useInspections();
-  const [status, setStatus] = useState('alle');
+  // Statusene som vises (huk av). Standard: pågår og fullført – planlagte må velges.
+  const [shown, setShown] = useState<string[]>(() => {
+    try { const s = JSON.parse(localStorage.getItem('ik.kontroller.vis') ?? 'null'); if (Array.isArray(s)) return s; } catch { /* ignorer */ }
+    return ['utkast', 'fullfort'];
+  });
+  const setShownSaved = (v: string[]) => { setShown(v); try { localStorage.setItem('ik.kontroller.vis', JSON.stringify(v)); } catch { /* ignorer */ } };
   const [creating, setCreating] = useState(false);
   const deviations = useDeviations();
   const devCount = useMemo(() => {
@@ -51,23 +56,24 @@ export function InspectionsPage() {
 
   const rows = useMemo(() => (inspections.data ?? [])
     .filter((k) => inScope(scope, k.installations))
-    .filter((k) => status === 'alle' || (status === 'aktive' ? k.status !== 'fullfort' : k.status === status))
-    // Nyeste først; planlagte faner viser nærmeste først
-    .sort((a, b) => {
-      const soonest = status === 'aktive' || status === 'planlagt';
-      const d = soonest ? whenOf(a).localeCompare(whenOf(b)) : whenOf(b).localeCompare(whenOf(a));
-      return d || (soonest ? (a.number ?? 0) - (b.number ?? 0) : (b.number ?? 0) - (a.number ?? 0));
-    }),
-  [inspections.data, scope, status]);
+    .filter((k) => shown.includes(k.status))
+    // Nyeste først
+    .sort((a, b) => whenOf(b).localeCompare(whenOf(a)) || (b.number ?? 0) - (a.number ?? 0)),
+  [inspections.data, scope, shown]);
+  const countOf = (st: string) => (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status === st).length;
 
   return (
     <>
       <PageHeader title="Kontroller" subtitle="Planlegg kontroller her – teknikeren utfører dem i appen etter synk"
         actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
-      <SegmentedControl mb="md" value={status} onChange={setStatus} data={[
-        { value: 'alle', label: 'Alle' }, { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' },
-        { value: 'utkast', label: 'Pågår' }, { value: 'fullfort', label: 'Fullført' },
-      ]} />
+      <Chip.Group multiple value={shown} onChange={setShownSaved}>
+        <Group gap="xs" mb="md">
+          <Text size="sm" c="dimmed">Vis:</Text>
+          {[['planlagt', 'Planlagt'], ['utkast', 'Pågår'], ['fullfort', 'Fullført']].map(([v, l]) => (
+            <Chip key={v} value={v} variant="outline">{l} ({countOf(v)})</Chip>
+          ))}
+        </Group>
+      </Chip.Group>
       {inspections.isLoading ? <Loading what="kontroller" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={900}>
@@ -81,7 +87,7 @@ export function InspectionsPage() {
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
                     <Table.Td style={{ borderLeft: `4px solid ${STRIPE[k.status] ?? '#8D99AE'}`, maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
-                      <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}</Text>
+                      <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}{k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : ''}</Text>
                     </Table.Td>
                     <Table.Td style={{ maxWidth: 280 }}><PlaceText place={k.installations} /></Table.Td>
                     <Table.Td><InspectionStatusBadge status={k.status} /></Table.Td>
@@ -92,7 +98,7 @@ export function InspectionsPage() {
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Ingen kontroller</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">{shown.length ? 'Ingen kontroller' : 'Huk av hvilke kontroller som skal vises'}</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
@@ -120,7 +126,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
     template_id: null as string | null, title: '', planned_year: now.year(), planned_month: now.month() + 1,
     planned_date: null as string | null, performed_by: userId as string | null, responsible_id: null as string | null,
     observer_id: null as string | null, hour_estimate: null as number | null, is_self_check: false,
-    comment: '', declaration: '', schedule_task_id: null as string | null,
+    comment: '', declaration: '', schedule_task_id: null as string | null, interval_months: null as number | null,
   });
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -223,6 +229,9 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
               <DateInput label="Kontrolldato (valgfri)" valueFormat="DD.MM.YYYY" clearable value={v.planned_date ? dayjs(v.planned_date).toDate() : null}
                 onChange={(d) => setV((s) => ({ ...s, planned_date: d ? dayjs(d).format('YYYY-MM-DD') : null,
                   ...(d ? { planned_year: dayjs(d).year(), planned_month: dayjs(d).month() + 1 } : {}) }))} />
+              <Select label="Intervall" clearable data={INTERVALS} placeholder="Ingen gjentakelse" value={v.interval_months ? String(v.interval_months) : null}
+                onChange={(x) => set('interval_months', x ? Number(x) : null)}
+                description="Neste kontroll planlegges automatisk når denne fullføres" />
               <Checkbox label="Egenkontroll" checked={v.is_self_check} onChange={(e) => set('is_self_check', e.currentTarget.checked)} />
               <Textarea label="Kommentar (til tekniker)" autosize minRows={3} value={v.comment} onChange={(e) => set('comment', e.currentTarget.value)} />
             </Stack>
