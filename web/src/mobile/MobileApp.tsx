@@ -42,7 +42,8 @@ export function MobileApp() {
   }, []);
 
   if (userId === undefined) return <Center h="100dvh"><Loader /></Center>;
-  if (!userId) return <MobileLogin />;
+  // Oppdateringsbanneret vises også på innloggingen, så en ny versjon kan tas i bruk før man logger inn
+  if (!userId) return <><UpdateBanner /><MobileLogin /></>;
 
   return (
     <>
