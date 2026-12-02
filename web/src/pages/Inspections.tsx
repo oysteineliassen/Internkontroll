@@ -40,7 +40,7 @@ export function InspectionsPage() {
   const { scope } = useScope();
   const profiles = useProfiles();
   const inspections = useInspections();
-  const [status, setStatus] = useState('aktive');
+  const [status, setStatus] = useState('alle');
   const [creating, setCreating] = useState(false);
   const deviations = useDeviations();
   const devCount = useMemo(() => {
@@ -52,7 +52,12 @@ export function InspectionsPage() {
   const rows = useMemo(() => (inspections.data ?? [])
     .filter((k) => inScope(scope, k.installations))
     .filter((k) => status === 'alle' || (status === 'aktive' ? k.status !== 'fullfort' : k.status === status))
-    .sort((a, b) => (status === 'fullfort' ? whenOf(b).localeCompare(whenOf(a)) : whenOf(a).localeCompare(whenOf(b)))),
+    // Nyeste først; planlagte faner viser nærmeste først
+    .sort((a, b) => {
+      const soonest = status === 'aktive' || status === 'planlagt';
+      const d = soonest ? whenOf(a).localeCompare(whenOf(b)) : whenOf(b).localeCompare(whenOf(a));
+      return d || (soonest ? (a.number ?? 0) - (b.number ?? 0) : (b.number ?? 0) - (a.number ?? 0));
+    }),
   [inspections.data, scope, status]);
 
   return (
@@ -60,8 +65,8 @@ export function InspectionsPage() {
       <PageHeader title="Kontroller" subtitle="Planlegg kontroller her – teknikeren utfører dem i appen etter synk"
         actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
       <SegmentedControl mb="md" value={status} onChange={setStatus} data={[
-        { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' }, { value: 'utkast', label: 'Pågår' },
-        { value: 'fullfort', label: 'Fullført' }, { value: 'alle', label: 'Alle' },
+        { value: 'alle', label: 'Alle' }, { value: 'aktive', label: 'Planlagt og pågår' }, { value: 'planlagt', label: 'Planlagt' },
+        { value: 'utkast', label: 'Pågår' }, { value: 'fullfort', label: 'Fullført' },
       ]} />
       {inspections.isLoading ? <Loading what="kontroller" /> : (
         <Card withBorder p={0}>
