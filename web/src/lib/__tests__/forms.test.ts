@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dataForNewInspection, displayValue, isFormEmpty, makeKey, rowSummary, templatesFor } from '../forms';
+import { dataForNewInspection, displayValue, isFormEmpty, makeKey, normalizeFlexDate, rowSummary, templatesFor } from '../forms';
 import type { FormTemplate } from '../types';
 
 describe('vedlegg', () => {
@@ -32,5 +32,19 @@ describe('vedlegg', () => {
   it('maler for fag', () => {
     const t = (d: string[], active = true) => ({ disciplines: d, is_active: active }) as FormTemplate;
     expect(templatesFor([t([]), t(['brannalarm']), t(['nodlys']), t(['brannalarm'], false)], 'brannalarm')).toHaveLength(2);
+  });
+});
+
+describe('datofelt: år, måned og år, eller full dato', () => {
+  it('normaliserer', () => {
+    expect(normalizeFlexDate('2023')).toBe('2023');
+    expect(normalizeFlexDate('3.2023')).toBe('03.2023');
+    expect(normalizeFlexDate('03/2023')).toBe('03.2023');
+    expect(normalizeFlexDate('15.3.2023')).toBe('2023-03-15');
+    expect(normalizeFlexDate('15.03.23')).toBe('2023-03-15');
+    expect(normalizeFlexDate('2023-03-15')).toBe('2023-03-15');
+    expect(normalizeFlexDate(' ')).toBe('');
+    expect(normalizeFlexDate('ukjent')).toBe('ukjent');
+    expect(normalizeFlexDate('13.2023')).toBe('13.2023');
   });
 });

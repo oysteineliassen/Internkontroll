@@ -1,15 +1,17 @@
 import {
-  ActionIcon, Anchor, Badge, Button, Card, FileButton, Grid, Group, Menu, Modal, NumberInput, ScrollArea, SegmentedControl,
+  ActionIcon, Anchor, Badge, Button, Card, FileButton, Grid, Group, Menu, Modal, NumberInput, Popover, ScrollArea, SegmentedControl,
   Select, Stack, Table, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
-import { IconCopy, IconFile, IconPaperclip, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react';
+import { DatePicker } from '@mantine/dates';
+import dayjs from 'dayjs';
+import { IconCalendar, IconCopy, IconFile, IconPaperclip, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
-  addFormFromTemplate, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, rowSummary, templatesFor,
+  addFormFromTemplate, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, normalizeFlexDate, rowSummary, templatesFor,
 } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -38,7 +40,7 @@ export function FieldInput({ field, value, onChange, compact }: { field: FormFie
     case 'number':
       return <NumberInput size={size} label={label} decimalSeparator="," hideControls value={value ?? ''} onChange={(v) => onChange(v === '' ? '' : String(v))} />;
     case 'date':
-      return <TextInput size={size} label={label} type="date" value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
+      return <FlexDateInput size={size} label={label} field={field} value={value} onChange={onChange} />;
     case 'select':
       return <Select size={size} label={label} data={field.options ?? []} value={value || null} clearable searchable
         onChange={(v) => onChange(v ?? '')} comboboxProps={{ withinPortal: true }} />;
@@ -48,6 +50,35 @@ export function FieldInput({ field, value, onChange, compact }: { field: FormFie
     default:
       return <TextInput size={size} label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
   }
+}
+
+/** Dato som kan skrives fritt (år, måned og år, eller full dato) eller velges i kalender. */
+function FlexDateInput({ size, label, field, value, onChange }: { size: 'xs' | 'sm'; label?: string; field: FormField; value: string | undefined; onChange: (v: string) => void }) {
+  const shown = displayValue(field, value ?? '');
+  const [text, setText] = useState(shown);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setText(shown); }, [shown]);
+  const commit = (raw: string) => { const v = normalizeFlexDate(raw); setText(displayValue(field, v)); if (v !== (value ?? '')) onChange(v); };
+  const iso = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  // Kalenderen åpner på datoen, eller måneden/året som står i feltet
+  const mm = value?.match(/^(\d{2})\.(\d{4})$/);
+  const start = iso ? dayjs(iso).toDate() : mm ? new Date(Number(mm[2]), Number(mm[1]) - 1, 1) : value && /^\d{4}$/.test(value) ? new Date(Number(value), 0, 1) : undefined;
+  return (
+    <TextInput size={size} label={label} placeholder="åååå, mm.åååå eller dd.mm.åååå" value={text}
+      onChange={(e) => setText(e.currentTarget.value)} onBlur={(e) => commit(e.currentTarget.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget.value); }}
+      rightSection={
+        <Popover opened={open} onChange={setOpen} position="bottom-end" withinPortal shadow="md">
+          <Popover.Target>
+            <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Velg dato i kalender" onClick={() => setOpen((o) => !o)}><IconCalendar size={16} /></ActionIcon>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <DatePicker locale="nb" defaultDate={start} value={iso ? dayjs(iso).toDate() : null}
+              onChange={(d) => { if (d) { const v = dayjs(d).format('YYYY-MM-DD'); onChange(v); setText(displayValue(field, v)); } setOpen(false); }} />
+          </Popover.Dropdown>
+        </Popover>
+      } />
+  );
 }
 
 const STATUS_OPTIONS = [{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }];

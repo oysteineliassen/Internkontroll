@@ -64,6 +64,28 @@ export function rowSummary(columns: FormField[], row: FormRow, max = 3): string 
   return columns.map((c) => row.values[c.key]).filter((v) => v != null && String(v).trim() !== '').slice(0, max).join(' · ') || 'Rad';
 }
 
+/**
+ * Datofelt i vedlegg tar full dato, måned og år, eller bare år:
+ *  «15.3.2023» / «2023-03-15» → «2023-03-15», «3.2023» / «03/2023» → «03.2023», «2023» → «2023».
+ * Annen tekst beholdes som den er.
+ */
+export function normalizeFlexDate(input: string): string {
+  const t = input.trim();
+  if (!t) return '';
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  m = t.match(/^(\d{1,2})[./-](\d{4})$/);
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12) return `${m[1].padStart(2, '0')}.${m[2]}`;
+  if (/^\d{4}$/.test(t)) return t;
+  return t;
+}
+
 /** Visningsverdi for et felt (Ja/Nei, dato). */
 export function displayValue(field: FormField, v: string | null | undefined): string {
   if (v == null || v === '') return '';
