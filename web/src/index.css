@@ -29,3 +29,7 @@
 
 /* Faner på mørk bakgrunn (kontroll i appen): dempet hover, så hvit tekst alltid synes */
 .ik-dark-tabs .mantine-Tabs-tab:hover { background-color: rgba(255, 255, 255, 0.08); }
+
+/* Fanevalg i appens mørke toppfelt: hvit tekst, valgt fane mørk på hvit */
+.ik-seg-label { color: #fff; font-weight: 600; }
+.ik-seg-label[data-active] { color: #2B2D42; }

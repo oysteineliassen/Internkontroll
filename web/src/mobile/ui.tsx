@@ -43,9 +43,9 @@ export function Screen({ top, bottom, children, scrollKey }: { top: ReactNode; b
 }
 
 /** Mørk topplinje (som i Norik). */
-export function DarkHeader({ title, onBack, left, right }: { title: string; onBack?: () => void; left?: ReactNode; right?: ReactNode }) {
+export function DarkHeader({ title, onBack, left, right, transparent }: { title: string; onBack?: () => void; left?: ReactNode; right?: ReactNode; transparent?: boolean }) {
   return (
-    <Group h={56} px={8} gap={6} wrap="nowrap" style={{ background: C.header, color: C.onHeader, paddingTop: 'env(safe-area-inset-top)'}}>
+    <Group h={56} px={8} gap={6} wrap="nowrap" style={{ background: transparent ? 'transparent' : C.header, color: C.onHeader, paddingTop: 'env(safe-area-inset-top)'}}>
       {onBack ? <ActionIcon variant="transparent" c="white" size="lg" onClick={onBack} aria-label="Tilbake"><IconArrowLeft /></ActionIcon> : left}
       <Text fw={600} size="lg" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} pl={onBack || left ? 0 : 8}>{title}</Text>
       {right}
@@ -119,14 +119,15 @@ export function CounterTile({ count, label, icon: Ico, color, onClick }: { count
 
 export function GroupHeader({ title, sub, count, collapsed, onToggle, right }: { title: string; sub?: ReactNode; count?: number; collapsed: boolean; onToggle: () => void; right?: ReactNode }) {
   return (
-    <Group px={12} py={10} gap={8} wrap="nowrap" onClick={onToggle} style={{ background: C.group, borderBottom: `1px solid ${C.line}`, cursor: 'pointer' }}>
-      {collapsed ? <IconChevronDown size={16} color="#5F6B7A" /> : <IconChevronUp size={16} color="#5F6B7A" />}
+    // Avitell-stil: diskret overskrift med store bokstaver på sidebakgrunnen (ikke grå stripe)
+    <Group px={16} pt={14} pb={6} gap={8} wrap="nowrap" onClick={onToggle} style={{ cursor: 'pointer' }}>
       <Box style={{ flex: 1, minWidth: 0 }}>
-        <Text fw={600} size="sm">{title}</Text>
+        <Text fw={700} size="xs" tt="uppercase" c="#5F6B7A" style={{ letterSpacing: 0.6 }} truncate>{title}</Text>
         {sub}
       </Box>
       {count != null && <Text size="xs" c="dimmed">{count}</Text>}
       {right}
+      {collapsed ? <IconChevronDown size={16} color="#8D99AE" /> : <IconChevronUp size={16} color="#8D99AE" />}
     </Group>
   );
 }
@@ -138,6 +139,16 @@ export function Row({ children, onClick, pl = 12 }: { children: ReactNode; onCli
       style={{ background: 'white', borderBottom: `1px solid ${C.line}`, cursor: onClick ? 'pointer' : undefined }}>
       {children}
     </Group>
+  );
+}
+
+/** Kort i lister (startsiden, tiltak): hvit, avrundet, med luft rundt. */
+export function ListCard({ children, onClick }: { children: ReactNode; onClick?: () => void }) {
+  return (
+    <Box mx={12} mb={10} p={12} onClick={onClick}
+      style={{ background: 'white', borderRadius: 14, border: `1px solid ${C.line}`, boxShadow: '0 1px 2px rgba(43,45,66,0.06)', cursor: onClick ? 'pointer' : undefined }}>
+      {children}
+    </Box>
   );
 }
 

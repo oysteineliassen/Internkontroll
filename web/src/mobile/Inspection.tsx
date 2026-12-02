@@ -4,6 +4,7 @@ import {
   IconCircleMinus, IconFileTypePdf, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
+import { QMark } from '../components/QMark';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
@@ -74,16 +75,21 @@ export function InspectionPage() {
   return (
     <Screen scrollKey={`kontroll-${id}`}
       top={<>
-        <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')}
+        <Box style={{ position: 'relative', overflow: 'hidden', background: C.header }}>
+        <QMark style={{ width: 240, height: 240, right: -60, top: -30 }} />
+        <Box style={{ position: 'relative' }}>
+        <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')} transparent
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
-        <Tabs className="ik-dark-tabs" value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: C.header, paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
+        <Tabs className="ik-dark-tabs" value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: 'transparent', paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
           <Tabs.List grow>
             <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
             <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length + docs.length}</Tabs.Tab>
             <Tabs.Tab value="malinger" c={tab === 'malinger' ? 'white' : undefined}>Målinger {measurements.length}</Tabs.Tab>
           </Tabs.List>
         </Tabs>
+        </Box>
+        </Box>
         {searching && <Box bg="white" p={8}><TextInput autoFocus placeholder="Søk i sjekkpunkter" leftSection={<IconSearch size={16} />} value={q} onChange={(e) => setQ(e.currentTarget.value)}
           rightSection={<ActionIcon variant="subtle" onClick={() => { setQ(''); setSearching(false); }}><IconX size={16} /></ActionIcon>} /></Box>}
       </>}
@@ -109,7 +115,7 @@ export function InspectionPage() {
         )}
         <Box bg="white" p={16} style={{ borderBottom: `1px solid ${C.line}` }}>
           <Group justify="space-between"><Text size="xs" c="dimmed" fw={600}>BESVART</Text><Text size="xs" fw={600}>{answered} / {results.length}</Text></Group>
-          <Progress value={results.length ? (answered * 100) / results.length : 0} color={C.ok} size={4} mt={6} />
+          <Progress value={results.length ? (answered * 100) / results.length : 0} color="#388697" size={6} radius="xl" mt={6} bg="#EDF2F4" />
           <Group gap={8} mt={14} wrap="nowrap">
             <CounterTile count={count('avvik')} label="Avvik" icon={IconAlertCircle} color={C.avvik} onClick={() => setShowKind('avvik')} />
             <CounterTile count={count('observasjon')} label="Observasjoner" icon={IconEye} color={C.obs} onClick={() => setShowKind('observasjon')} />
@@ -262,7 +268,7 @@ export function InspectionPage() {
 /** Mørk stripe: forsidebilde, «Kunde / Bygg» og «Fag / Anlegg». */
 export function PlaceStrip({ card, onClick }: { card: NonNullable<ReturnType<typeof useCard>>; onClick: () => void }) {
   return (
-    <Group px={12} py={8} gap={10} wrap="nowrap" onClick={onClick} style={{ background: C.header, cursor: 'pointer' }}>
+    <Group px={12} py={8} gap={10} wrap="nowrap" onClick={onClick} style={{ background: 'transparent', cursor: 'pointer' }}>
       <Thumb attachmentId={card.coverId} size={44} round />
       <Box style={{ flex: 1, minWidth: 0 }}>
         <Text size="sm" fw={600} c="white" truncate>{[card.customer?.name, card.building?.name].filter(Boolean).join(' / ')}</Text>

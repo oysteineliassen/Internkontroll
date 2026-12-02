@@ -1,12 +1,13 @@
-import { ActionIcon, Box, Button, Group, Indicator, Modal, Tabs, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Box, Button, Group, Indicator, Modal, Progress, SegmentedControl, Text, TextInput } from '@mantine/core';
+import { QMark } from '../components/QMark';
 import { IconAlertCircle, IconBuildingFactory2, IconCloudUp, IconLogout, IconMenu2, IconRefresh, IconSearch, IconTool, IconX } from '@tabler/icons-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { useSyncState } from '../offline/sync';
 import { type DeviationCard, type InspectionCard, type OrderCard, useMyCompleted, useMyInspections, useMyOpenDeviations, useMyOrders, useOrgName, usePending, useProfile } from './data';
-import { ActionMenu, BottomBar, C, DarkHeader, Empty, GroupHeader, Row, Screen, Thumb } from './ui';
+import { ActionMenu, BottomBar, C, Empty, GroupHeader, ListCard, Row, Screen, Thumb } from './ui';
 import { useSyncAction } from './useSync';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
@@ -48,15 +49,29 @@ export function HomePage({ userId }: { userId: string }) {
   return (
     <Screen
       top={<>
-        <DarkHeader title={org ?? 'Internkontroll'} left={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => setMenu(true)} aria-label="Meny"><IconMenu2 /></ActionIcon>} />
-        {!utbedrer ? (
-          <Tabs value={active} color={C.header} onChange={(v) => { setTab(v ?? 'kontroller'); sessionStorage.setItem('m.tab', v ?? 'kontroller'); }} bg="white">
-            <Tabs.List grow>
-              <Tabs.Tab value="kontroller" fw={600}>Kontroller {inspections.length}</Tabs.Tab>
-              <Tabs.Tab value="tiltak" fw={600}>Tiltak {deviations.length + openOrders}</Tabs.Tab>
-            </Tabs.List>
-          </Tabs>
-        ) : <Box bg="white" p={12}><Text fw={600}>Mine ordre og avvik</Text></Box>}
+        {/* Toppfelt i Avitell-profilen: Dyp blå med svak Q, hilsen, oppsummering og synkstatus */}
+        <Box style={{ background: C.header, color: 'white', position: 'relative', overflow: 'hidden', paddingTop: 'env(safe-area-inset-top)' }}>
+          <QMark style={{ width: 230, height: 230, right: -50, top: -40 }} />
+          <Group h={52} px={8} gap={6} wrap="nowrap" style={{ position: 'relative' }}>
+            <ActionIcon variant="transparent" c="white" size="lg" onClick={() => setMenu(true)} aria-label="Meny"><IconMenu2 /></ActionIcon>
+            <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={24} height={24} style={{ borderRadius: 4, display: 'block' }} />
+            <Text fw={600} size="sm" c={C.onHeaderDim} style={{ flex: 1 }} truncate>{org ?? 'Internkontroll'}</Text>
+          </Group>
+          <Box px={16} pb={14} style={{ position: 'relative' }}>
+            <Text fw={700} fz={24} lh={1.2}>Hei{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}</Text>
+            <Text size="sm" c={C.onHeaderDim} mt={2}>
+              {utbedrer ? `${openOrders} ${openOrders === 1 ? 'ordre' : 'ordre'} · ${deviations.length} avvik`
+                : `${inspections.length} ${inspections.length === 1 ? 'kontroll' : 'kontroller'} · ${deviations.length + openOrders} tiltak`}
+              {pending?.lastOk?.finishedAt ? ` · synket ${fmtDateTime(pending.lastOk.finishedAt)}` : ''}
+            </Text>
+            {!utbedrer && (
+              <SegmentedControl mt={12} fullWidth radius="xl" value={active} onChange={(v) => { setTab(v); sessionStorage.setItem('m.tab', v); }}
+                data={[{ value: 'kontroller', label: `Kontroller ${inspections.length}` }, { value: 'tiltak', label: `Tiltak ${deviations.length + openOrders}` }]}
+                styles={{ root: { background: 'rgba(255,255,255,0.10)' }, indicator: { background: 'white' } }}
+                classNames={{ label: 'ik-seg-label' }} />
+            )}
+          </Box>
+        </Box>
         {(pending?.overridden ?? 0) > 0 && (
           <Group px={12} py={8} gap={8} wrap="nowrap" style={{ background: '#FDECEC', borderBottom: '1px solid #f3b4b4' }}>
             <Text size="sm" c="#7a1010" style={{ flex: 1 }}><b>{pending!.overridden} {pending!.overridden === 1 ? 'endring' : 'endringer'} ble overstyrt</b> av noen andre</Text>
@@ -144,6 +159,10 @@ export function HomePage({ userId }: { userId: string }) {
   );
 }
 
+export function Pill({ children, color = '#4c4f6a', bg = '#EDF2F4' }: { children: ReactNode; color?: string; bg?: string }) {
+  return <Text span size="xs" fw={600} px={8} py={2} style={{ borderRadius: 10, background: bg, color, whiteSpace: 'nowrap' }}>{children}</Text>;
+}
+
 function InspectionList({ list, empty, onOpen }: { list: InspectionCard[]; empty: string; onOpen: (id: string) => void }) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   if (list.length === 0) return <Empty>{empty}</Empty>;
@@ -152,32 +171,40 @@ function InspectionList({ list, empty, onOpen }: { list: InspectionCard[]; empty
     const k = c.customer?.name ?? 'Uten kunde';
     groups.set(k, [...(groups.get(k) ?? []), c]);
   }
-  return <>{[...groups].map(([name, cards]) => (
+  return <Box pb={8}>{[...groups].map(([name, cards]) => (
     <Box key={name}>
-      <GroupHeader title={name} count={cards.length} collapsed={collapsed.includes(name)}
-        onToggle={() => setCollapsed((c) => (c.includes(name) ? c.filter((x) => x !== name) : [...c, name]))} />
+      <Group px={16} pt={14} pb={6} gap={6} onClick={() => setCollapsed((c) => (c.includes(name) ? c.filter((x) => x !== name) : [...c, name]))} style={{ cursor: 'pointer' }}>
+        <Text size="xs" fw={700} tt="uppercase" c="#5F6B7A" style={{ letterSpacing: 0.6, flex: 1 }} truncate>{name}</Text>
+        <Text size="xs" c="dimmed">{collapsed.includes(name) ? `${cards.length} skjult` : cards.length}</Text>
+      </Group>
       {!collapsed.includes(name) && cards.map((c) => {
         const i = c.inspection;
         const pct = c.total ? Math.floor((c.answered * 100) / c.total) : 0;
         const nr = controlNumber(i);
         return (
-          <Row key={i.id} onClick={() => onOpen(i.id)}>
-            <Thumb attachmentId={c.coverId} />
-            <Box style={{ flex: 1, minWidth: 0 }}>
-              <Text fw={600} lineClamp={2}>{[nr !== '–' ? nr : null, i.title ?? disciplineLabel(c.installation?.discipline ?? '')].filter(Boolean).join(' ')}</Text>
-              <Text size="sm" c="dimmed" fs="italic" truncate>{c.building?.name ?? c.installation?.name}</Text>
-              <Group gap={10}>
-                <Text size="xs" c="dimmed">{i.status === 'planlagt' ? 'Planlagt' : `${pct}% ferdig`}</Text>
-                {shortPlanned(i) && <Text size="xs" c="dimmed">{shortPlanned(i)}</Text>}
-                {c.openDeviations > 0 && <Group gap={2}><IconAlertCircle size={13} color={C.avvik} /><Text size="xs" c={C.avvik}>{c.openDeviations}</Text></Group>}
-                {i._dirty === 1 && <Text size="xs" c="orange">Ikke synket</Text>}
-              </Group>
-            </Box>
-          </Row>
+          <ListCard key={i.id} onClick={() => onOpen(i.id)}>
+            <Group gap={12} wrap="nowrap" align="flex-start">
+              <Thumb attachmentId={c.coverId} />
+              <Box style={{ flex: 1, minWidth: 0 }}>
+                <Text fw={700} lineClamp={2} lh={1.25}>{i.title ?? disciplineLabel(c.installation?.discipline ?? '')}</Text>
+                <Text size="sm" c="dimmed" truncate>{c.building?.name ?? c.installation?.name}</Text>
+                <Group gap={6} mt={6}>
+                  {nr !== '–' && <Pill>{nr}</Pill>}
+                  {shortPlanned(i) && <Pill>{shortPlanned(i)}</Pill>}
+                  {c.openDeviations > 0 && <Pill color={C.avvik} bg="#FDECEC"><IconAlertCircle size={12} style={{ marginRight: 3, verticalAlign: -1 }} />{c.openDeviations} avvik</Pill>}
+                  {i._dirty === 1 && <Pill color="#8a5a00" bg="#FFF3D6">Ikke synket</Pill>}
+                </Group>
+              </Box>
+            </Group>
+            <Group gap={8} mt={10} wrap="nowrap">
+              <Progress value={i.status === 'planlagt' ? 0 : pct} color="#388697" size={6} radius="xl" style={{ flex: 1 }} bg="#EDF2F4" />
+              <Text size="xs" fw={600} c={i.status === 'planlagt' ? 'dimmed' : '#2B6B78'} w={82} ta="right">{i.status === 'planlagt' ? 'Ikke startet' : `${c.answered} av ${c.total}`}</Text>
+            </Group>
+          </ListCard>
         );
       })}
     </Box>
-  ))}</>;
+  ))}</Box>;
 }
 
 function MeasuresList({ orders, deviations, empty, onOrder, onDeviation }: {
@@ -196,17 +223,20 @@ function MeasuresList({ orders, deviations, empty, onOrder, onDeviation }: {
     {orders.length > 0 && <>
       <GroupHeader title="Ordre" count={orders.length} collapsed={collapsed.includes('#o')} onToggle={() => toggle('#o')} />
       {!collapsed.includes('#o') && orders.map((o) => (
-        <Row key={o.order.id} onClick={() => onOrder(o.order.id)}>
-          <Box w={40} h={40} style={{ flex: 'none', borderRadius: 8, background: C.header, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconTool size={20} color="white" /></Box>
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            <Text fw={600} lineClamp={2}>O-{o.order.number ?? 'ny'} {o.order.title}</Text>
-            {(o.customer || o.building) && <Text size="sm" c="dimmed" fs="italic" truncate>{[o.customer?.name, o.building?.name].filter(Boolean).join(' / ')}</Text>}
-            <Group gap={10}>
-              <Text size="xs" c={o.order.status === 'lukket' ? 'dimmed' : C.avvik}>{o.order.status === 'lukket' ? 'Lukket' : `${o.open} av ${o.total} åpne`}</Text>
-              {o.order.due_date && <Text size="xs" c="dimmed">Frist {fmtDate(o.order.due_date)}</Text>}
-            </Group>
-          </Box>
-        </Row>
+        <ListCard key={o.order.id} onClick={() => onOrder(o.order.id)}>
+          <Group gap={12} wrap="nowrap" align="flex-start">
+            <Box w={44} h={44} style={{ flex: 'none', borderRadius: 10, background: C.header, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconTool size={22} color="white" /></Box>
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={700} lineClamp={2} lh={1.25}>{o.order.title}</Text>
+              {(o.customer || o.building) && <Text size="sm" c="dimmed" truncate>{[o.customer?.name, o.building?.name].filter(Boolean).join(' · ')}</Text>}
+              <Group gap={6} mt={6}>
+                <Pill>O-{o.order.number ?? 'ny'}</Pill>
+                {o.order.status === 'lukket' ? <Pill>Lukket</Pill> : <Pill color={C.avvik} bg="#FDECEC">{o.open} av {o.total} åpne</Pill>}
+                {o.order.due_date && <Pill>Frist {fmtDate(o.order.due_date)}</Pill>}
+              </Group>
+            </Box>
+          </Group>
+        </ListCard>
       ))}
     </>}
     {[...groups].map(([place, list]) => (
@@ -220,14 +250,24 @@ function MeasuresList({ orders, deviations, empty, onOrder, onDeviation }: {
 
 export function DeviationRow({ d, onClick }: { d: DeviationCard; onClick: () => void }) {
   const cat = CATEGORIES.find((c) => c.value === categoryOf(d.deviation));
+  const sev = categoryOf(d.deviation);
+  const dot = sev === '3' ? C.avvik : sev === '2' ? '#E8590C' : sev === '1' ? '#E0A800' : '#8D99AE';
   return (
-    <Row onClick={onClick}>
-      <Box style={{ flex: 1, minWidth: 0 }}>
-        <Text fw={500} lineClamp={2}>{d.deviation.number != null ? `#${d.deviation.number} ` : ''}{d.deviation.title}</Text>
-        <Text size="xs" c="dimmed">{[d.installation?.name, cat?.label, statusLabel(d.deviation.status)].filter(Boolean).join(' · ')}</Text>
-      </Box>
-      {d.deviation._dirty === 1 && <Text size="xs" c="orange">Ikke synket</Text>}
-    </Row>
+    <ListCard onClick={onClick}>
+      <Group gap={10} wrap="nowrap" align="flex-start">
+        <Box mt={6} w={10} h={10} style={{ flex: 'none', borderRadius: 5, background: dot }} />
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <Text fw={600} lineClamp={2} lh={1.3}>{d.deviation.title}</Text>
+          <Group gap={6} mt={6}>
+            {d.deviation.number != null && <Pill>#{d.deviation.number}</Pill>}
+            {cat && <Pill>{cat.label}</Pill>}
+            <Pill>{statusLabel(d.deviation.status)}</Pill>
+            {d.deviation._dirty === 1 && <Pill color="#8a5a00" bg="#FFF3D6">Ikke synket</Pill>}
+          </Group>
+          {d.installation?.name && <Text size="xs" c="dimmed" mt={4} truncate>{d.installation.name}</Text>}
+        </Box>
+      </Group>
+    </ListCard>
   );
 }
 
