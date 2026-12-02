@@ -2,13 +2,17 @@ import { Button, Checkbox, Group, Modal, NumberInput, Select, Stack, TextInput, 
 import { DateInput } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
+import { addressPatch, companyPatch } from '../lib/lookup';
+import { LookupInput } from './LookupInput';
 
 export type Field =
   | { key: string; label: string; type: 'text' | 'textarea'; required?: boolean; placeholder?: string; description?: string }
   | { key: string; label: string; type: 'number'; required?: boolean; min?: number; decimal?: boolean; description?: string }
   | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; required?: boolean; clearable?: boolean; searchable?: boolean; description?: string }
   | { key: string; label: string; type: 'date'; required?: boolean; description?: string }
-  | { key: string; label: string; type: 'checkbox'; description?: string };
+  | { key: string; label: string; type: 'checkbox'; description?: string }
+  /** Søk mens man skriver: firma (Brønnøysund) fyller navn/org.nr/fakturaadresse, adresse (Kartverket) fyller adresse/postnr/sted/gnr-bnr. */
+  | { key: string; label: string; type: 'lookup'; lookup: 'company' | 'address'; required?: boolean; description?: string; placeholder?: string };
 
 type Values = Record<string, unknown>;
 
@@ -77,6 +81,12 @@ export function FormModal({
               return <DateInput key={f.key} label={f.label} required={f.required} valueFormat="DD.MM.YYYY" clearable description={f.description}
                 value={v ? dayjs(v as string).toDate() : null}
                 onChange={(d) => set(f.key, d ? dayjs(d).format('YYYY-MM-DD') : null)} />;
+            case 'lookup':
+              return f.lookup === 'company'
+                ? <LookupInput key={f.key} kind="company" label={f.label} required={f.required} description={f.description} placeholder={f.placeholder}
+                    value={(v as string) ?? ''} onChange={(x) => set(f.key, x)} onPick={(c) => setValues((s) => ({ ...s, ...companyPatch(c) }))} />
+                : <LookupInput key={f.key} kind="address" label={f.label} required={f.required} description={f.description} placeholder={f.placeholder}
+                    value={(v as string) ?? ''} onChange={(x) => set(f.key, x)} onPick={(a) => setValues((s) => ({ ...s, ...addressPatch(a, s) }))} />;
             case 'checkbox':
               return <Checkbox key={f.key} label={f.label} description={f.description}
                 checked={Boolean(v)} onChange={(e) => set(f.key, e.currentTarget.checked)} />;

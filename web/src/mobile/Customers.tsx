@@ -1,6 +1,8 @@
 import { ActionIcon, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconAlertCircle, IconCamera, IconChevronRight, IconPencil, IconPlayerPlay, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useState } from 'react';
+import { LookupInput } from '../components/LookupInput';
+import { addressPatch, companyPatch } from '../lib/lookup';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DISCIPLINES, disciplineLabel, controlNumber, INSPECTION_STATUS } from '../lib/labels';
 import type { Building, ChecklistTemplate, Customer, Deviation, Inspection, Installation } from '../lib/types';
@@ -12,7 +14,7 @@ import { notifyError } from './util';
 import { localDb } from '../offline/localdb';
 import { useLiveQuery } from 'dexie-react-hooks';
 
-type FieldDef = { key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'discipline'; required?: boolean };
+type FieldDef = { key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'discipline' | 'company' | 'address'; required?: boolean };
 
 /** Enkel redigering i modal (kunde, bygg, anlegg). */
 function EditModal({ opened, title, fields, initial, onClose, onSave }: {
@@ -30,6 +32,12 @@ function EditModal({ opened, title, fields, initial, onClose, onSave }: {
           ? <Textarea key={f.key} label={f.label} autosize minRows={2} value={(v[f.key] as string) ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.currentTarget.value })} />
           : f.type === 'number'
             ? <NumberInput key={f.key} label={f.label} hideControls value={(v[f.key] as number) ?? ''} onChange={(x) => setV({ ...v, [f.key]: x === '' ? null : Number(x) })} />
+            : f.type === 'company' || f.type === 'address'
+              ? (f.type === 'company'
+                ? <LookupInput key={f.key} kind="company" label={f.label} required={f.required} value={(v[f.key] as string) ?? ''}
+                    onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onPick={(c) => setV((s) => ({ ...s, ...companyPatch(c) }))} />
+                : <LookupInput key={f.key} kind="address" label={f.label} required={f.required} value={(v[f.key] as string) ?? ''}
+                    onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onPick={(a) => setV((s) => ({ ...s, ...addressPatch(a, s) }))} />)
             : f.type === 'discipline'
               ? <Select key={f.key} label={f.label} allowDeselect={false} data={DISCIPLINES} value={(v[f.key] as string) ?? null} onChange={(x) => setV({ ...v, [f.key]: x })} comboboxProps={{ withinPortal: true }} />
               : <TextInput key={f.key} label={f.label} required={f.required} value={(v[f.key] as string) ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.currentTarget.value })} />)}
@@ -52,11 +60,11 @@ function EditModal({ opened, title, fields, initial, onClose, onSave }: {
 }
 
 const CUSTOMER_FIELDS: FieldDef[] = [
-  { key: 'name', label: 'Navn', required: true }, { key: 'org_no', label: 'Org.nr' }, { key: 'contact_name', label: 'Kontaktperson' },
+  { key: 'name', label: 'Navn', required: true, type: 'company' }, { key: 'org_no', label: 'Org.nr' }, { key: 'contact_name', label: 'Kontaktperson' },
   { key: 'contact_phone', label: 'Telefon' }, { key: 'contact_email', label: 'E-post' }, { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const BUILDING_FIELDS: FieldDef[] = [
-  { key: 'name', label: 'Navn', required: true }, { key: 'address', label: 'Adresse' }, { key: 'postal_code', label: 'Postnr' },
+  { key: 'name', label: 'Navn', required: true }, { key: 'address', label: 'Adresse', type: 'address' }, { key: 'postal_code', label: 'Postnr' },
   { key: 'city', label: 'Sted' }, { key: 'gnr_bnr', label: 'Gnr/bnr' }, { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const INSTALLATION_FIELDS: FieldDef[] = [

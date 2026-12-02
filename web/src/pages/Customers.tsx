@@ -51,7 +51,7 @@ function useInstallationHistory(id: string, deviations: Deviation[] | undefined,
 }
 
 const customerFields: Field[] = [
-  { key: 'name', label: 'Navn', type: 'text', required: true },
+  { key: 'name', label: 'Navn', type: 'lookup', lookup: 'company', required: true, placeholder: 'Skriv firmanavn eller org.nr' },
   { key: 'org_no', label: 'Org.nr', type: 'text' },
   { key: 'contact_name', label: 'Kontaktperson', type: 'text' },
   { key: 'contact_phone', label: 'Telefon', type: 'text' },
@@ -61,7 +61,7 @@ const customerFields: Field[] = [
 ];
 const buildingFields: Field[] = [
   { key: 'name', label: 'Navn', type: 'text', required: true },
-  { key: 'address', label: 'Adresse', type: 'text' },
+  { key: 'address', label: 'Adresse', type: 'lookup', lookup: 'address', placeholder: 'Skriv adresse, f.eks. Storgata 1 Oslo' },
   { key: 'postal_code', label: 'Postnr', type: 'text' },
   { key: 'city', label: 'Poststed', type: 'text' },
   { key: 'gnr_bnr', label: 'Gnr/bnr', type: 'text' },
