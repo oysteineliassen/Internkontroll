@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { IntervalInput } from '../components/IntervalInput';
 import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useDeviations } from './Deviations';
 
@@ -13,7 +14,7 @@ const STRIPE: Record<string, string> = { planlagt: '#8D99AE', utkast: '#EB1846',
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
-import { DISCIPLINES, INTERVALS, MONTHS, controlNumber, intervalLabel, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
+import { DISCIPLINES, MONTHS, controlNumber, intervalLabel, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { insertRow } from '../lib/db';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
@@ -153,8 +154,15 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
       notifyOk('Anlegget er opprettet');
     } catch (e) { notifyError(e); }
   }
-  const tplOptions = (templates.data ?? []).filter((t) => t.is_active && (!inst || t.discipline === inst.discipline))
-    .map((t) => ({ value: t.id, label: t.name }));
+  // Maler for anleggets fag øverst; alle andre aktive maler kan også velges
+  const activeTpl = (templates.data ?? []).filter((t) => t.is_active);
+  const tplOptions = activeTpl.filter((t) => !inst || t.discipline === inst.discipline).map((t) => ({ value: t.id, label: t.name }));
+  const otherTpl = inst ? activeTpl.filter((t) => t.discipline !== inst.discipline)
+    .sort((a, b) => disciplineLabel(a.discipline).localeCompare(disciplineLabel(b.discipline), 'nb') || a.name.localeCompare(b.name, 'nb'))
+    .map((t) => ({ value: t.id, label: `${t.name} (${disciplineLabel(t.discipline)})` })) : [];
+  const tplData = inst && otherTpl.length
+    ? [...(tplOptions.length ? [{ group: `Maler for ${disciplineLabel(inst.discipline).toLowerCase()}`, items: tplOptions }] : []), { group: 'Andre maler', items: otherTpl }]
+    : tplOptions;
   const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const tasks = (schedule.data ?? []).filter((t) => t.installation_id === v.installation_id && t.active)
     .map((t) => ({ value: t.id, label: `${t.title} (forfall ${fmtDate(t.next_due)})` }));
@@ -215,8 +223,8 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
                 <Text size="sm" c="dimmed">Ingen anlegg funnet. Opprett anlegg under bygget (Kunder → kunde → bygg → «Nytt anlegg»), eller velg et bygg i kundelisten til venstre.</Text>
               )}
             </>}
-        <Select label="Kontrollmal" required data={tplOptions} value={v.template_id} onChange={(x) => set('template_id', x)}
-          disabled={!v.installation_id} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)}` : undefined} />
+        <Select label="Kontrollmal" required searchable data={tplData} value={v.template_id} onChange={(x) => set('template_id', x)}
+          disabled={!v.installation_id} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)} – velg blant andre maler` : undefined} />
         <Grid>
           <Grid.Col span={{ base: 12, sm: 6 }}>
             <Stack gap="sm">
@@ -229,9 +237,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
               <DateInput label="Kontrolldato (valgfri)" valueFormat="DD.MM.YYYY" clearable value={v.planned_date ? dayjs(v.planned_date).toDate() : null}
                 onChange={(d) => setV((s) => ({ ...s, planned_date: d ? dayjs(d).format('YYYY-MM-DD') : null,
                   ...(d ? { planned_year: dayjs(d).year(), planned_month: dayjs(d).month() + 1 } : {}) }))} />
-              <Select label="Intervall" clearable data={INTERVALS} placeholder="Ingen gjentakelse" value={v.interval_months ? String(v.interval_months) : null}
-                onChange={(x) => set('interval_months', x ? Number(x) : null)}
-                description="Neste kontroll planlegges automatisk når denne fullføres" />
+              <IntervalInput value={v.interval_months} onChange={(x) => set('interval_months', x)} />
               <Checkbox label="Egenkontroll" checked={v.is_self_check} onChange={(e) => set('is_self_check', e.currentTarget.checked)} />
               <Textarea label="Kommentar (til tekniker)" autosize minRows={3} value={v.comment} onChange={(e) => set('comment', e.currentTarget.value)} />
             </Stack>

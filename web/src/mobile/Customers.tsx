@@ -165,7 +165,11 @@ export function InstallationPage() {
   const inst = useRow<Installation>('installations', id);
   const inspections = useRows<Inspection>('inspections', 'installation_id', id, (a, b) => String(b.started_at ?? b.created_at ?? '').localeCompare(String(a.started_at ?? a.created_at ?? ''))) ?? [];
   const deviations = (useRows<Deviation>('deviations', 'installation_id', id) ?? []).filter((d) => d.status !== 'lukket');
-  const templates = (useTable<ChecklistTemplate>('checklist_templates') ?? []).filter((t) => t.is_active && t.discipline === inst?.discipline);
+  const allTemplates = (useTable<ChecklistTemplate>('checklist_templates') ?? []).filter((t) => t.is_active);
+  const templates = allTemplates.filter((t) => t.discipline === inst?.discipline);
+  const otherTemplates = allTemplates.filter((t) => t.discipline !== inst?.discipline)
+    .sort((a, b) => disciplineLabel(a.discipline).localeCompare(disciplineLabel(b.discipline), 'nb') || a.name.localeCompare(b.name, 'nb'));
+  const [showOther, setShowOther] = useState(false);
   const [starting, setStarting] = useState(false);
   const [editing, setEditing] = useState(false);
   const history = useInstallationHistory(id);
@@ -208,7 +212,15 @@ export function InstallationPage() {
               {t.name}
             </Button>
           ))}
-          {templates.length === 0 && <Text size="sm">Ingen aktive maler for {disciplineLabel(inst.discipline)}. Synkroniser, eller be admin opprette en.</Text>}
+          {templates.length === 0 && <Text size="sm">Ingen aktive maler for {disciplineLabel(inst.discipline)}.</Text>}
+          {otherTemplates.length > 0 && (showOther ? <>
+            <Text size="xs" fw={700} c="dimmed" mt="sm" tt="uppercase">Andre maler</Text>
+            {otherTemplates.map((t) => (
+              <Button key={t.id} variant="subtle" color="gray" justify="flex-start" onClick={() => { setStarting(false); startInspection(id, t.id).then((k) => nav(`/m/kontroll/${k}`)).catch(notifyError); }}>
+                {t.name} ({disciplineLabel(t.discipline)})
+              </Button>
+            ))}
+          </> : <Button variant="default" mt="sm" onClick={() => setShowOther(true)}>Vis alle maler ({otherTemplates.length})</Button>)}
         </Stack>
       </Modal>
       <EditModal opened={editing} title="Endre anlegg" fields={INSTALLATION_FIELDS} initial={inst as unknown as Record<string, unknown>} onClose={() => setEditing(false)}

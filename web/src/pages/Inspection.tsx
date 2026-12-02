@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
 import { blanksToNull, softDelete } from '../lib/db';
-import { INSPECTION_STATUS, INTERVALS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
+import { INSPECTION_STATUS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
 import { confirmDelete, notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { IconFileTypePdf } from '@tabler/icons-react';
@@ -80,7 +80,7 @@ export function InspectionPage() {
     { key: 'planned_month', label: 'Kontrollmåned', type: 'select', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) },
     { key: 'planned_year', label: 'Kontrollår', type: 'number', min: 2000 },
     { key: 'planned_date', label: 'Kontrolldato', type: 'date' },
-    { key: 'interval_months', label: 'Intervall (neste kontroll planlegges når denne fullføres)', type: 'select', options: INTERVALS, clearable: true },
+    { key: 'interval_months', label: 'Intervall (måneder)', type: 'number', min: 1, description: 'F.eks. 12 = hvert år. Tom = ingen gjentakelse. Neste kontroll planlegges når denne fullføres.' },
     { key: 'performed_by', label: 'Utføres av', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'responsible_id', label: 'Ansvarlig', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'observer_id', label: 'Observatør', type: 'select', options: staff, clearable: true, searchable: true },
@@ -184,7 +184,7 @@ export function InspectionPage() {
       </Card>
       <MeasurementsCard inspectionId={id} results={rs} />
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
-        initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ? String(k.interval_months) : null }}
+        initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ?? null }}
         onSubmit={async (raw) => {
           const v = blanksToNull(raw);
           await updateRow('inspections', id, {
@@ -192,7 +192,7 @@ export function InspectionPage() {
             planned_date: v.planned_date, performed_by: v.performed_by, responsible_id: v.responsible_id, observer_id: v.observer_id,
             hour_estimate: v.hour_estimate, is_self_check: Boolean(v.is_self_check), comment: v.comment,
             // Bare med når satt eller endret, så lagring virker også før migrasjon 17 er kjørt
-            ...(v.interval_months || k.interval_months ? { interval_months: v.interval_months ? Number(v.interval_months) : null } : {}),
+            ...(v.interval_months || k.interval_months ? { interval_months: v.interval_months ? Math.min(120, Math.max(1, Math.round(Number(v.interval_months)))) : null } : {}),
           });
           qc.invalidateQueries({ queryKey: ['inspection', id] });
           qc.invalidateQueries({ queryKey: ['inspections'] });
