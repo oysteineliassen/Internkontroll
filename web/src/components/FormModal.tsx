@@ -72,7 +72,7 @@ export function FormModal({
                 value={(v as string) ?? ''} onChange={(e) => set(f.key, e.currentTarget.value)} />;
             case 'number':
               return <NumberInput key={f.key} label={f.label} required={f.required} min={f.min} description={f.description}
-                decimalScale={f.decimal ? 4 : 0} decimalSeparator="," thousandSeparator=" "
+                decimalScale={f.decimal ? 4 : 0} decimalSeparator=","
                 value={(v as number | null) ?? ''} onChange={(n) => set(f.key, n === '' ? null : Number(n))} />;
             case 'select':
               return <Select key={f.key} label={f.label} required={f.required} data={f.options} description={f.description}
