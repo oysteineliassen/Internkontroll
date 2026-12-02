@@ -509,3 +509,21 @@ update public.inspections set status = 'fullfort', completed_at = '2026-12-02T10
 select pg_temp.assert((select planned_year = 2027 and planned_month = 6 from public.inspections where previous_inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1a2'),
                       'intervall: 6 mnd fra fullført desember → juni');
 reset role;
+
+-- ============================================================================
+-- Brannalarmsentral: GSM-nummer etter Alarmsender, Batteridato etter Antall batterier
+-- ============================================================================
+select pg_temp.assert((select array_agg(e->>'key' order by i) from public.form_templates t,
+                         jsonb_array_elements(t.definition->'fields') with ordinality x(e, i)
+                        where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral')::text
+                      like '%alarmsender,alarmsender_gsm,alarmsender_plassering%antall_batteri,batteridato,kategori%',
+                      'brannsentral: nye felt på riktig plass i malen');
+select pg_temp.assert((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')
+                      = public.ik_brannsentral_fields((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')),
+                      'brannsentral: kjøres to ganger uten å legge til dobbelt');
+select pg_temp.assert(public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"key":"kommentar"}]}')->'fields'->>2 is not null
+                      and (public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"key":"kommentar"}]}')->'fields'->3->>'key') = 'kommentar',
+                      'brannsentral: uten anker legges feltene før kommentar');
+insert into public.organizations (id, name) values ('dddddddd-0000-4000-8000-000000000000', 'Org D');
+select pg_temp.assert((select definition::text like '%batteridato%' from public.form_templates where org_id = 'dddddddd-0000-4000-8000-000000000000' and name = 'Brannalarmsentral'),
+                      'brannsentral: ny organisasjon får feltene');
