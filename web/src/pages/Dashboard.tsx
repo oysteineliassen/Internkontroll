@@ -1,4 +1,4 @@
-import { Anchor, Badge, Card, Grid, Group, Image, Loader, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Card, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -13,7 +13,7 @@ import { useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
-import { categoryOf, controlNumber, devNumber, disciplineLabel, fmtDate, orderNumber, fmtMoney, isOverdue } from '../lib/labels';
+import { categoryOf, plannedLabel, controlNumber, devNumber, disciplineLabel, fmtDate, orderNumber, fmtMoney, isOverdue } from '../lib/labels';
 import { placeLabel, profileName, q, useInstallationsWithPlace, useProfiles } from '../lib/queries';
 import { inScope, scopeLink, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -156,9 +156,30 @@ function BuildingHero({ id }: { id: string }) {
   const b = building.data;
   if (!b) return <Loader size="sm" mb="md" />;
   const insts = (installations.data ?? []).filter((i) => i.building_id === id);
-  const openFor = (instId: string) => (deviations.data ?? []).filter((d) => d.installation_id === instId && d.status !== 'lukket').length;
-  const next = (schedule.data ?? []).filter((t) => t.active && t.next_due && insts.some((i) => i.id === t.installation_id))
-    .map((t) => t.next_due!).sort()[0];
+  const openDevs = (instId: string) => (deviations.data ?? []).filter((d) => d.installation_id === instId && d.status !== 'lukket' && d.kind !== 'observasjon' && d.kind !== 'anbefaling');
+  // Anlegg med åpne avvik først (mest alvorlige øverst); resten bak «Alle anlegg»
+  const RANK: Record<string, number> = { '3': 0, '2': 1, '1': 2, annet: 3 };
+  const withDevs = insts.map((i) => {
+    const ds = openDevs(i.id);
+    const worst = ds.map((d) => categoryOf(d)).sort((a, b) => (RANK[a] ?? 9) - (RANK[b] ?? 9))[0];
+    return { inst: i, count: ds.length, worst };
+  }).filter((x) => x.count > 0).sort((a, b) => (RANK[a.worst] ?? 9) - (RANK[b.worst] ?? 9) || b.count - a.count);
+  const DOT: Record<string, string> = { '3': 'var(--mantine-color-red-6)', '2': 'var(--mantine-color-orange-6)', '1': 'var(--mantine-color-yellow-6)', annet: 'var(--mantine-color-gray-5)' };
+  const SHOW = 4;
+  // Anleggsnavn, med fag bare når navnet ikke allerede sier det
+  const instName = (i: (typeof insts)[number]) => {
+    const fag = disciplineLabel(i.discipline);
+    return i.name.toLowerCase().includes(fag.toLowerCase()) ? i.name : `${i.name} · ${fag}`;
+  };
+  const pick = (i: (typeof insts)[number]) => setScope({ kind: 'installation', id: i.id, label: `${c?.name ?? ''} › ${b!.name} › ${i.name}` });
+  // Neste kontroll: årshjul og planlagte kontroller
+  const nextCandidates = [
+    ...(schedule.data ?? []).filter((t) => t.active && t.next_due && insts.some((i) => i.id === t.installation_id))
+      .map((t) => ({ key: t.next_due!, label: fmtDate(t.next_due) })),
+    ...(inspections.data ?? []).filter((k) => k.status === 'planlagt' && k.deleted_at == null && insts.some((i) => i.id === k.installation_id))
+      .map((k) => ({ key: k.planned_date ?? (k.planned_year ? `${k.planned_year}-${String(k.planned_month ?? 1).padStart(2, '0')}-01` : '9999'), label: plannedLabel(k) })),
+  ].sort((x, y) => x.key.localeCompare(y.key));
+  const next = nextCandidates[0];
   const last = (inspections.data ?? []).filter((k) => k.status === 'fullfort' && k.completed_at && insts.some((i) => i.id === k.installation_id))
     .map((k) => k.completed_at!).sort().pop();
   const cover = covers.data?.[0] ? urls.data?.[covers.data[0].storage_path] : null;
@@ -174,17 +195,41 @@ function BuildingHero({ id }: { id: string }) {
         <Title order={2} c="white">{b.name}</Title>
         <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>
         {c && (c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
-        <Group gap={6} mt={8}>
-          {insts.map((i) => (
-            <Badge key={i.id} variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }}
-              onClick={() => setScope({ kind: 'installation', id: i.id, label: `${c?.name ?? ''} › ${b.name} › ${i.name}` })}>
-              {i.name} · {disciplineLabel(i.discipline)}{openFor(i.id) ? ` · ${openFor(i.id)} avvik` : ''}
+        <Text size="sm" fw={600} c="white" mt={8}>
+          {insts.length} anlegg{withDevs.length ? ` · ${withDevs.length} med åpne avvik` : ' · ingen åpne avvik'}
+        </Text>
+        <Group gap={6} mt={6}>
+          {withDevs.slice(0, SHOW).map(({ inst: i, count, worst }) => (
+            <Badge key={i.id} variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => pick(i)}
+              leftSection={<span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: DOT[worst] ?? DOT.annet }} />}>
+              {instName(i)} · {count} avvik
             </Badge>
           ))}
+          {insts.length > 0 && (
+            <Menu position="bottom-start" withinPortal>
+              <Menu.Target>
+                <Badge variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }}>
+                  {withDevs.length > SHOW ? `+${withDevs.length - SHOW} til · ` : ''}Alle anlegg ({insts.length}) ▾
+                </Badge>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <ScrollArea.Autosize mah={360} type="auto">
+                  {[...insts].sort((x, y) => instName(x).localeCompare(instName(y), 'nb')).map((i) => {
+                    const n = openDevs(i.id).length;
+                    return (
+                      <Menu.Item key={i.id} onClick={() => pick(i)} rightSection={n ? <Text size="xs" c="dimmed">{n} avvik</Text> : null}>
+                        {instName(i)}
+                      </Menu.Item>
+                    );
+                  })}
+                </ScrollArea.Autosize>
+              </Menu.Dropdown>
+            </Menu>
+          )}
           <Badge variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => nav(`/bygg/${id}`)}>Åpne bygget ↗</Badge>
         </Group>
         <Group gap={6} mt={4}>
-          <Badge variant="outline" color="#8D99AE" c="white" size="lg" radius="xl" tt="none" fw={500}>Neste kontroll: {next ? fmtDate(next) : '–'}</Badge>
+          <Badge variant="outline" color="#8D99AE" c="white" size="lg" radius="xl" tt="none" fw={500}>Neste kontroll: {next ? next.label : '–'}</Badge>
           <Badge variant="outline" color="#8D99AE" c="white" size="lg" radius="xl" tt="none" fw={500}>Siste kontroll: {last ? fmtDate(last) : '–'}</Badge>
         </Group>
       </Stack>
