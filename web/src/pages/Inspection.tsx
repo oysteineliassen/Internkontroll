@@ -11,11 +11,12 @@ import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
 import { MeasurementsCard } from '../components/Measurements';
+import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
 import { updateRow } from '../lib/db';
-import { RESULTS, devNumber, fmtDateTime } from '../lib/labels';
+import { devNumber, fmtDateTime } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Attachment, Deviation, Inspection, InspectionResult, InstallationWithPlace } from '../lib/types';
@@ -66,6 +67,8 @@ export function InspectionPage() {
   const counts = { ok: 0, avvik: 0, ia: 0, ik: 0, none: 0 };
   rs.forEach((r) => { counts[r.result ?? 'none']++; });
   let lastSection: string | null = null;
+  // Sjekkpunkter kan fylles ut her når kontrollen pågår (planlagt må startes, fullført må gjenåpnes)
+  const readOnly = k.status !== 'utkast';
 
   const infoChanged = ['purpose', 'conclusion', 'condition', 'regulation_level', 'summary', 'declaration']
     .some((f) => (info[f] ?? '') !== ((k as unknown as Record<string, string | null>)[f] ?? ''));
@@ -109,6 +112,13 @@ export function InspectionPage() {
         actions={<>
           <Badge color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
           <Button variant="default" size="xs" onClick={() => setEditPlan(true)}>Planlegging</Button>
+          {k.status === 'planlagt' && <Button size="xs" onClick={async () => {
+            try {
+              await updateRow('inspections', id, { status: 'utkast', started_at: new Date().toISOString() });
+              qc.invalidateQueries({ queryKey: ['inspection', id] }); qc.invalidateQueries({ queryKey: ['inspections'] });
+              notifyOk('Kontrollen er startet – sjekkpunktene kan fylles ut');
+            } catch (e) { notifyError(e); }
+          }}>Start kontroll</Button>}
           {k.status !== 'planlagt' && <Button variant="default" size="xs" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
           {(isAdmin || k.status === 'planlagt') && <Button variant="subtle" color="red" size="xs"
             onClick={() => confirmDelete('kontrollen', async () => { await softDelete('inspections', id); qc.invalidateQueries({ queryKey: ['inspections'] }); nav('/kontroller'); })}>Slett</Button>}
@@ -157,13 +167,12 @@ export function InspectionPage() {
       <Card withBorder p={0} mb="md">
         <Table.ScrollContainer minWidth={700}>
           <Table>
-            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={90}>Resultat</Table.Th><Table.Th w={130}>Måling</Table.Th><Table.Th>Kommentar</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={readOnly ? 90 : 190}>Resultat</Table.Th><Table.Th w={150}>Måling</Table.Th><Table.Th w={readOnly ? undefined : 260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {rs.map((r) => {
                 const header = r.section && r.section !== lastSection ? r.section : null;
                 lastSection = r.section;
                 const pics = (photos.data ?? []).filter((p) => p.inspection_result_id === r.id);
-                const measured = r.measurement_type === 'number' ? (r.measured_value != null ? `${r.measured_value} ${r.measurement_unit ?? ''}` : '–') : (r.measured_text ?? '–');
                 return [
                   header && <Table.Tr key={`s-${r.id}`}><Table.Td colSpan={4}><Text fw={600} c="blue.7">{header}</Text></Table.Td></Table.Tr>,
                   <Table.Tr key={r.id}>
@@ -171,10 +180,11 @@ export function InspectionPage() {
                       <Text size="sm">{r.item_text}</Text>
                       {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
                       {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} /></div>}
+                      {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} />}
                     </Table.Td>
-                    <Table.Td>{r.result ? <Badge color={RESULTS[r.result].color}>{RESULTS[r.result].label}</Badge> : <Text size="sm" c="dimmed">–</Text>}</Table.Td>
-                    <Table.Td><Text size="sm">{r.measurement_type === 'none' ? '' : measured}</Text></Table.Td>
-                    <Table.Td><Text size="sm">{r.comment ?? ''}</Text></Table.Td>
+                    <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
+                    <Table.Td><MeasurementCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
+                    <Table.Td><CommentCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
                   </Table.Tr>,
                 ];
               })}
