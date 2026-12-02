@@ -7,6 +7,7 @@ import { useOrderInScope } from '../components/Nav';
 import { useOrders } from './Orders';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../components/Nav';
+import { QMark } from '../components/QMark';
 import { InspectionStatusBadge, Loading } from '../components/Ui';
 import { useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
@@ -162,15 +163,17 @@ function BuildingHero({ id }: { id: string }) {
     .map((k) => k.completed_at!).sort().pop();
   const cover = covers.data?.[0] ? urls.data?.[covers.data[0].storage_path] : null;
   const c = customer.data;
+  const light = { c: '#C4CADB' } as const;
   return (
-    <Group align="stretch" gap="lg" mb="lg" wrap="wrap">
+    <Group align="stretch" gap="lg" mb="lg" wrap="wrap" p="md" bg={BRAND.navy} style={{ borderRadius: 12, position: 'relative', overflow: 'hidden' }}>
+      <QMark style={{ width: 300, height: 300, right: -30, top: -50 }} />
       {cover
         ? <Image src={cover} w={260} h={150} radius="md" fit="cover" alt="Bygget" />
         : <Paper withBorder w={260} h={150} radius="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Text size="sm" c="dimmed">Ingen forsidebilde</Text></Paper>}
-      <Stack gap={2} style={{ flex: 1, minWidth: 260 }}>
-        <Title order={2}>{b.name}</Title>
-        <Text size="sm" c="dimmed">{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>
-        {c && (c.contact_name || c.contact_phone) && <Text size="sm" c="dimmed">Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
+      <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
+        <Title order={2} c="white">{b.name}</Title>
+        <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>
+        {c && (c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
         <Group gap={6} mt={8}>
           {insts.map((i) => (
             <Badge key={i.id} variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }}
@@ -181,8 +184,8 @@ function BuildingHero({ id }: { id: string }) {
           <Badge variant="default" size="lg" radius="xl" tt="none" fw={500} style={{ cursor: 'pointer' }} onClick={() => nav(`/bygg/${id}`)}>Åpne bygget ↗</Badge>
         </Group>
         <Group gap={6} mt={4}>
-          <Badge variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}>Neste kontroll: {next ? fmtDate(next) : '–'}</Badge>
-          <Badge variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}>Siste kontroll: {last ? fmtDate(last) : '–'}</Badge>
+          <Badge variant="outline" color="#8D99AE" c="white" size="lg" radius="xl" tt="none" fw={500}>Neste kontroll: {next ? fmtDate(next) : '–'}</Badge>
+          <Badge variant="outline" color="#8D99AE" c="white" size="lg" radius="xl" tt="none" fw={500}>Siste kontroll: {last ? fmtDate(last) : '–'}</Badge>
         </Group>
       </Stack>
     </Group>

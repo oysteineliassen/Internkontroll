@@ -1,5 +1,6 @@
-import { Alert, Anchor, Button, Center, Group, Modal, Paper, PasswordInput, Stack, Text, TextInput, ThemeIcon, Title } from '@mantine/core';
-import { IconClipboardCheck } from '@tabler/icons-react';
+import { Alert, Anchor, Button, Center, Group, Modal, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { BRAND } from '../components/Nav';
+import { QMark } from '../components/QMark';
 import { sendPasswordEmail } from '../lib/passwordEmail';
 import { useState } from 'react';
 import { isConfigured, supabase } from '../lib/supabase';
@@ -21,11 +22,12 @@ export function LoginPage() {
   }
 
   return (
-    <Center mih="100vh" p="md" bg="var(--ik-page)">
-      <Paper shadow="md" radius="lg" p={32} w={400} component="form" onSubmit={submit}>
+    <Center mih="100vh" p="md" bg={BRAND.navy} style={{ position: 'relative', overflow: 'hidden' }}>
+      <QMark className="ik-login-q" />
+      <Paper style={{ position: 'relative' }} shadow="md" radius="lg" p={32} w={400} component="form" onSubmit={submit}>
         <Stack>
           <Group gap="sm">
-            <ThemeIcon size={44} radius="md" variant="light"><IconClipboardCheck size={26} /></ThemeIcon>
+            <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={44} height={44} style={{ borderRadius: 6, display: 'block' }} />
             <div>
               <Title order={3}>Internkontroll</Title>
               <Text c="dimmed" size="sm">Logg inn med samme bruker som i appen</Text>
