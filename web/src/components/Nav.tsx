@@ -14,7 +14,7 @@ import { useInspections } from '../pages/Inspections';
 import { useOrders } from '../pages/Orders';
 
 /** Farger fra logoen (som i rapporten og mobilappen). */
-export const BRAND = { navy: '#2B2D42', red: '#E30613', dim: '#B9BBCC', line: '#3F4260' };
+export const BRAND = { navy: '#2B2D42', red: '#EB1846', dim: '#8D99AE', line: '#3F4260' };
 
 const useBuildingsAll = () =>
   useQuery({ queryKey: ['buildings', 'all'], queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')) });

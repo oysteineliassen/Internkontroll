@@ -6,5 +6,5 @@
   transition: background 120ms ease;
 }
 .listRow:hover {
-  background: var(--mantine-color-gray-0);
+  background: var(--ik-page);
 }

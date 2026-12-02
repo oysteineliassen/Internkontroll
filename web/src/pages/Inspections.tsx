@@ -9,7 +9,7 @@ import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk, Lo
 import { useDeviations } from './Deviations';
 
 /** Fargestripe per status: grå = planlagt, rød = pågår, grønn = fullført. */
-const STRIPE: Record<string, string> = { planlagt: '#BDBDC4', utkast: '#E30613', fullfort: '#2E7D32' };
+const STRIPE: Record<string, string> = { planlagt: '#8D99AE', utkast: '#EB1846', fullfort: '#2E7D32' };
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
@@ -74,7 +74,7 @@ export function InspectionsPage() {
               <Table.Tbody>
                 {rows.map((k) => (
                   <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td style={{ borderLeft: `4px solid ${STRIPE[k.status] ?? '#BDBDC4'}`, maxWidth: 300 }}>
+                    <Table.Td style={{ borderLeft: `4px solid ${STRIPE[k.status] ?? '#8D99AE'}`, maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
                       <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}</Text>
                     </Table.Td>

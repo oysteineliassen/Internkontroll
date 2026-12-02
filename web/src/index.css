@@ -1,3 +1,4 @@
+:root { --ik-page: #EDF2F4; } /* Lys grå fra Teqva-profilen */
 /* Kundetre: «åpne»-ikonet vises ved hover (alltid på berøringsskjerm) */
 .ik-tree-row .ik-tree-open { opacity: 0; }
 .ik-tree-row:hover .ik-tree-open, .ik-tree-row:focus-within .ik-tree-open { opacity: 1; }
@@ -7,8 +8,8 @@
 /* Kontrollgraf – farger per rolle, valgt per tema (validert for fargeblindhet) */
 .ik-chart {
   --series-1: #2b2d42;  /* Utført (marineblå fra profilen) */
-  --series-2: #e30613;  /* Pågår (rød fra logoen) */
-  --series-3: #bdbdc4;  /* Planlagt */
+  --series-2: #eb1846;  /* Pågår (Teqva rød) */
+  --series-3: #8d99ae;  /* Planlagt (Manatee) */
   --grid: #e6e6e6;
 }
 [data-mantine-color-scheme='dark'] .ik-chart {

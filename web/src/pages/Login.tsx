@@ -21,7 +21,7 @@ export function LoginPage() {
   }
 
   return (
-    <Center mih="100vh" p="md" bg="var(--mantine-color-gray-0)">
+    <Center mih="100vh" p="md" bg="var(--ik-page)">
       <Paper shadow="md" radius="lg" p={32} w={400} component="form" onSubmit={submit}>
         <Stack>
           <Group gap="sm">

@@ -30,7 +30,7 @@ export function registerReportFonts(regular: string, bold: string) {
 
 // Farger fra profilen: marineblå hovedfarge og rød aksent
 const C = {
-  navy: '#2B2D42', accent: '#e30613', text: '#1f1f22', dim: '#6b6b72', line: '#e2e2e6', soft: '#f1f1f3', row: '#fafafa',
+  navy: '#2B2D42', accent: '#eb1846', text: '#221F22', dim: '#6b6b72', line: '#e2e2e6', soft: '#f1f1f3', row: '#fafafa',
   ok: '#2e7d32', avvik: '#c62828', ia: '#616161', ik: '#b9770e',
 };
 const CAT_COLOR: Record<string, string> = { '3': '#c62828', '2': '#e65100', '1': '#b7950b', annet: '#616161', observasjon: '#1565c0', anbefaling: '#00796b' };
@@ -56,7 +56,7 @@ const s = StyleSheet.create({
   coverPhoto: { width: '100%', height: 400, objectFit: 'cover' },
   coverNoPhoto: { width: '100%', height: 400, backgroundColor: C.soft },
   coverBand: { position: 'relative', overflow: 'hidden', backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 22, paddingBottom: 24, borderTopWidth: 5, borderTopColor: C.accent },
-  coverKicker: { fontSize: 9.5, color: '#ff6b74', letterSpacing: 2 },
+  coverKicker: { fontSize: 9.5, color: '#F4708C', letterSpacing: 2 },
   coverTitle: { fontSize: 26, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
   coverSub: { fontSize: 12, color: '#c9c9cf', marginTop: 4 },
   coverFacts: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 26, marginHorizontal: 40 },

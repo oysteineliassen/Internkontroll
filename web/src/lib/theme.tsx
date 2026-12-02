@@ -1,8 +1,10 @@
 import { createTheme, type MantineColorsTuple } from '@mantine/core';
 
 /*
- * Utseende: lys grå bakgrunn, hvite kort med kant, god luft. Farger fra logoen:
- * marineblå #2B2D42 (hovedfarge: mørke felt, knapper og lenker) og rød (aksent). Brukes av nettsiden og mobilappen.
+ * Utseende: lys grå bakgrunn, hvite kort med kant, god luft. Farger fra Teqva-profilen:
+ * Dyp blå #2B2D42 (hovedfarge: mørke felt, knapper og lenker), Teqva rød #EB1846 (aksent, sparsomt),
+ * Teqva black #221F22 (tekst), Lys grå #EDF2F4 (bakgrunn), Manatee #8D99AE (dempet).
+ * Brukes av nettsiden og mobilappen.
  */
 const NAVY: MantineColorsTuple = ['#f3f3f7', '#e3e4ec', '#c7c9d8', '#a8abc2', '#8b8fab', '#6e7290', '#4c4f6a', '#2B2D42', '#222436', '#191a28'];
 const FONT = "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -11,6 +13,7 @@ export const theme = createTheme({
   primaryColor: 'brand',
   primaryShade: { light: 7, dark: 5 },
   colors: { brand: NAVY },
+  black: '#221F22',
   fontFamily: FONT,
   headings: {
     fontFamily: FONT, fontWeight: '650',
