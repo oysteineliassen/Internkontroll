@@ -5,8 +5,8 @@ import { dataForNewInspection } from '../forms';
 import type { DetectorRow, FormData, FormField } from '../types';
 
 const COLS: FormField[] = [
-  { key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'select' },
-  { key: 'sone', label: 'Sone/sløyfe', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' },
+  { key: 'sloyfe', label: 'Sløyfe', type: 'text' }, { key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'select' },
+  { key: 'sone', label: 'Sone', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' },
 ];
 const row = (adresse: string, type: string, last: string | null = null, tested = false): DetectorRow =>
   ({ id: adresse, values: { adresse, type }, tested, last_tested: last });
@@ -15,6 +15,9 @@ describe('detektorliste', () => {
   it('sorterer naturlig etter adresse, og etter sist testet (aldri først)', () => {
     const rows = [row('1.010', 'Røyk', '2025-01-01'), row('1.002', 'Røyk', '2024-01-01'), row('2.001', 'Røyk')];
     expect(sortDetectors(rows, 'adresse').map((r) => r.id)).toEqual(['1.002', '1.010', '2.001']);
+    // Sløyfe sorteres først: sløyfe 2 før sløyfe 10
+    const looped = [{ ...row('a', 'Røyk'), values: { sloyfe: '10', adresse: '001' } }, { ...row('b', 'Røyk'), values: { sloyfe: '2', adresse: '050' } }];
+    expect(sortDetectors(looped, 'adresse').map((r) => r.id)).toEqual(['b', 'a']);
     expect(sortDetectors(rows, 'sist_testet').map((r) => r.id)).toEqual(['2.001', '1.002', '1.010']);
   });
   it('telling mot mål: manuelle 100 %, detektorer 10 % eller 25 %', () => {
@@ -36,7 +39,7 @@ describe('detektorliste', () => {
     expect(next.cannot_scan).toBe(true);
   });
   it('eksport og import (CSV og Excel) gir samme liste; import slår sammen på adresse', () => {
-    const rows = [{ ...row('1.001', 'Røyk', '2026-01-15'), values: { adresse: '1.001', type: 'Røyk', sone: '1', plassering: 'Gang; 2. etg' } }];
+    const rows = [{ ...row('1.001', 'Røyk', '2026-01-15'), values: { sloyfe: '1', adresse: '1.001', type: 'Røyk', sone: '3', plassering: 'Gang; 2. etg' } }];
     const sheet = toSheet(COLS, rows);
     for (const back of [parseCsv(toCsv(sheet)), parseXlsx(toXlsx(sheet))]) {
       const { rows: imp, unknown } = fromSheet(COLS, back);
@@ -47,8 +50,15 @@ describe('detektorliste', () => {
     const merged = mergeImport([row('1.001', 'Varme', '2025-01-01')], [row('1.001', 'Røyk'), row('1.002', 'Røyk')]);
     expect(merged.map((r) => [r.values.adresse, r.values.type, r.last_tested])).toEqual([['1.001', 'Røyk', '2025-01-01'], ['1.002', 'Røyk', null]]);
   });
+  it('deler felles «Sone/sløyfe» ved import', () => {
+    const { rows, unknown } = fromSheet(COLS, [['Adresse', 'Type', 'Sone/sløyfe', 'Plassering', 'Sist testet'],
+      ['1', 'Røykdetektor', 'SAKRISTIET / Sløyfe 1', 'SAKRISTIET', ''], ['12', 'Manuell melder', 'MANUELLE MELDERE / Sløyfe 1', 'M.M SAKRISTIET', '14.03.2025']]);
+    expect(unknown).toEqual([]);
+    expect(rows[0].values).toEqual({ adresse: '1', type: 'Røykdetektor', sone: 'SAKRISTIET', sloyfe: '1', plassering: 'SAKRISTIET' });
+    expect(rows[1].last_tested).toBe('2025-03-14');
+  });
   it('kjenner igjen vanlige overskrifter fra sentraleksport', () => {
-    const { rows } = fromSheet(COLS, [['Loop', 'Address', 'Type', 'Location'], ['2', '2.014', 'Optisk røyk', 'Kjøkken']]);
-    expect(rows[0].values).toEqual({ sone: '2', adresse: '2.014', type: 'Optisk røyk', plassering: 'Kjøkken' });
+    const { rows } = fromSheet(COLS, [['Loop', 'Address', 'Type', 'Zone', 'Location'], ['2', '2.014', 'Optisk røyk', '7', 'Kjøkken']]);
+    expect(rows[0].values).toEqual({ sloyfe: '2', adresse: '2.014', type: 'Optisk røyk', sone: '7', plassering: 'Kjøkken' });
   });
 });

@@ -11,9 +11,10 @@ import type { Sheet } from './sheet';
 
 /** Standardkolonner (samme som migrasjon 22). */
 export const DETECTOR_COLUMNS: FormField[] = [
+  { key: 'sloyfe', label: 'Sløyfe', type: 'text' },
   { key: 'adresse', label: 'Adresse', type: 'text' },
   { key: 'type', label: 'Type', type: 'select', options: ['Røyk', 'Varme', 'Multi', 'Flamme', 'Linjedetektor', 'Aspirasjon', 'Manuell melder', 'Sirene/klokke', 'Annet'] },
-  { key: 'sone', label: 'Sone/sløyfe', type: 'text' },
+  { key: 'sone', label: 'Sone', type: 'text' },
   { key: 'plassering', label: 'Plassering', type: 'text' },
 ];
 
@@ -36,14 +37,15 @@ export const naturalCompare = (a: string, b: string) => a.localeCompare(b, 'nb',
 
 export type DetectorSort = 'adresse' | 'sist_testet';
 export function sortDetectors(rows: DetectorRow[], by: DetectorSort): DetectorRow[] {
+  // Sløyfe først, så adresse (naturlig: sløyfe 2 før 10, 1.002 før 1.010)
   const byAddr = (a: DetectorRow, b: DetectorRow) =>
-    naturalCompare(a.values.sone ?? '', b.values.sone ?? '') || naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
-  if (by === 'adresse') return [...rows].sort((a, b) => naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '') || byAddr(a, b));
+    naturalCompare(a.values.sloyfe ?? '', b.values.sloyfe ?? '') || naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
+  if (by === 'adresse') return [...rows].sort(byAddr);
   // Sist testet: aldri testet først, deretter eldst testet
   return [...rows].sort((a, b) => {
     const la = a.last_tested ?? '', lb = b.last_tested ?? '';
     if (la !== lb) return la === '' ? -1 : lb === '' ? 1 : la.localeCompare(lb);
-    return naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
+    return byAddr(a, b);
   });
 }
 
@@ -83,7 +85,8 @@ export function fromSheet(columns: FormField[], sheet: Sheet): { rows: DetectorR
   const alias: Record<string, string[]> = {
     adresse: ['adresse', 'adr', 'address', 'enhet', 'punkt'],
     type: ['type', 'detektortype', 'enhetstype'],
-    sone: ['sonesløyfe', 'sone', 'sløyfe', 'sloyfe', 'loop', 'zone'],
+    sloyfe: ['sløyfe', 'sloyfe', 'loop', 'sløyfenr', 'loopnr'],
+    sone: ['sone', 'zone', 'sonenr'],
     plassering: ['plassering', 'lokasjon', 'location', 'beskrivelse', 'tekst', 'rom'],
   };
   const idx: Record<string, number> = {};
@@ -93,23 +96,37 @@ export function fromSheet(columns: FormField[], sheet: Sheet): { rows: DetectorR
     if (i >= 0) idx[c.key] = i;
   }
   const testedIdx = head.findIndex((h) => ['sisttestet', 'testet', 'dato', 'lasttested'].includes(h));
-  const unknown = sheet[0].filter((_, i) => !Object.values(idx).includes(i) && i !== testedIdx).filter(Boolean);
+  // Felles kolonne «Sone/sløyfe» (f.eks. «SAKRISTIET / Sløyfe 1») deles i sone og sløyfe
+  const combinedIdx = idx.sone == null && idx.sloyfe == null ? head.findIndex((h) => h === 'sonesløyfe' || h === 'sonesloyfe') : -1;
+  const unknown = sheet[0].filter((_, i) => !Object.values(idx).includes(i) && i !== testedIdx && i !== combinedIdx).filter(Boolean);
   // Ingen kjente overskrifter: anta kolonnene i samme rekkefølge som listen og ingen overskriftsrad
   const noHeader = Object.keys(idx).length === 0;
   if (noHeader) columns.forEach((c, i) => { idx[c.key] = i; });
   const body = noHeader ? sheet : sheet.slice(1);
   const rows = body.map((r) => ({
     id: newId(),
-    values: Object.fromEntries(columns.map((c) => [c.key, (r[idx[c.key]] ?? '').trim()]).filter(([, v]) => v !== '')),
+    values: Object.fromEntries([
+      ...columns.map((c) => [c.key, (r[idx[c.key]] ?? '').trim()]),
+      ...(combinedIdx >= 0 ? Object.entries(splitZoneLoop(r[combinedIdx] ?? '')) : []),
+    ].filter(([, v]) => v !== '')),
     tested: false,
     last_tested: testedIdx >= 0 ? toIso(r[testedIdx] ?? '') : null,
   })).filter((r) => Object.keys(r.values).length > 0);
   return { rows, unknown: noHeader ? [] : unknown };
 }
 
+/** «SAKRISTIET / Sløyfe 1» → { sone: 'SAKRISTIET', sloyfe: '1' }; annet blir sone. */
+export function splitZoneLoop(v: string): Record<string, string> {
+  const m = v.trim().match(/^(.*?)\s*\/\s*sl[øo]yfe\s*(\S+)\s*$/i);
+  if (m) return { sone: m[1].trim(), sloyfe: m[2] };
+  const only = v.trim().match(/^sl[øo]yfe\s*(\S+)$/i);
+  if (only) return { sloyfe: only[1] };
+  return v.trim() ? { sone: v.trim() } : {};
+}
+
 /** Slå sammen import med eksisterende liste: samme adresse (og sone) oppdateres, nye legges til. */
 export function mergeImport(existing: DetectorRow[], incoming: DetectorRow[]): DetectorRow[] {
-  const key = (r: DetectorRow) => `${norm(r.values.sone ?? '')}|${norm(r.values.adresse ?? '')}`;
+  const key = (r: DetectorRow) => `${norm(r.values.sloyfe ?? '')}|${norm(r.values.adresse ?? '')}`;
   const byKey = new Map(existing.map((r) => [key(r), r]));
   const out = [...existing];
   for (const r of incoming) {

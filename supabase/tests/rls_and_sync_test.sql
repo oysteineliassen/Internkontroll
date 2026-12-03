@@ -638,10 +638,21 @@ select pg_temp.assert((select count(*) = 1 and bool_and(item_text = 'Batterispen
                       'batteri: batteri 1 og 2 slått sammen med begge verdiene');
 select pg_temp.assert((select kind = 'detectors' and not include_in_report
                          and data->'rows'->0->>'tested' = 'true' and data->'rows'->0->>'last_tested' = '2026-11-20'
-                         and data->'rows'->0->'values'->>'sone' = '1' and data->'rows'->0->'values'->>'plassering' = 'Gang, 2. etg'
+                         and data->'rows'->0->'values'->>'sloyfe' = '1' and data->'rows'->0->'values'->>'plassering' = 'Gang, 2. etg'
+                         and definition->'columns'->0->>'key' = 'sloyfe'
                          and data->'rows'->1->>'tested' = 'false'
                          from public.inspection_forms where inspection_id = 'aaaaaaaa-0000-4000-8000-0000000e0001' and title = 'Detektorliste'),
                       'detektorliste: gammel tabell konvertert (testet → dato, sløyfe/etasje flyttet), ikke i rapport som standard');
+-- Migrasjon 23 på en liste konvertert med felles «Sone/sløyfe»
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, data) values
+  ('aaaaaaaa-0000-4000-8000-0000000e0f01', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f1a2', 'Detektorliste', 'detectors',
+   '{"rows":[{"id":"q1","values":{"adresse":"1","sone":"SAKRISTIET / Sløyfe 1"},"tested":false},{"id":"q2","values":{"adresse":"2","sone":"Kjeller"},"tested":false}]}');
+\ir ../migrations/20261214000023_detektorliste_sloyfe.sql
+select pg_temp.assert((select data->'rows'->0->'values'->>'sone' = 'SAKRISTIET' and data->'rows'->0->'values'->>'sloyfe' = '1'
+                         and data->'rows'->1->'values'->>'sone' = 'Kjeller' and data->'rows'->1->'values'->>'sloyfe' is null
+                         and definition->'columns'->0->>'key' = 'sloyfe'
+                         from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000e0f01'),
+                      'detektorliste: «SAKRISTIET / Sløyfe 1» delt i sone og sløyfe');
 select pg_temp.assert((select bool_and(kind = 'detectors' and auto_add) from public.form_templates where name = 'Detektorliste'),
                       'detektorliste: malen er egen type og legges til automatisk');
 -- Neste kontroll: avkrysning nullstilles, dato beholdes

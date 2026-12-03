@@ -99,7 +99,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
                 <Text fw={700} size="sm">{r.values.adresse || '(uten adresse)'}</Text>
                 {r.values.type && <Badge size="sm" variant="light" color={/manuell/i.test(r.values.type) ? 'red' : 'gray'}>{r.values.type}</Badge>}
               </Group>
-              <Text size="xs" c="dimmed" truncate>{[r.values.sone && `Sone/sløyfe ${r.values.sone}`, r.values.plassering].filter(Boolean).join(' · ') || ' '}</Text>
+              <Text size="xs" c="dimmed" truncate>{[r.values.sloyfe && `Sløyfe ${r.values.sloyfe}`, r.values.sone && `Sone ${r.values.sone}`, r.values.plassering].filter(Boolean).join(' · ') || ' '}</Text>
             </Box>
             <Text size="xs" c={r.tested ? 'green.8' : r.last_tested ? 'dimmed' : 'orange.8'} ta="right" w={92} fw={r.tested ? 600 : 400}>
               {r.tested ? `Testet ${fmt(r.last_tested)}` : r.last_tested ? `Sist ${fmt(r.last_tested)}` : 'Aldri testet'}
@@ -112,7 +112,8 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
       <Modal opened={edit != null} onClose={() => setEdit(null)} title={data.rows.some((r) => r.id === edit?.id) ? 'Rediger detektor' : 'Ny detektor'} centered>
         {edit && <Stack gap="sm">
           {columns.map((c) => c.type === 'select' && c.options
-            ? <Select key={c.key} label={c.label} data={c.options} value={edit.values[c.key] ?? null} searchable clearable comboboxProps={{ withinPortal: true }}
+            ? <Select key={c.key} label={c.label} data={[...new Set([...c.options, ...(edit.values[c.key] ? [edit.values[c.key]] : [])])]}
+                value={edit.values[c.key] || null} searchable clearable comboboxProps={{ withinPortal: true }}
                 onChange={(v) => setEdit({ ...edit, values: { ...edit.values, [c.key]: v ?? '' } })} />
             : <TextInput key={c.key} label={c.label} value={edit.values[c.key] ?? ''} data-autofocus={c.key === 'adresse' || undefined}
                 onChange={(e) => { const v = e.currentTarget.value; setEdit({ ...edit, values: { ...edit.values, [c.key]: v } }); }} />)}
@@ -140,7 +141,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
         {imp && <Stack gap="sm">
           <Text size="sm">Fant <b>{imp.rows.length}</b> {imp.rows.length === 1 ? 'rad' : 'rader'}{imp.rows.some((r) => r.last_tested) ? ' (med dato sist testet)' : ''}.</Text>
           {imp.unknown.length > 0 && <Text size="xs" c="dimmed">Kolonner som ikke ble brukt: {imp.unknown.join(', ')}</Text>}
-          {imp.rows.slice(0, 5).map((r) => <Text key={r.id} size="xs" ff="monospace">{[r.values.sone, r.values.adresse, r.values.type, r.values.plassering].filter(Boolean).join(' · ')}</Text>)}
+          {imp.rows.slice(0, 5).map((r) => <Text key={r.id} size="xs" ff="monospace">{[r.values.sloyfe, r.values.adresse, r.values.type, r.values.sone, r.values.plassering].filter(Boolean).join(' · ')}</Text>)}
           {imp.rows.length > 5 && <Text size="xs" c="dimmed">… og {imp.rows.length - 5} til</Text>}
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={() => setImp(null)}>Avbryt</Button>

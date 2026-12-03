@@ -127,9 +127,10 @@ alter table public.inspection_forms add column if not exists include_in_report b
 create or replace function public.ik_detector_definition()
 returns jsonb language sql immutable as $$
   select '{"columns": [
+    {"key": "sloyfe", "label": "Sløyfe", "type": "text"},
     {"key": "adresse", "label": "Adresse", "type": "text"},
     {"key": "type", "label": "Type", "type": "select", "options": ["Røyk", "Varme", "Multi", "Flamme", "Linjedetektor", "Aspirasjon", "Manuell melder", "Sirene/klokke", "Annet"]},
-    {"key": "sone", "label": "Sone/sløyfe", "type": "text"},
+    {"key": "sone", "label": "Sone", "type": "text"},
     {"key": "plassering", "label": "Plassering", "type": "text"}]}'::jsonb;
 $$;
 
@@ -153,7 +154,8 @@ update public.inspection_forms f
                   'values', jsonb_strip_nulls(jsonb_build_object(
                      'adresse', r->'values'->>'adresse',
                      'type', r->'values'->>'type',
-                     'sone', nullif(concat_ws(' ', r->'values'->>'sone', r->'values'->>'sloyfe'), ''),
+                     'sloyfe', r->'values'->>'sloyfe',
+                     'sone', r->'values'->>'sone',
                      'plassering', nullif(concat_ws(', ', r->'values'->>'plassering',
                                      case when coalesce(r->'values'->>'etasje', '') <> '' then (r->'values'->>'etasje') || '. etg' end), ''))),
                   'tested', coalesce((r->'values'->>'testet') = 'ja', false),
