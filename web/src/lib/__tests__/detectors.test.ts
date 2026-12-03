@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { coverage, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../detectors';
+import { parseCsv, parseXlsx, toCsv, toXlsx } from '../sheet';
+import { dataForNewInspection } from '../forms';
+import type { DetectorRow, FormData, FormField } from '../types';
+
+const COLS: FormField[] = [
+  { key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'select' },
+  { key: 'sone', label: 'Sone/sløyfe', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' },
+];
+const row = (adresse: string, type: string, last: string | null = null, tested = false): DetectorRow =>
+  ({ id: adresse, values: { adresse, type }, tested, last_tested: last });
+
+describe('detektorliste', () => {
+  it('sorterer naturlig etter adresse, og etter sist testet (aldri først)', () => {
+    const rows = [row('1.010', 'Røyk', '2025-01-01'), row('1.002', 'Røyk', '2024-01-01'), row('2.001', 'Røyk')];
+    expect(sortDetectors(rows, 'adresse').map((r) => r.id)).toEqual(['1.002', '1.010', '2.001']);
+    expect(sortDetectors(rows, 'sist_testet').map((r) => r.id)).toEqual(['2.001', '1.002', '1.010']);
+  });
+  it('telling mot mål: manuelle 100 %, detektorer 10 % eller 25 %', () => {
+    const rows = [row('1', 'Manuell melder', null, true), row('2', 'Manuell melder'),
+      ...Array.from({ length: 10 }, (_, i) => row(`d${i}`, 'Røyk', null, i === 0)), row('s', 'Sirene/klokke')];
+    const c = coverage({ rows });
+    expect(c.manual).toMatchObject({ tested: 1, total: 2, target: 100, ok: false });
+    expect(c.detectors).toMatchObject({ tested: 1, total: 10, target: 10, ok: true });
+    expect(coverage({ rows, cannot_scan: true }).detectors).toMatchObject({ target: 25, ok: false });
+  });
+  it('avkrysning setter dato, og gjenoppretter forrige ved angring', () => {
+    const r = toggleTested(row('1', 'Røyk', '2024-05-01'), '2026-12-03');
+    expect(r).toMatchObject({ tested: true, last_tested: '2026-12-03', prev_tested: '2024-05-01' });
+    expect(toggleTested(r, '2026-12-03')).toMatchObject({ tested: false, last_tested: '2024-05-01' });
+  });
+  it('neste kontroll: liste og sist testet beholdes, avkrysning nullstilles', () => {
+    const next = dataForNewInspection('detectors', { rows: [row('1', 'Røyk', '2026-12-03', true)], cannot_scan: true } as unknown as FormData);
+    expect(next.rows?.[0]).toMatchObject({ tested: false, last_tested: '2026-12-03' });
+    expect(next.cannot_scan).toBe(true);
+  });
+  it('eksport og import (CSV og Excel) gir samme liste; import slår sammen på adresse', () => {
+    const rows = [{ ...row('1.001', 'Røyk', '2026-01-15'), values: { adresse: '1.001', type: 'Røyk', sone: '1', plassering: 'Gang; 2. etg' } }];
+    const sheet = toSheet(COLS, rows);
+    for (const back of [parseCsv(toCsv(sheet)), parseXlsx(toXlsx(sheet))]) {
+      const { rows: imp, unknown } = fromSheet(COLS, back);
+      expect(unknown).toEqual([]);
+      expect(imp[0].values).toEqual(rows[0].values);
+      expect(imp[0].last_tested).toBe('2026-01-15');
+    }
+    const merged = mergeImport([row('1.001', 'Varme', '2025-01-01')], [row('1.001', 'Røyk'), row('1.002', 'Røyk')]);
+    expect(merged.map((r) => [r.values.adresse, r.values.type, r.last_tested])).toEqual([['1.001', 'Røyk', '2025-01-01'], ['1.002', 'Røyk', null]]);
+  });
+  it('kjenner igjen vanlige overskrifter fra sentraleksport', () => {
+    const { rows } = fromSheet(COLS, [['Loop', 'Address', 'Type', 'Location'], ['2', '2.014', 'Optisk røyk', 'Kjøkken']]);
+    expect(rows[0].values).toEqual({ sone: '2', adresse: '2.014', type: 'Optisk røyk', plassering: 'Kjøkken' });
+  });
+});

@@ -2,13 +2,14 @@ import { insertRow, newId, nowIso } from './db';
 import { q } from './queries';
 import { supabase } from './supabase';
 import type {
-  FormData, FormDefinition, FormField, FormKind, FormRow, FormTemplate, InspectionForm,
+  DetectorData, DetectorRow, FormData, FormDefinition, FormField, FormKind, FormRow, FormTemplate, InspectionForm,
 } from './types';
 
 export const FORM_KINDS: { value: FormKind; label: string; help: string }[] = [
   { value: 'fields', label: 'Skjema', help: 'Felt med verdier, f.eks. Brannalarmsentral' },
   { value: 'table', label: 'Tabell', help: 'Liste med rader og status, f.eks. Detektorliste' },
   { value: 'checklist', label: 'Sjekkliste', help: 'Spørsmål med Ja/Nei og kommentar, f.eks. Brannøvelse' },
+  { value: 'detectors', label: 'Detektorliste', help: 'Detektorer og manuelle meldere med testet/dato sist testet og rotasjon' },
 ];
 export const formKindLabel = (k: string) => FORM_KINDS.find((x) => x.value === k)?.label ?? k;
 
@@ -23,7 +24,7 @@ export const FIELD_TYPES = [
 
 /** Feltene/kolonnene i en definisjon (skjema eller tabell). */
 export const fieldsOf = (kind: FormKind, def: FormDefinition): FormField[] =>
-  (kind === 'table' ? def.columns : def.fields) ?? [];
+  (kind === 'table' || kind === 'detectors' ? def.columns : def.fields) ?? [];
 
 /** Lag en nøkkel fra etiketten («Antall sløyfer» → «antall_sloyfer»), unik innen listen. */
 export function makeKey(label: string, taken: string[]): string {
@@ -37,7 +38,7 @@ export function makeKey(label: string, taken: string[]): string {
 }
 
 export const emptyData = (kind: FormKind): FormData =>
-  kind === 'fields' ? { values: {} } : kind === 'table' ? { rows: [] } : { answers: {} };
+  kind === 'fields' ? { values: {} } : kind === 'table' ? { rows: [] } : kind === 'detectors' ? ({ rows: [], cannot_scan: false } as FormData) : { answers: {} };
 
 export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null });
 
@@ -48,6 +49,11 @@ export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null })
  */
 export function dataForNewInspection(kind: FormKind, data: FormData): FormData {
   if (kind === 'fields') return { values: { ...(data.values ?? {}) } };
+  // Detektorliste: listen og dato sist testet følger med (rotasjon), avkrysningen nullstilles
+  if (kind === 'detectors') {
+    const d = asDetectors(data);
+    return { rows: d.rows.map((r) => ({ id: r.id, values: { ...r.values }, tested: false, last_tested: r.last_tested ?? null })), cannot_scan: !!d.cannot_scan } as unknown as FormData;
+  }
   if (kind === 'table') return { rows: (data.rows ?? []).map((r) => ({ id: newId(), values: { ...r.values }, status: null })) };
   return { answers: {} };
 }
@@ -55,7 +61,7 @@ export function dataForNewInspection(kind: FormKind, data: FormData): FormData {
 /** Har vedlegget innhold? Tomme vedlegg tas ikke med i rapporten. */
 export function isFormEmpty(f: Pick<InspectionForm, 'kind' | 'data'>): boolean {
   if (f.kind === 'fields') return !Object.values(f.data.values ?? {}).some((v) => v != null && String(v).trim() !== '');
-  if (f.kind === 'table') return (f.data.rows ?? []).length === 0;
+  if (f.kind === 'table' || f.kind === 'detectors') return (f.data.rows ?? []).length === 0;
   return !Object.values(f.data.answers ?? {}).some((a) => a.answer || a.comment?.trim());
 }
 
@@ -85,6 +91,10 @@ export function normalizeFlexDate(input: string): string {
   if (/^\d{4}$/.test(t)) return t;
   return t;
 }
+
+/** Detektorlistens data (radene har testet/sist testet i stedet for status). */
+export const asDetectors = (data: FormData | null | undefined): DetectorData =>
+  ({ rows: ((data?.rows ?? []) as unknown as DetectorRow[]), cannot_scan: !!data?.cannot_scan });
 
 /** Visningsverdi for et felt (Ja/Nei, dato). */
 export function displayValue(field: FormField, v: string | null | undefined): string {

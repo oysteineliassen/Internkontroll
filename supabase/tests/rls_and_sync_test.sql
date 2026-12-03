@@ -420,9 +420,9 @@ select pg_temp.assert((select updated_at > now() - interval '1 minute' from publ
 
 -- FG-790-sjekklister finnes for alle organisasjoner
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text not like 'Batterispenning batteri _') = 115, 'FG-790 1.gangskontroll: 115 punkter');
+  where t.name = 'FG-790 Uavhengig 1.gangskontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text <> 'Batterispenning') = 115, 'FG-790 1.gangskontroll: 115 punkter');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text not like 'Batterispenning batteri _') = 101, 'FG-790 rutinekontroll: 101 punkter');
+  where t.name = 'FG-790 Rutinekontroll' and t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and i.text <> 'Batterispenning') = 101, 'FG-790 rutinekontroll: 101 punkter');
 select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
@@ -532,8 +532,8 @@ select pg_temp.assert((select definition::text like '%batteridato%' from public.
 -- Periodisk kontroll brannalarm: faste målinger
 -- ============================================================================
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.measurement_type = 'number') = 5,
-                      'målinger: 5 faste målepunkter i malen');
+                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.measurement_type = 'number' and i.deleted_at is null) = 4,
+                      'målinger: 4 faste målepunkter i malen');
 select pg_temp.assert((select limit_min = 207 and limit_max = 253 and measurement_unit = 'V' from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where i.text = 'Nettspenning' and t.name = 'Periodisk kontroll – brannalarmanlegg'),
                       'målinger: nettspenning med grenseverdier');
 -- Migrasjonen mot eksisterende mal og pågående kontroll (kjøres på nytt: ingen duplikater)
@@ -545,18 +545,19 @@ select 'aaaaaaaa-0000-4000-8000-00000000f1b1', t.org_id, 'aaaaaaaa-0000-4000-800
   from public.checklist_templates t where t.name = 'Periodisk kontroll – brannalarmanlegg' limit 1;
 \ir ../migrations/20261210000019_brannalarm_malinger.sql
 \ir ../migrations/20261210000019_brannalarm_malinger.sql
+\ir ../migrations/20261213000022_grader_malinger_detektorliste.sql
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
-                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.deleted_at is null) = 5,
+                        where t.name = 'Periodisk kontroll – brannalarmanlegg' and i.section = 'Målinger' and i.deleted_at is null) = 4,
                       'målinger: migrasjonen legger inn manglende punkt i eksisterende mal, uten duplikater');
-select pg_temp.assert((select count(*) from public.inspection_results where inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1b1' and section = 'Målinger') = 5,
+select pg_temp.assert((select count(*) from public.inspection_results where inspection_id = 'aaaaaaaa-0000-4000-8000-00000000f1b1' and section = 'Målinger' and deleted_at is null) = 4,
                       'målinger: pågående kontroll får målepunktene');
-select pg_temp.assert((select bool_and(n = 2 and d = 0 and ok) from (select
-                          count(i.id) filter (where i.text in ('Batterispenning batteri 1', 'Batterispenning batteri 2', 'Strømtrekk')) n,
+select pg_temp.assert((select bool_and(n = 1 and d = 0 and ok) from (select
+                          count(i.id) filter (where i.text = 'Batterispenning') n,
                           count(i.id) filter (where i.text in ('Nettspenning', 'Ladespenning') and i.section = 'Målinger') d,
-                          bool_and(i.section = 'Funksjonsprøving') filter (where i.text like 'Batterispenning batteri _') ok
+                          bool_and(i.section = 'Funksjonsprøving') filter (where i.text = 'Batterispenning') ok
                          from public.checklist_templates t join public.checklist_items i on i.template_id = t.id and i.deleted_at is null
                         where t.name like 'FG-790%' and t.deleted_at is null group by t.id) x),
-                      'målinger: FG-790-maler (også nye org) får batteri 1 og 2 i Funksjonsprøving, uten duplikater');
+                      'målinger: FG-790-maler (også nye org) får Batterispenning i Funksjonsprøving, uten duplikater');
 select pg_temp.assert((select count(*) from public.inspection_results r join public.inspections k on k.id = r.inspection_id
                         where k.id = 'aaaaaaaa-0000-4000-8000-00000000f1a1' and r.section = 'Målinger') = 0,
                       'målinger: fullført FG-790-kontroll endres ikke');
@@ -616,3 +617,50 @@ do $$ begin
 exception when raise_exception then raise notice 'ok: mobil: tabeller utenfor arbeidsmengden avvises';
 end $$;
 reset role;
+
+-- ============================================================================
+-- Migrasjon 22: AG/TG, batterispenning slått sammen, detektorliste
+-- ============================================================================
+reset role;
+-- Pågående kontroll med gamle batteripunkter og gammel detektorliste (tabell)
+insert into public.inspections (id, org_id, installation_id, status, started_at, interval_months)
+values ('aaaaaaaa-0000-4000-8000-0000000e0001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'utkast', '2026-11-20T10:00:00Z', 12);
+insert into public.inspection_results (org_id, inspection_id, item_text, section, measurement_type, measured_value) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000e0001', 'Batterispenning batteri 1', 'Målinger', 'number', 12.9),
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000e0001', 'Batterispenning batteri 2', 'Målinger', 'number', 12.7);
+insert into public.inspection_forms (org_id, inspection_id, title, kind, data) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000e0001', 'Detektorliste', 'table',
+   '{"rows":[{"id":"d1","values":{"sloyfe":"1","adresse":"1.001","type":"Røyk","plassering":"Gang","etasje":"2","testet":"ja"}},{"id":"d2","values":{"adresse":"1.002","type":"Manuell melder"}}]}');
+\ir ../migrations/20261213000022_grader_malinger_detektorliste.sql
+select pg_temp.assert((select count(*) = 1 and bool_and(item_text = 'Batterispenning'
+                         and measured_values = '{"lines":[{"label":"Batteri 1","value":12.9},{"label":"Batteri 2","value":12.7}]}'::jsonb)
+                         from public.inspection_results where inspection_id = 'aaaaaaaa-0000-4000-8000-0000000e0001' and deleted_at is null and item_text like 'Batterispenning%'),
+                      'batteri: batteri 1 og 2 slått sammen med begge verdiene');
+select pg_temp.assert((select kind = 'detectors' and not include_in_report
+                         and data->'rows'->0->>'tested' = 'true' and data->'rows'->0->>'last_tested' = '2026-11-20'
+                         and data->'rows'->0->'values'->>'sone' = '1' and data->'rows'->0->'values'->>'plassering' = 'Gang, 2. etg'
+                         and data->'rows'->1->>'tested' = 'false'
+                         from public.inspection_forms where inspection_id = 'aaaaaaaa-0000-4000-8000-0000000e0001' and title = 'Detektorliste'),
+                      'detektorliste: gammel tabell konvertert (testet → dato, sløyfe/etasje flyttet), ikke i rapport som standard');
+select pg_temp.assert((select bool_and(kind = 'detectors' and auto_add) from public.form_templates where name = 'Detektorliste'),
+                      'detektorliste: malen er egen type og legges til automatisk');
+-- Neste kontroll: avkrysning nullstilles, dato beholdes
+update public.inspections set status = 'fullfort', completed_at = '2026-12-01T10:00:00Z', client_updated_at = now() + interval '5 minutes'
+ where id = 'aaaaaaaa-0000-4000-8000-0000000e0001';
+select pg_temp.assert((select data->'rows'->0->>'tested' = 'false' and data->'rows'->0->>'last_tested' = '2026-11-20' and not include_in_report
+                         from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
+                        where k.previous_inspection_id = 'aaaaaaaa-0000-4000-8000-0000000e0001' and f.kind = 'detectors'),
+                      'detektorliste: neste kontroll beholder sist testet, avkrysning nullstilt');
+-- AG/TG
+update public.deviations set grade_code = 'AG2', severity = 2 where id = 'aaaaaaaa-0000-4000-8000-0000000cd001';
+select pg_temp.assert((select grade_code = 'AG2' from public.deviations where id = 'aaaaaaaa-0000-4000-8000-0000000cd001'), 'grad: AG2 lagres');
+do $$ begin
+  update public.deviations set grade_code = 'XG9' where id = 'aaaaaaaa-0000-4000-8000-0000000cd001';
+  raise exception 'TEST FEILET: ugyldig grad';
+exception when check_violation then raise notice 'ok: grad: ugyldig kode avvises';
+end $$;
+select pg_temp.assert((select count(*) from public.form_templates where org_id = 'dddddddd-0000-4000-8000-000000000000' and name = 'Detektorliste' and kind = 'detectors') = 1,
+                      'detektorliste: organisasjon opprettet før migrasjonen har malen');
+insert into public.organizations (id, name) values ('eeeeeeee-0000-4000-8000-000000000000', 'Org E');
+select pg_temp.assert((select count(*) from public.form_templates where org_id = 'eeeeeeee-0000-4000-8000-000000000000' and name = 'Detektorliste' and kind = 'detectors') = 1,
+                      'detektorliste: ny organisasjon får malen (én)');

@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, useMe } from '../lib/auth';
 import { insertRow } from '../lib/db';
-import { CATEGORIES, bankFagLabel, categoryPatch, controlNumber, devNumber, disciplineLabel, orderNumber, type CategoryValue } from '../lib/labels';
+import { bankFagLabel, choiceGroups, choicePatch, controlNumber, devNumber, disciplineLabel, orderNumber, type GradeChoice } from '../lib/labels';
 import { placeLabel, profileName, q, useCustomers, useInstallationsWithPlace, useProfiles } from '../lib/queries';
 import { useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -90,7 +90,7 @@ function NewDeviationModal({ opened, onClose }: { opened: boolean; onClose: () =
   const installations = useInstallationsWithPlace();
   const [inst, setInst] = useState<string | null>(scope.kind === 'installation' ? scope.id : null);
   const [title, setTitle] = useState('');
-  const [cat, setCat] = useState<CategoryValue>('annet');
+  const [cat, setCat] = useState<GradeChoice>('annet');
   const [busy, setBusy] = useState(false);
   const options = (installations.data ?? []).map((i) => ({ value: i.id, label: `${placeLabel(i)} (${disciplineLabel(i.discipline)})` }))
     .sort((a, b) => a.label.localeCompare(b.label, 'nb'));
@@ -99,14 +99,14 @@ function NewDeviationModal({ opened, onClose }: { opened: boolean; onClose: () =
       <Stack>
         <Select label="Anlegg" required searchable data={options} value={inst} onChange={setInst} nothingFoundMessage="Ingen anlegg" />
         <TextInput label="Tittel" required value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
-        <Select label="Kategori" data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={cat} allowDeselect={false}
-          onChange={(v) => setCat((v ?? 'annet') as CategoryValue)} />
+        <Select label="Kategori" data={choiceGroups(installations.data?.find((i) => i.id === inst)?.discipline)} value={cat} allowDeselect={false} searchable
+          onChange={(v) => setCat((v ?? 'annet') as GradeChoice)} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Avbryt</Button>
           <Button loading={busy} disabled={!inst || !title.trim()} onClick={async () => {
             setBusy(true);
             try {
-              const d = await insertRow<Deviation>('deviations', orgId, { installation_id: inst, title: title.trim(), status: 'apen', ...categoryPatch(cat) });
+              const d = await insertRow<Deviation>('deviations', orgId, { installation_id: inst, title: title.trim(), status: 'apen', ...choicePatch(cat) });
               qc.invalidateQueries({ queryKey: ['deviations'] });
               onClose();
               setTitle('');

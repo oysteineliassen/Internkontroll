@@ -19,7 +19,8 @@ import { updateRow } from '../lib/db';
 import { devNumber, fmtDateTime } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
-import type { Attachment, Deviation, Inspection, InspectionResult, InstallationWithPlace } from '../lib/types';
+import type { Attachment, Deviation, Inspection, InspectionForm, InspectionResult, InstallationWithPlace } from '../lib/types';
+import { parseCapacityAh } from '../lib/multiValue';
 
 export function InspectionPage() {
   const { id = '' } = useParams();
@@ -40,6 +41,11 @@ export function InspectionPage() {
   const deviations = useQuery({
     queryKey: ['deviations', 'inspection', id],
     queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('inspection_id', id).is('deleted_at', null)),
+  });
+  // Samme spørring som vedleggskortet (delt cache)
+  const forms = useQuery({
+    queryKey: ['inspection_forms', id],
+    queryFn: () => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order').order('created_at')),
   });
   const photos = useQuery({
     queryKey: ['inspection_photos', id],
@@ -67,6 +73,8 @@ export function InspectionPage() {
   const counts = { ok: 0, avvik: 0, ia: 0, ik: 0, none: 0 };
   rs.forEach((r) => { counts[r.result ?? 'none']++; });
   let lastSection: string | null = null;
+  // Batterikapasitet fra vedlegget «Brannalarmsentral» (til kalkulatoren for strømtrekk)
+  const capacity = (forms.data ?? []).map((f) => (f.kind === 'fields' ? parseCapacityAh(f.data?.values?.batterikapasitet ?? null) : null)).find((x) => x != null) ?? null;
   // Sjekkpunkter kan fylles ut her når kontrollen pågår (planlagt må startes, fullført må gjenåpnes)
   const readOnly = k.status !== 'utkast';
 
@@ -183,7 +191,7 @@ export function InspectionPage() {
                       {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} />}
                     </Table.Td>
                     <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
-                    <Table.Td><MeasurementCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
+                    <Table.Td><MeasurementCell r={r} inspectionId={id} readOnly={readOnly} capacity={capacity} /></Table.Td>
                     <Table.Td><CommentCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
                   </Table.Tr>,
                 ];

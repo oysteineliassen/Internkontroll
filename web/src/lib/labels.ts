@@ -60,11 +60,61 @@ export const CATEGORIES = [
 ] as const;
 export type CategoryValue = (typeof CATEGORIES)[number]['value'];
 
+/**
+ * AG/TG-gradering (AG brukes i FG-kontroller, TG = tilstandsgrad). Henger sammen med tallgraden:
+ * 3/2/1 = samme som «3 Haster / 2 Må utbedres / 1 Bør utbedres» (frist, farge og filter følger tallet),
+ * 0 = observasjon (merknad), IU = avvik uten grad («Ikke undersøkt»).
+ */
+export const GRADES = [
+  { code: 'AG3', label: 'AG3 – Alvorlig avvik', kind: 'avvik', severity: 3 },
+  { code: 'AG2', label: 'AG2 – Vesentlig avvik', kind: 'avvik', severity: 2 },
+  { code: 'AG1', label: 'AG1 – Mindre avvik', kind: 'avvik', severity: 1 },
+  { code: 'AG0', label: 'AG0 – Merknad', kind: 'observasjon', severity: null },
+  { code: 'AGIU', label: 'AGIU – Ikke undersøkt', kind: 'avvik', severity: null },
+  { code: 'TG3', label: 'TG3 – Alvorlig avvik', kind: 'avvik', severity: 3 },
+  { code: 'TG2', label: 'TG2 – Viktig avvik', kind: 'avvik', severity: 2 },
+  { code: 'TG1', label: 'TG1 – Mindre avvik', kind: 'avvik', severity: 1 },
+  { code: 'TG0', label: 'TG0 – Ingen avvik', kind: 'observasjon', severity: null },
+  { code: 'TGIU', label: 'TGIU – Ikke undersøkt', kind: 'avvik', severity: null },
+] as const;
+export type GradeCode = (typeof GRADES)[number]['code'];
+export const gradeInfo = (code: string | null | undefined) => GRADES.find((g) => g.code === code);
+
+/** Valg i avviksskjemaet: kategori (3/2/1/annet/observasjon/anbefaling) eller AG/TG-kode. */
+export type GradeChoice = CategoryValue | GradeCode;
+export const choiceOf = (d: { kind?: string | null; severity: number | null; grade_code?: string | null }): GradeChoice =>
+  (gradeInfo(d.grade_code)?.code as GradeCode | undefined) ?? categoryOf(d);
+/**
+ * Felt som settes ved valg. grade_code sendes bare når den brukes, eller når raden allerede har feltet
+ * (så lagring virker også før migrasjon 22 er kjørt).
+ */
+export function choicePatch(v: GradeChoice, current?: object | null): { kind: 'avvik' | 'observasjon' | 'anbefaling'; severity: number | null; grade_code?: string | null } {
+  const g = gradeInfo(v);
+  if (g) return { kind: g.kind, severity: g.severity, grade_code: g.code };
+  const hasField = !!current && 'grade_code' in current && (current as { grade_code?: unknown }).grade_code !== undefined;
+  return { ...categoryPatch(v as CategoryValue), ...(hasField ? { grade_code: null } : {}) };
+}
+/** AG er standard i brannalarm (FG). Andre fag bruker 3/2/1. */
+export const usesAg = (discipline: string | null | undefined) => discipline === 'brannalarm';
+/** Nedtrekksliste med alle valg, standardskalaen for faget først. */
+export function choiceGroups(discipline: string | null | undefined) {
+  const std = { group: 'Grad', items: CATEGORIES.map((c) => ({ value: c.value, label: c.label })) };
+  const ag = { group: 'AG (FG-kontroll)', items: GRADES.filter((g) => g.code.startsWith('AG')).map((g) => ({ value: g.code, label: g.label })) };
+  const tg = { group: 'TG (tilstandsgrad)', items: GRADES.filter((g) => g.code.startsWith('TG')).map((g) => ({ value: g.code, label: g.label })) };
+  return usesAg(discipline) ? [ag, tg, std] : [std, ag, tg];
+}
+export const choiceLabel = (v: GradeChoice) => gradeInfo(v)?.label ?? CATEGORIES.find((c) => c.value === v)?.label ?? String(v);
+
 export function categoryOf(d: { kind?: string | null; severity: number | null }): CategoryValue {
   if (d.kind === 'observasjon' || d.kind === 'anbefaling') return d.kind;
   return d.severity === 3 ? '3' : d.severity === 2 ? '2' : d.severity === 1 ? '1' : 'annet';
 }
-export const categoryInfo = (d: { kind?: string | null; severity: number | null }) => CATEGORIES.find((c) => c.value === categoryOf(d))!;
+/** Kategori med etikett; er avviket gradert med AG/TG, vises den koden (f.eks. «AG2 – Vesentlig avvik»). */
+export const categoryInfo = (d: { kind?: string | null; severity: number | null; grade_code?: string | null }) => {
+  const c = CATEGORIES.find((x) => x.value === categoryOf(d))!;
+  const g = gradeInfo(d.grade_code);
+  return g ? { ...c, label: g.label, short: g.code } as unknown as typeof c : c;
+};
 export const categoryPatch = (v: CategoryValue) => {
   const c = CATEGORIES.find((x) => x.value === v)!;
   return { kind: c.kind, severity: c.severity };

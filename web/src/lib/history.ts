@@ -1,4 +1,5 @@
 import { itemKey } from './carryover';
+import { readMulti, toNum } from './multiValue';
 import { categoryOf, devNumber, orderNumber } from './labels';
 import type { Deviation, DeviationAction, Inspection, InspectionMeasurement, InspectionResult, WorkOrder } from './types';
 
@@ -74,6 +75,8 @@ const num = (s: string | number | null | undefined) => {
 };
 export const measurementKey = (m: Pick<InspectionMeasurement, 'element' | 'type'>) =>
   `m:${(m.element ?? '').trim().toLowerCase()}|${(m.type ?? '').trim().toLowerCase()}`;
+/** Trend for én linje i en måling med flere verdier. */
+export const lineKey = (key: string, label: string) => `${key}|${label.trim().toLowerCase()}`;
 export const resultKey = (r: Pick<InspectionResult, 'item_text'>) => `r:${itemKey(r.item_text)}`;
 
 /** Måleverdier fra fullførte kontroller, eldst først per nøkkel. */
@@ -91,10 +94,23 @@ export function buildTrends(inspections: Inspection[], results: InspectionResult
     if (!at || v == null || r.deleted_at != null) continue;
     push(resultKey(r), r.item_text, r.measurement_unit, at, v, r.inspection_id);
   }
+  // Flere verdier: egen trend per linje (f.eks. Batteri 1 og Batteri 2 hver for seg)
+  for (const r of results) {
+    const at = done.get(r.inspection_id);
+    const mv = readMulti(r.measured_values);
+    if (!at || !mv || r.deleted_at != null) continue;
+    for (const l of mv.lines) { const n = toNum(l.value); if (n != null) push(lineKey(resultKey(r), l.label), `${r.item_text} · ${l.label}`, r.measurement_unit, at, n, r.inspection_id); }
+  }
+  for (const m of measurements) {
+    const at = done.get(m.inspection_id);
+    const mv = readMulti(m.result_values);
+    if (!at || !mv || m.deleted_at != null) continue;
+    for (const l of mv.lines) { const n = toNum(l.value); if (n != null) push(lineKey(measurementKey(m), l.label), `${[m.element, m.type].filter(Boolean).join(' · ') || 'Måling'} · ${l.label}`, m.unit, at, n, m.inspection_id); }
+  }
   for (const m of measurements) {
     const at = done.get(m.inspection_id);
     const v = num(m.result);
-    if (!at || v == null || m.deleted_at != null) continue;
+    if (!at || v == null || m.deleted_at != null || readMulti(m.result_values)) continue;
     push(measurementKey(m), [m.element, m.type].filter(Boolean).join(' · ') || 'Måling', m.unit, at, v, m.inspection_id);
   }
   for (const t of out.values()) t.points.sort((a, b) => a.at.localeCompare(b.at));

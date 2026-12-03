@@ -2,7 +2,7 @@ import { Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Tex
 import { IconCamera, IconLock } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CATEGORIES, categoryOf, categoryPatch, fmtDateTime, STATUSES, statusLabel, type CategoryValue } from '../lib/labels';
+import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
 import { addPhoto, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
@@ -49,12 +49,12 @@ export function DeviationPage({ userId }: { userId: string }) {
             {stored.status !== 'lukket' && <Button color="green" onClick={() => setActing('lukket')}>Lukk avvik</Button>}
           </Group>
         </Box>
-        <TextInput label="Tittel" required disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
+        <Textarea label="Tittel" required autosize minRows={2} disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
         <Textarea label="Beskrivelse" autosize minRows={2} disabled={locked} value={d.description ?? ''} onChange={(e) => set({ description: e.currentTarget.value || null })} />
-        <Textarea label="Foreslått tiltak" autosize minRows={1} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
+        <Textarea label="Foreslått tiltak" autosize minRows={2} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
         <TextInput label="Lokasjon" disabled={locked} value={d.location ?? ''} onChange={(e) => set({ location: e.currentTarget.value || null })} />
-        <Select label="Kategori" disabled={locked} allowDeselect={false} value={categoryOf(d)} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
-          onChange={(v) => v && set(categoryPatch(v as CategoryValue))} comboboxProps={{ withinPortal: true }} />
+        <Select label="Kategori / grad" disabled={locked} allowDeselect={false} value={choiceOf(d)} data={choiceGroups(place?.installation?.discipline)}
+          onChange={(v) => v && set(choicePatch(v as GradeChoice, d))} comboboxProps={{ withinPortal: true }} />
         {!utbedrer && <>
           <NumberInput label="Kostnadsestimat (kr)" disabled={locked} hideControls decimalSeparator="," value={d.cost_estimate ?? ''} onChange={(v) => set({ cost_estimate: v === '' ? null : Number(v) })} />
           <Select label="Ansvarlig (bruker)" disabled={locked} clearable data={staff} value={d.responsible_profile_id} onChange={(v) => set({ responsible_profile_id: v })} comboboxProps={{ withinPortal: true }} />

@@ -185,6 +185,8 @@ export interface InspectionResult extends Common {
   result: ResultValue | null;
   measured_value: number | null;
   measured_text: string | null;
+  /** Flere verdier (Batteri 1/2, Hvile/Alarm) + kalkulatorvalg, migrasjon 22. Se lib/multiValue. */
+  measured_values?: unknown;
   comment: string | null;
   /** Lagt til fra sjekkpunktbanken (punkt-id) … */
   bank_item_id?: string | null;
@@ -204,6 +206,8 @@ export interface Deviation extends Common {
   kind: DeviationKind;
   /** 3/2/1, null = «Annet» (ikke gradert). Kun for kind = avvik. */
   severity: number | null;
+  /** AG/TG-kode (migrasjon 22), f.eks. 'AG2'. Henger sammen med severity/kind. */
+  grade_code?: string | null;
   cost_estimate: number | null;
   responsible_profile_id: string | null;
   responsible_text: string | null;
@@ -261,6 +265,8 @@ export interface InspectionMeasurement extends Common {
   result: string | null;
   min_result: string | null;
   max_result: string | null;
+  /** Flere verdier i målingen (migrasjon 22). Se lib/multiValue. */
+  result_values?: unknown;
   sort_order: number;
 }
 
@@ -296,7 +302,7 @@ export interface ScheduleTaskWithPlace extends ScheduleTask {
 
 // ------------------------------------------------------------------ vedlegg (trinn B)
 
-export type FormKind = 'fields' | 'table' | 'checklist';
+export type FormKind = 'fields' | 'table' | 'checklist' | 'detectors';
 export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'yesno';
 
 export interface FormField { key: string; label: string; type: FormFieldType; options?: string[]; unit?: string }
@@ -310,13 +316,18 @@ export interface FormDefinition {
 
 export type RowStatus = 'ok' | 'avvik' | 'ia' | null;
 export interface FormRow { id: string; values: Record<string, string>; status: RowStatus }
+/** Detektorliste: testet i denne kontrollen + dato sist testet (følger med til neste kontroll). */
+export interface DetectorRow { id: string; values: Record<string, string>; tested: boolean; last_tested: string | null; prev_tested?: string | null }
 export interface ChecklistAnswer { answer: 'ja' | 'nei' | null; comment: string }
 
 export interface FormData {
   values?: Record<string, string>;                 // fields
   rows?: FormRow[];                                // table
   answers?: Record<string, ChecklistAnswer>;       // checklist
+  /** Detektorliste: sløyfen kan ikke skannes → mål 25 % i stedet for 10 %. */
+  cannot_scan?: boolean;
 }
+export type DetectorData = { rows: DetectorRow[]; cannot_scan?: boolean };
 
 export interface FormTemplate extends Common {
   name: string;
@@ -336,4 +347,6 @@ export interface InspectionForm extends Common {
   definition: FormDefinition;
   data: FormData;
   sort_order: number;
+  /** Med i PDF-rapporten (migrasjon 22). Detektorlisten er av som standard. */
+  include_in_report?: boolean;
 }

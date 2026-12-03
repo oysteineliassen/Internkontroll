@@ -2,9 +2,11 @@ import { Document, Font, Image, Link, Page, Path, StyleSheet, Svg, Text, View } 
 import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
-import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, statusLabel } from '../labels';
-import { displayValue, fieldsOf } from '../forms';
+import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, statusLabel } from '../labels';
+import { asDetectors, displayValue, fieldsOf } from '../forms';
+import { coverage, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
+import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti } from '../multiValue';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
@@ -87,11 +89,30 @@ const nr = (n: number | null | undefined) => (n != null ? String(n) : 'ny');
 const reportNo = (data: ReportData) => `${data.inspection.controlNumber}-${nr(data.inspection.number)}`;
 const reportDate = (data: ReportData) => d(data.inspection.completedAt ?? data.inspection.startedAt ?? data.inspection.plannedDate) ?? '–';
 
+/** Måleverdi som tekst: flere verdier som «Batteri 1: 13,8 V · Batteri 2: 13,7 V», ellers verdi + enhet. */
+const measValue = (m: InspectionMeasurement) => {
+  const mv = readMulti(m.result_values);
+  return mv ? linesText(mv.lines, m.unit) || '–' : [m.result, m.unit].filter(Boolean).join(' ') || '–';
+};
+/** «Krav C20 > 6 Ah (NS 3960), installert 7,5 Ah – OK» for strømtrekk, ellers null. */
+const batteryLine = (mv: MultiValue | null, unit: string | null, text: string, capacity: number | null) => {
+  if (!mv || lineKindFor(text) !== 'current') return null;
+  const c = batteryCalc(mv, unit, capacity);
+  if (!c) return null;
+  return `Batterikapasitet etter NS 3960 (${c.hours} t): krav C20 > ${fmtAh(c.required)}`
+    + (c.capacity != null ? `, installert ${fmtAh(c.capacity)} – ${c.ok ? 'OK' : 'for lite'}` : '')
+    + (c.i2FromI1 ? ' (alarm ikke målt, regnet som hvile)' : '');
+};
+
+/** Batterikapasitet (Ah) fra vedlegget «Brannalarmsentral» (f.eks. «12V/7,5Ah»). */
+const capacityOf = (data: ReportData) =>
+  data.forms.map((f) => (f.kind === 'fields' ? parseCapacityAh(f.data?.values?.batterikapasitet ?? null) : null)).find((x) => x != null) ?? null;
+
 /** «Sentral · Spenning: 230 V (min 207, maks 253)» */
 const measLine = (m: InspectionMeasurement) => {
   const what = [m.element, m.type].filter(Boolean).join(' · ');
   const lim = [m.min_result && `min ${m.min_result}`, m.max_result && `maks ${m.max_result}`].filter(Boolean).join(', ');
-  const val = [m.result, m.unit].filter(Boolean).join(' ') || '–';
+  const val = measValue(m);
   return `${what ? `${what}: ` : ''}${val}${lim ? ` (${lim})` : ''}`;
 };
 
@@ -278,7 +299,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
     ].filter(Boolean).join(' ');
   // Det viktigste å følge opp: åpne avvik, mest alvorlige først (maks 3), med lenke til kortet
   const priority = byPriority(openAvvik).slice(0, 3);
-  const sevWord = (x: ReportDeviation) => (x.severity === 3 ? 'Haster' : x.severity === 2 ? 'Må utbedres' : x.severity === 1 ? 'Bør utbedres' : 'Avvik');
+  const sevWord = (x: ReportDeviation) => gradeInfo(x.grade_code)?.label ?? (x.severity === 3 ? 'Haster' : x.severity === 2 ? 'Må utbedres' : x.severity === 1 ? 'Bør utbedres' : 'Avvik');
   // Gjenstår å kontrollere: ikke kontrollert og ikke besvart
   const remaining = allItems.filter((r) => !r.result || r.result === 'ik');
 
@@ -382,6 +403,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
 // ------------------------------------------------------------------ 3. sjekkliste
 
 function ChecklistPage({ data, sections }: { data: ReportData; sections: NumberedSection[] }) {
+  const capacityAh = capacityOf(data);
   if (!sections.length) return null;
   // Målekolonnen vises bare når kontrollen har målinger
   const hasMeas = data.measurements.some((m) => m.inspection_result_id) || data.results.some((r) => r.measurement_type !== 'none');
@@ -401,10 +423,13 @@ function ChecklistPage({ data, sections }: { data: ReportData; sections: Numbere
           </View>
           {sec.items.map((r) => {
             const res = r.result ? RES[r.result] : NOT_ANSWERED;
+            const multi = readMulti(r.measured_values);
             const meas = r.measurement_type === 'none' ? null
+              : multi ? linesText(multi.lines, r.measurement_unit) || null
               : r.measurement_type === 'number'
                 ? (r.measured_value != null ? `${String(r.measured_value).replace('.', ',')} ${r.measurement_unit ?? ''}` : null)
                 : r.measured_text;
+            const battery = batteryLine(multi, r.measurement_unit, r.item_text, capacityAh);
             const lim = [r.limit_min != null ? `≥ ${r.limit_min}` : null, r.limit_max != null ? `≤ ${r.limit_max}` : null].filter(Boolean).join(', ');
             const ms = data.measurements.filter((m) => m.inspection_result_id === r.id);
             return (
@@ -414,6 +439,7 @@ function ChecklistPage({ data, sections }: { data: ReportData; sections: Numbere
                   <Lines text={r.item_text} />
                   {r.regulation_ref && <Text style={s.small}>Henvisning: {r.regulation_ref}</Text>}
                   {r.comment && <Lines text={`Merknad: ${r.comment}`} style={s.small} />}
+                  {battery && <Text style={s.small}>{battery}</Text>}
                   {(() => {
                     const co = data.carryover?.byResult[r.id];
                     if (!co) return null;
@@ -454,6 +480,30 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
   const Frame = ({ children, landscape }: { children: ReactNode; landscape?: boolean }) =>
     inline ? <View style={{ marginBottom: 6 }}>{children}</View> : <ContentPage data={data} landscape={landscape}>{children}</ContentPage>;
   const title = <Text style={inline ? [s.h1, { marginTop: 14 }] : s.h1} minPresenceAhead={70}>{form.title}</Text>;
+  if (form.kind === 'detectors') {
+    const det = asDetectors(form.data);
+    const cov = coverage(det);
+    const pct = (c: { tested: number; total: number; pct: number }) => `${c.tested} av ${c.total} (${Math.round(c.pct)} %)`;
+    return (
+      <Frame>
+        {title}
+        <Text style={[s.small, { marginBottom: 6 }]}>
+          Testet ved denne kontrollen: manuelle meldere {pct(cov.manual)} – mål {cov.manual.target} % · detektorer {pct(cov.detectors)} – mål {cov.detectors.target} %
+          {det.cannot_scan ? ' (sløyfen kan ikke skannes)' : ''}
+        </Text>
+        <View style={s.th}>
+          {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{f.label}</Text>)}
+          <Text style={{ width: 70 }}>Sist testet</Text>
+        </View>
+        {sortDetectors(det.rows, 'adresse').map((r) => (
+          <View key={r.id} style={[s.tr, r.tested ? { backgroundColor: '#eef7ef' } : {}]} wrap={false}>
+            {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{r.values[f.key] ?? ''}</Text>)}
+            <Text style={{ width: 70 }}>{r.last_tested ? d(r.last_tested) : 'Aldri'}{r.tested ? ' ✓' : ''}</Text>
+          </View>
+        ))}
+      </Frame>
+    );
+  }
   if (form.kind === 'fields') {
     return (
       <Frame>
@@ -677,6 +727,7 @@ function ClosedPage({ data, inline }: { data: ReportData; inline?: boolean }) {
 function NotesPage({ data, sections, inline }: { data: ReportData; sections: NumberedSection[]; inline?: boolean }) {
   const notes = sections.flatMap((sec) => sec.items.filter((r) => r.comment?.trim()).map((r) => ({ code: r.code, text: r.item_text, comment: r.comment! })));
   const codeOf = new Map(sections.flatMap((sec) => sec.items.map((r) => [r.id, r.code] as const)));
+  const capacityAh = capacityOf(data);
   if (!notes.length && !data.measurements.length) return null;
   return (
     <Frame inline={inline} data={data}>
@@ -700,7 +751,12 @@ function NotesPage({ data, sections, inline }: { data: ReportData; sections: Num
           <View key={m.id} style={s.tr} wrap={false}>
             <Text style={{ width: 34, paddingLeft: 4, color: C.dim }}>{(m.inspection_result_id && codeOf.get(m.inspection_result_id)) || '–'}</Text>
             <Text style={{ flex: 1 }}>{m.element ?? ''}</Text><Text style={{ flex: 1 }}>{m.type ?? ''}</Text>
-            <Text style={{ width: 70, fontWeight: 'bold' }}>{[m.result, m.unit].filter(Boolean).join(' ')}</Text>
+            <View style={{ width: 70 }}>
+              {readMulti(m.result_values)
+                ? readMulti(m.result_values)!.lines.map((l, i) => <Text key={i} style={{ fontWeight: 'bold' }}>{linesText([l], m.unit)}</Text>)
+                : <Text style={{ fontWeight: 'bold' }}>{[m.result, m.unit].filter(Boolean).join(' ')}</Text>}
+              {(() => { const b = batteryLine(readMulti(m.result_values), m.unit, `${m.element ?? ''} ${m.type ?? ''}`, capacityAh); return b ? <Text style={s.small}>{b}</Text> : null; })()}
+            </View>
             <Text style={{ width: 50 }}>{m.min_result ?? ''}</Text><Text style={{ width: 50 }}>{m.max_result ?? ''}</Text>
           </View>
         ))}

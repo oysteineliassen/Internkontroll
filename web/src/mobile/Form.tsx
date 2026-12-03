@@ -3,7 +3,8 @@ import { IconAlertCircle, IconCamera, IconPhoto, IconPlus, IconTrash } from '@ta
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
-import { fieldsOf, formKindLabel, newRow, rowSummary } from '../lib/forms';
+import { asDetectors, fieldsOf, formKindLabel, newRow, rowSummary } from '../lib/forms';
+import { DetectorListEditor } from '../components/DetectorList';
 import type { ChecklistAnswer, Deviation, FormData, FormKind, Inspection, InspectionForm, RowStatus } from '../lib/types';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
 import { usePhotos, useRow, useRows } from './data';
@@ -47,6 +48,10 @@ export function FormPage() {
           </Box>
         ))}
 
+        {form.kind === 'detectors' && (
+          <DetectorListEditor title={form.title} columns={fields} data={asDetectors(data)} readOnly={locked}
+            onChange={(d) => setData(d as unknown as FormData)} />
+        )}
         {form.kind === 'table' && <>
           {(data.rows ?? []).map((r, idx) => (
             <Box key={r.id} p={12} bg="white" style={{ borderRadius: 12, borderLeft: `4px solid ${r.status === 'avvik' ? C.avvik : r.status === 'ok' ? C.ok : r.status === 'ia' ? C.ia : C.line}` }}>

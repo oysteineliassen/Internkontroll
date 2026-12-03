@@ -10,9 +10,11 @@ import { categoryOf, CATEGORIES, fmtDate, statusLabel } from '../lib/labels';
 import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, removeAdded, saveResult } from '../offline/repo';
 import { bankGuidance } from '../lib/bank';
-import { useCarryover, useInstallationHistory, usePhotos, useRow, useRows } from './data';
+import { useBatteryCapacity, useCarryover, useInstallationHistory, usePhotos, useRow, useRows } from './data';
 import { PreviousValue } from '../components/History';
-import { resultKey, type Trend } from '../lib/history';
+import { lineKey, resultKey, type Trend } from '../lib/history';
+import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/multiValue';
+import { MultiValueEditor } from '../components/MultiValueEditor';
 import { measurementText } from './Measurement';
 import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
 import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
@@ -144,7 +146,9 @@ export function CheckpointPage() {
         {nextOpen && nextOpen.id !== next?.id && (
           <UnstyledButton mt={8} onClick={() => go(nextOpen)}><Text size="sm" fw={600} c={C.header}>Neste ubesvarte →</Text></UnstyledButton>
         )}
-        <Texts key={`${r.id}:${rev}`} r={r} locked={locked} previous={history?.trends.get(resultKey(r))} />
+        <Texts key={`${r.id}:${rev}`} r={r} locked={locked} previous={history?.trends.get(resultKey(r))}
+          previousLine={(label) => history?.trends.get(lineKey(resultKey(r), label))}
+          onLowBattery={() => createDeviationFrom(r, 'avvik', { keepResult: true, title: 'Batterikapasiteten dekker ikke strømtrekket', severity: 2, action: 'Beregne nødstrøm på nytt og skifte til større batterier' }).then((dId) => nav(`/m/avvik/${dId}`)).catch(notifyError)} />
         <Group grow mt="sm" gap={8}>
           <Button variant="default" leftSection={<IconCamera size={16} />} disabled={locked} onClick={openCamera}>Bilde</Button>
           <Button variant="default" leftSection={<IconGauge size={16} />} disabled={locked} onClick={() => nav(`/m/maling?inspectionId=${r.inspection_id}&resultId=${id}`)}>Måling</Button>
@@ -236,7 +240,47 @@ export function CheckpointPage() {
 }
 
 /** Kommentar og eventuelt målefelt fra malen. Lagres litt etter at man slutter å skrive. */
-function Texts({ r, locked, previous }: { r: Local<InspectionResult>; locked: boolean; previous?: Trend }) {
+function Texts({ r, locked, previous, previousLine, onLowBattery }: {
+  r: Local<InspectionResult>; locked: boolean; previous?: Trend; previousLine?: (label: string) => Trend | undefined; onLowBattery?: () => void;
+}) {
+  // Batterispenning (Batteri 1, 2 …) og strømtrekk (Hvile/Alarm + kalkulator): flere verdier i samme punkt
+  const kind = r.measurement_type === 'number' ? lineKindFor(r.item_text) : null;
+  if (kind) return <MultiTexts r={r} locked={locked} kind={kind} previousLine={previousLine} onLowBattery={onLowBattery} />;
+  return <SingleTexts r={r} locked={locked} previous={previous} />;
+}
+
+function MultiTexts({ r, locked, kind, previousLine, onLowBattery }: {
+  r: Local<InspectionResult>; locked: boolean; kind: NonNullable<ReturnType<typeof lineKindFor>>;
+  previousLine?: (label: string) => Trend | undefined; onLowBattery?: () => void;
+}) {
+  const [mv, setMv] = useState<MultiValue | null>(() => readMulti(r.measured_values));
+  const [comment, setComment] = useState(r.comment ?? '');
+  const capacity = useBatteryCapacity(r.inspection_id);
+  const latest = useRef(r);
+  latest.current = r;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const cur = latest.current;
+      const c = comment.trim() || null;
+      const changedValues = mv != null && JSON.stringify(mv) !== JSON.stringify(readMulti(cur.measured_values));
+      if (!changedValues && c === (cur.comment ?? null)) return;
+      saveResult({ ...cur, comment: c, ...(mv ? { measured_values: mv, measured_value: firstNumber(mv.lines) } : {}) }).catch(notifyError);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [mv, comment]);
+  return (
+    <>
+      <Box mt="sm">
+        <Text size="sm" fw={500} mb={4}>{kind === 'current' ? 'Strømtrekk (hvile og alarm)' : 'Måling per batteri'}</Text>
+        <MultiValueEditor value={mv} kind={kind} unit={r.measurement_unit} onChange={setMv} readOnly={locked} capacityFromForm={capacity ?? null}
+          onAddDeviation={onLowBattery} previous={(label) => <PreviousValue trend={previousLine?.(label)} />} />
+      </Box>
+      <Textarea mt="sm" label="Kommentar" autosize minRows={1} disabled={locked} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+    </>
+  );
+}
+
+function SingleTexts({ r, locked, previous }: { r: Local<InspectionResult>; locked: boolean; previous?: Trend }) {
   const [comment, setComment] = useState(r.comment ?? '');
   const [measured, setMeasured] = useState(r.measurement_type === 'number' ? (r.measured_value?.toString() ?? '') : (r.measured_text ?? ''));
   const latest = useRef(r);

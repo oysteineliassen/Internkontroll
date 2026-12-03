@@ -1,6 +1,8 @@
 import { Badge, Button, Group, NumberInput, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/multiValue';
+import { MultiValueEditor } from './MultiValueEditor';
 import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, updateRow } from '../lib/db';
@@ -47,7 +49,29 @@ export function ResultButtons({ r, inspectionId, readOnly }: { r: InspectionResu
 }
 
 /** Måling (tall eller tekst), lagres når feltet forlates. Utenfor grenseverdi markeres rødt. */
-export function MeasurementCell({ r, inspectionId, readOnly }: { r: InspectionResult; inspectionId: string; readOnly: boolean }) {
+export function MeasurementCell({ r, inspectionId, readOnly, capacity }: { r: InspectionResult; inspectionId: string; readOnly: boolean; capacity?: number | null }) {
+  const kind = r.measurement_type === 'number' ? lineKindFor(r.item_text) : null;
+  if (kind) return <MultiCell r={r} inspectionId={inspectionId} readOnly={readOnly} kind={kind} capacity={capacity ?? null} />;
+  return <SingleMeasurementCell r={r} inspectionId={inspectionId} readOnly={readOnly} />;
+}
+
+/** Batterispenning / strømtrekk: én verdi per batteri eller Hvile/Alarm, med kalkulator. Lagres litt etter siste endring. */
+function MultiCell({ r, inspectionId, readOnly, kind, capacity }: {
+  r: InspectionResult; inspectionId: string; readOnly: boolean; kind: NonNullable<ReturnType<typeof lineKindFor>>; capacity: number | null;
+}) {
+  const save = useSaveResult(inspectionId);
+  const [mv, setMv] = useState<MultiValue | null>(() => readMulti(r.measured_values));
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (!mv) return;
+    const t = setTimeout(() => { void save(r, { measured_values: mv, measured_value: firstNumber(mv.lines) }); }, 700);
+    return () => clearTimeout(t);
+  }, [mv]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <MultiValueEditor compact value={mv} kind={kind} unit={r.measurement_unit} onChange={setMv} readOnly={readOnly} capacityFromForm={capacity} />;
+}
+
+function SingleMeasurementCell({ r, inspectionId, readOnly }: { r: InspectionResult; inspectionId: string; readOnly: boolean }) {
   const save = useSaveResult(inspectionId);
   const [num, setNum] = useState<string | number>(r.measured_value ?? '');
   const [txt, setTxt] = useState(r.measured_text ?? '');

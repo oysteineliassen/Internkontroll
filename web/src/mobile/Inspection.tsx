@@ -35,7 +35,10 @@ export function InspectionPage() {
   const formTemplates = useTable<FormTemplate>('form_templates') ?? [];
   const docs = (useRows<Local<Attachment>>('attachments', 'inspection_id', id, (a, b) => String(a.created_at).localeCompare(String(b.created_at))) ?? [])
     .filter((a) => a.kind === 'dokument' && a.deleted_at == null);
-  const [tab, setTab] = useState<string>('sjekkliste');
+  // Fanen huskes per kontroll, så «tilbake» fra en måling eller et vedlegg lander på samme fane
+  const tabKey = `m.kontroll.tab.${id}`;
+  const [tab, setTabState] = useState<string>(() => { try { return sessionStorage.getItem(tabKey) ?? 'sjekkliste'; } catch { return 'sjekkliste'; } });
+  const setTab = (v: string) => { setTabState(v); try { sessionStorage.setItem(tabKey, v); } catch { /* ignorer */ } };
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
@@ -242,8 +245,9 @@ export function InspectionPage() {
 
       <ActionMenu opened={answering != null} onClose={() => setAnswering(null)} items={answering ? [
         { label: 'OK', icon: IconCircleCheck, color: C.ok, onClick: () => run(() => saveResult({ ...answering, result: 'ok' })) },
-        { label: 'Avvik …', icon: IconAlertCircle, color: C.avvik, onClick: () => (deviations.some((d) => d.inspection_result_id === answering.id && d.kind === 'avvik')
-          ? run(() => saveResult({ ...answering, result: 'avvik' })) : setQuickDev(answering)) },
+        // Flere avvik per sjekkpunkt: «Nytt avvik» åpner alltid skjemaet; finnes det avvik, kan de også åpnes
+        { label: (devByResult.get(answering.id) ?? 0) > 0 ? 'Nytt avvik på punktet …' : 'Avvik …', icon: IconAlertCircle, color: C.avvik, onClick: () => setQuickDev(answering) },
+        ...((devByResult.get(answering.id) ?? 0) > 0 ? [{ label: `Se avvik på punktet (${devByResult.get(answering.id)})`, icon: IconEye, onClick: () => nav(`/m/punkt/${answering.id}`) }] : []),
         { label: 'Ikke aktuelt', icon: IconCircleMinus, color: C.ia, onClick: () => run(() => saveResult({ ...answering, result: 'ia' })) },
         { label: 'Ikke kontrollert (åpne punktet for årsak)', icon: IconQuestionMark, color: C.ik, onClick: () => nav(`/m/punkt/${answering.id}`) },
         { label: 'Fjern svaret', icon: IconX, divider: true, onClick: () => run(() => saveResult({ ...answering, result: null })) },

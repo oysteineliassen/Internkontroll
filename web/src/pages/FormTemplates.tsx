@@ -1,3 +1,4 @@
+import { DETECTOR_COLUMNS } from '../lib/detectors';
 import {
   ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
 } from '@mantine/core';
@@ -80,7 +81,8 @@ export function FormTemplatesTab() {
         initial={{ name: '', kind: 'table' }}
         onSubmit={async (v) => {
           const kind = v.kind as FormKind;
-          const definition: FormDefinition = kind === 'checklist' ? { items: [] } : kind === 'table' ? { columns: [] } : { fields: [] };
+          const definition: FormDefinition = kind === 'checklist' ? { items: [] } : kind === 'detectors' ? { columns: DETECTOR_COLUMNS }
+            : kind === 'table' ? { columns: [] } : { fields: [] };
           const t = await insertRow<FormTemplate>('form_templates', orgId, {
             name: v.name, kind, disciplines: [], auto_add: false, definition, sort_order: 1000, is_active: true,
           });
@@ -111,7 +113,8 @@ export function FormTemplateDetailPage() {
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(t.data), [draft, t.data]);
   if (t.isLoading || !draft) return <Loading what="malen" />;
 
-  const isTable = draft.kind === 'table';
+  // Detektorliste har kolonner som tabell (adresse, type, sone/sløyfe, plassering)
+  const isTable = draft.kind === 'table' || draft.kind === 'detectors';
   const fieldList: FormField[] = (isTable ? draft.definition.columns : draft.definition.fields) ?? [];
   const setFields = (fields: FormField[]) =>
     setDraft((d) => (d ? { ...d, definition: isTable ? { ...d.definition, columns: fields } : { ...d.definition, fields } } : d));

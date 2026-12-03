@@ -1,12 +1,15 @@
 import { ActionIcon, Box, Button, Chip, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
-import { IconCheck, IconTrash } from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { MultiValueEditor } from '../components/MultiValueEditor';
+import { lineKey } from '../lib/history';
+import { defaultLines, lineKindFor, linesText, type MultiValue, readMulti } from '../lib/multiValue';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
-import { deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
+import { createStandaloneDeviation, deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
 import { localDb } from '../offline/localdb';
-import { BottomBar, DarkHeader, Screen } from './ui';
-import { useInstallationHistory } from './data';
+import { C, DarkHeader, Screen } from './ui';
+import { useBatteryCapacity, useInstallationHistory, useRows } from './data';
 import { PreviousValue } from '../components/History';
 import { measurementKey } from '../lib/history';
 import { notifyError } from './util';
@@ -28,6 +31,7 @@ const UNITS = ['V', 'A', 'mA', 'MΩ', 'Ω', 'ms', 'dB', 'lux', '°C', '%'];
 /** Skjema for én måling: element, type, enhet, resultat og min/maks (som i Norik). */
 export function MeasurementPage() {
   const nav = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
   const id = params.get('id');
   const inspectionId = params.get('inspectionId') ?? '';
@@ -37,6 +41,9 @@ export function MeasurementPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [installationId, setInstallationId] = useState<string | null>(null);
   const history = useInstallationHistory(installationId);
+  const [mv, setMv] = useState<MultiValue | null>(null);
+  const capacity = useBatteryCapacity(inspectionId);
+  const siblings = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
 
   useEffect(() => {
     (async () => {
@@ -46,18 +53,44 @@ export function MeasurementPage() {
       setInstallationId(insp?.installation_id ?? null);
       const mm = existing ?? (insp ? newMeasurement(insp, resultId) : null);
       setM(mm);
+      setMv(readMulti(mm?.result_values));
       const rid = mm?.inspection_result_id;
       setItemText(rid ? (((await db.t('inspection_results').get(rid)) as unknown as InspectionResult | undefined)?.item_text ?? null) : null);
     })().catch(notifyError);
-  }, [id, inspectionId, resultId]);
+    // location.key: «Lagre og ny måling» åpner samme side på nytt – start da med en tom måling
+  }, [id, inspectionId, resultId, location.key]);
 
   if (!m) return <Screen top={<DarkHeader title="Måling" onBack={() => nav(-1)} />}>{null}</Screen>;
   const set = (k: keyof InspectionMeasurement, v: string) => setM({ ...m, [k]: v.slice(0, 50) });
-  const save = () => {
+  // Flere verdier: batterispenning (Batteri 1, 2 …) og strømtrekk (Hvile/Alarm + kalkulator)
+  const kind = lineKindFor(m.element, m.type);
+  const multi = kind != null || mv != null;
+  const store = async () => {
     const clean = (v: string | null) => (v && v.trim() ? v.trim() : null);
-    saveMeasurement({ ...m, element: clean(m.element), type: clean(m.type), unit: clean(m.unit), result: clean(m.result), min_result: clean(m.min_result), max_result: clean(m.max_result) })
-      .then(() => nav(-1)).catch(notifyError);
+    const lines = mv ?? (kind ? { lines: defaultLines(kind) } : null);
+    await saveMeasurement({
+      ...m, element: clean(m.element), type: clean(m.type), unit: clean(m.unit), min_result: clean(m.min_result), max_result: clean(m.max_result),
+      ...(multi && lines ? { result: linesText(lines.lines, clean(m.unit)).slice(0, 200) || null, result_values: lines } : { result: clean(m.result) }),
+    });
   };
+  const save = () => store().then(() => nav(-1)).catch(notifyError);
+  // «Neste måling»: lagre og gå til neste i listen, eller en ny hvis dette var den siste (erstatter i historikken,
+  // så «tilbake» går til Målinger-fanen)
+  const saveAndNext = () => store().then(() => {
+    const idx = siblings.findIndex((x) => x.id === m.id);
+    const next = idx >= 0 ? siblings[idx + 1] : undefined;
+    nav(next ? `/m/maling?id=${next.id}&inspectionId=${inspectionId}` : `/m/maling?inspectionId=${inspectionId}`, { replace: true });
+  }).catch(notifyError);
+  const addDeviation = () => store().then(async () => {
+    if (!installationId) return;
+    const dId = await createStandaloneDeviation(installationId, inspectionId, 'avvik', {
+      title: 'Batterikapasiteten dekker ikke strømtrekket', severity: 2,
+      description: linesText((mv ?? { lines: [] }).lines, m.unit), action_text: 'Beregne nødstrøm på nytt og skifte til større batterier',
+    });
+    nav(`/m/avvik/${dId}`);
+  }).catch(notifyError);
+  const isNew = !siblings.some((x) => x.id === m.id);
+  const hasNext = !isNew && siblings.findIndex((x) => x.id === m.id) < siblings.length - 1;
 
   return (
     <Screen
@@ -65,7 +98,12 @@ export function MeasurementPage() {
         {id && <ActionIcon variant="transparent" c="white" onClick={() => setConfirmDelete(true)} aria-label="Slett"><IconTrash /></ActionIcon>}
         <Button variant="transparent" c="white" onClick={() => nav(-1)}>AVBRYT</Button>
       </Group>} />}
-      bottom={<BottomBar onMenu={save} center={<IconCheck />} />}
+      bottom={
+        <Group h={64} px={12} gap={10} wrap="nowrap" style={{ background: 'white', borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom)', boxSizing: 'content-box' }}>
+          <Button variant="default" size="md" style={{ flex: 1 }} leftSection={<IconCheck size={18} />} onClick={save}>Lagre</Button>
+          <Button color="dark" size="md" style={{ flex: 1.4 }} rightSection={<IconArrowRight size={18} />} onClick={saveAndNext}>{hasNext ? 'Neste måling' : 'Lagre og ny måling'}</Button>
+        </Group>
+      }
     >
       <Stack p={12} gap="sm">
         <Text size="sm" c="dimmed">{itemText ?? 'Generell måling (ikke knyttet til sjekkpunkt)'}</Text>
@@ -80,9 +118,17 @@ export function MeasurementPage() {
         <ScrollArea type="never"><Group gap={6} wrap="nowrap">
           {UNITS.map((u) => <Chip key={u} size="xs" checked={m.unit === u} onChange={() => setM({ ...m, unit: u })}>{u}</Chip>)}
         </Group></ScrollArea>
-        <TextInput label="Resultat" value={m.result ?? ''} onChange={(e) => set('result', e.currentTarget.value)} description={`${(m.result ?? '').length} / 50`} />
-        {/* Forrige måling av samme element og type på anlegget */}
-        <PreviousValue trend={history?.trends.get(measurementKey(m))} />
+        {multi ? (
+          <Box>
+            <Text size="sm" fw={500} mb={4}>{kind === 'current' ? 'Resultat (hvile og alarm)' : 'Resultat per batteri'}</Text>
+            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} capacityFromForm={capacity ?? null} onAddDeviation={addDeviation}
+              previous={(label) => <PreviousValue trend={history?.trends.get(lineKey(measurementKey(m), label))} />} />
+          </Box>
+        ) : <>
+          <TextInput label="Resultat" value={m.result ?? ''} onChange={(e) => set('result', e.currentTarget.value)} description={`${(m.result ?? '').length} / 50`} />
+          {/* Forrige måling av samme element og type på anlegget */}
+          <PreviousValue trend={history?.trends.get(measurementKey(m))} />
+        </>}
         <Group grow gap="sm">
           <TextInput label="Min resultat" value={m.min_result ?? ''} onChange={(e) => set('min_result', e.currentTarget.value)} />
           <TextInput label="Maks resultat" value={m.max_result ?? ''} onChange={(e) => set('max_result', e.currentTarget.value)} />

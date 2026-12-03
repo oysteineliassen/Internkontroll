@@ -1,0 +1,123 @@
+import type { DetectorData, DetectorRow, FormField } from './types';
+import { newId } from './db';
+import type { Sheet } from './sheet';
+
+/*
+ * Detektorliste: alle detektorer og manuelle meldere på anlegget.
+ *  - «Testet» krysses av i kontrollen; dato sist testet settes automatisk og følger med videre.
+ *  - Mål per kontroll: manuelle meldere 100 %, detektorer 10 % (25 % når sløyfen ikke kan skannes).
+ *  - Sortering etter adresse (naturlig: 1.002 før 1.010) eller sist testet (aldri testet først).
+ */
+
+/** Standardkolonner (samme som migrasjon 22). */
+export const DETECTOR_COLUMNS: FormField[] = [
+  { key: 'adresse', label: 'Adresse', type: 'text' },
+  { key: 'type', label: 'Type', type: 'select', options: ['Røyk', 'Varme', 'Multi', 'Flamme', 'Linjedetektor', 'Aspirasjon', 'Manuell melder', 'Sirene/klokke', 'Annet'] },
+  { key: 'sone', label: 'Sone/sløyfe', type: 'text' },
+  { key: 'plassering', label: 'Plassering', type: 'text' },
+];
+
+export const isManual = (r: DetectorRow) => /manuell/i.test(r.values.type ?? '');
+/** Detektorer = alt som ikke er manuell melder eller sirene/klokke. */
+export const isDetector = (r: DetectorRow) => !isManual(r) && !/sirene|klokke|alarmorgan/i.test(r.values.type ?? '');
+
+export interface Coverage { tested: number; total: number; pct: number; target: number; ok: boolean }
+const cover = (rows: DetectorRow[], target: number): Coverage => {
+  const tested = rows.filter((r) => r.tested).length;
+  const pct = rows.length ? (tested * 100) / rows.length : 0;
+  return { tested, total: rows.length, pct, target, ok: rows.length === 0 || pct >= target };
+};
+export function coverage(d: DetectorData) {
+  return { manual: cover(d.rows.filter(isManual), 100), detectors: cover(d.rows.filter(isDetector), d.cannot_scan ? 25 : 10) };
+}
+
+/** Naturlig sortering: tall i teksten sammenlignes som tall (1.2 < 1.10, sløyfe 2 < sløyfe 10). */
+export const naturalCompare = (a: string, b: string) => a.localeCompare(b, 'nb', { numeric: true, sensitivity: 'base' });
+
+export type DetectorSort = 'adresse' | 'sist_testet';
+export function sortDetectors(rows: DetectorRow[], by: DetectorSort): DetectorRow[] {
+  const byAddr = (a: DetectorRow, b: DetectorRow) =>
+    naturalCompare(a.values.sone ?? '', b.values.sone ?? '') || naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
+  if (by === 'adresse') return [...rows].sort((a, b) => naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '') || byAddr(a, b));
+  // Sist testet: aldri testet først, deretter eldst testet
+  return [...rows].sort((a, b) => {
+    const la = a.last_tested ?? '', lb = b.last_tested ?? '';
+    if (la !== lb) return la === '' ? -1 : lb === '' ? 1 : la.localeCompare(lb);
+    return naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
+  });
+}
+
+/** Kryss av/ta bort «testet». Dato settes til i dag; ved avkrysning bort gjenopprettes forrige dato. */
+export function toggleTested(r: DetectorRow, today: string): DetectorRow {
+  if (!r.tested) return { ...r, tested: true, prev_tested: r.last_tested ?? null, last_tested: today };
+  return { ...r, tested: false, last_tested: r.prev_tested ?? null, prev_tested: null };
+}
+
+// ---------------------------------------------------------------- import/eksport
+
+const HEAD_TESTED = 'Sist testet';
+
+export function toSheet(columns: FormField[], rows: DetectorRow[]): Sheet {
+  return [
+    [...columns.map((c) => c.label), HEAD_TESTED],
+    ...sortDetectors(rows, 'adresse').map((r) => [...columns.map((c) => r.values[c.key] ?? ''), r.last_tested ? fmtDate(r.last_tested) : '']),
+  ];
+}
+const fmtDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : iso);
+const toIso = (s: string) => {
+  const t = s.trim();
+  let m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  // Excel-datoer som tall (dager siden 1899-12-30)
+  if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(t)) * 86_400_000).toISOString().slice(0, 10);
+  return null;
+};
+const norm = (s: string) => s.toLowerCase().replace(/[^a-zæøå0-9]/g, '');
+
+/** Kolonner i filen som ikke ble kjent igjen, og radene som leses inn. */
+export function fromSheet(columns: FormField[], sheet: Sheet): { rows: DetectorRow[]; unknown: string[] } {
+  if (!sheet.length) return { rows: [], unknown: [] };
+  const head = sheet[0].map((h) => norm(h ?? ''));
+  const alias: Record<string, string[]> = {
+    adresse: ['adresse', 'adr', 'address', 'enhet', 'punkt'],
+    type: ['type', 'detektortype', 'enhetstype'],
+    sone: ['sonesløyfe', 'sone', 'sløyfe', 'sloyfe', 'loop', 'zone'],
+    plassering: ['plassering', 'lokasjon', 'location', 'beskrivelse', 'tekst', 'rom'],
+  };
+  const idx: Record<string, number> = {};
+  for (const c of columns) {
+    const names = [norm(c.label), norm(c.key), ...(alias[c.key] ?? []).map(norm)];
+    const i = head.findIndex((h) => names.includes(h));
+    if (i >= 0) idx[c.key] = i;
+  }
+  const testedIdx = head.findIndex((h) => ['sisttestet', 'testet', 'dato', 'lasttested'].includes(h));
+  const unknown = sheet[0].filter((_, i) => !Object.values(idx).includes(i) && i !== testedIdx).filter(Boolean);
+  // Ingen kjente overskrifter: anta kolonnene i samme rekkefølge som listen og ingen overskriftsrad
+  const noHeader = Object.keys(idx).length === 0;
+  if (noHeader) columns.forEach((c, i) => { idx[c.key] = i; });
+  const body = noHeader ? sheet : sheet.slice(1);
+  const rows = body.map((r) => ({
+    id: newId(),
+    values: Object.fromEntries(columns.map((c) => [c.key, (r[idx[c.key]] ?? '').trim()]).filter(([, v]) => v !== '')),
+    tested: false,
+    last_tested: testedIdx >= 0 ? toIso(r[testedIdx] ?? '') : null,
+  })).filter((r) => Object.keys(r.values).length > 0);
+  return { rows, unknown: noHeader ? [] : unknown };
+}
+
+/** Slå sammen import med eksisterende liste: samme adresse (og sone) oppdateres, nye legges til. */
+export function mergeImport(existing: DetectorRow[], incoming: DetectorRow[]): DetectorRow[] {
+  const key = (r: DetectorRow) => `${norm(r.values.sone ?? '')}|${norm(r.values.adresse ?? '')}`;
+  const byKey = new Map(existing.map((r) => [key(r), r]));
+  const out = [...existing];
+  for (const r of incoming) {
+    const old = byKey.get(key(r));
+    if (old && (r.values.adresse ?? '') !== '') {
+      const i = out.indexOf(old);
+      out[i] = { ...old, values: { ...old.values, ...r.values }, last_tested: old.last_tested ?? r.last_tested };
+    } else out.push(r);
+  }
+  return out;
+}

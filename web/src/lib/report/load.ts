@@ -232,7 +232,8 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     previousOpen: previous.map(toReportDev),
     recentlyClosed: closedSince.map(toReportDev),
     carryover,
-    forms: forms.filter((f) => !isFormEmpty(f)).map((f): ReportForm => ({
+    // Vedlegg som er valgt bort fra rapporten (detektorlisten er av som standard) tas ikke med
+    forms: forms.filter((f) => !isFormEmpty(f) && f.include_in_report !== false).map((f): ReportForm => ({
       title: f.title, kind: f.kind, definition: f.definition, data: f.data,
       rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),
       rowPhotos: rowPhotosOf(f.id),

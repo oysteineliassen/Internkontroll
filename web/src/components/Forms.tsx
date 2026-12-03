@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Anchor, Badge, Button, Card, FileButton, Grid, Group, Menu, Modal, NumberInput, Popover, ScrollArea, SegmentedControl,
+  ActionIcon, Anchor, Badge, Button, Card, Checkbox, FileButton, Grid, Group, Menu, Modal, NumberInput, Popover, ScrollArea, SegmentedControl,
   Select, Stack, Table, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
 import { DatePicker } from '@mantine/dates';
@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
-  addFormFromTemplate, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, normalizeFlexDate, rowSummary, templatesFor,
+  addFormFromTemplate, asDetectors, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, normalizeFlexDate, rowSummary, templatesFor,
 } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -20,6 +20,8 @@ import type {
   Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, RowStatus,
 } from '../lib/types';
 import { PhotoGrid, confirmDelete, notifyError, notifyOk } from './Ui';
+import { DetectorListEditor } from './DetectorList';
+import { coverage } from '../lib/detectors';
 
 // ============================================================================ felles
 
@@ -154,6 +156,10 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
         </Grid>
       )}
 
+      {form.kind === 'detectors' && (
+        <DetectorListEditor title={form.title} columns={fields} data={asDetectors(data)} onChange={(d) => setData(d as unknown as FormData)} />
+      )}
+
       {form.kind === 'table' && (
         <Stack gap="xs">
           <ScrollArea type="auto">
@@ -274,6 +280,10 @@ function confirmLeave(onClose: () => void) {
 const summaryOf = (f: InspectionForm) => {
   if (isFormEmpty(f)) return 'Ikke utfylt';
   if (f.kind === 'fields') return `${Object.values(f.data.values ?? {}).filter((v) => v && String(v).trim()).length} av ${fieldsOf(f.kind, f.definition).length} felt utfylt`;
+  if (f.kind === 'detectors') {
+    const c = coverage(asDetectors(f.data));
+    return `Manuelle ${c.manual.tested}/${c.manual.total} · detektorer ${c.detectors.tested}/${c.detectors.total} testet`;
+  }
   if (f.kind === 'table') {
     const rows = f.data.rows ?? [];
     const av = rows.filter((r) => r.status === 'avvik').length;
@@ -348,7 +358,14 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
             <Table.Tr key={f.id}>
               <Table.Td><Anchor onClick={() => setOpen(f)} fw={500}>{f.title}</Anchor></Table.Td>
               <Table.Td w={110}><Badge variant="light" color="gray">{formKindLabel(f.kind)}</Badge></Table.Td>
-              <Table.Td><Text size="sm" c={isFormEmpty(f) ? 'dimmed' : undefined}>{summaryOf(f)}</Text></Table.Td>
+              <Table.Td>
+                <Text size="sm" c={isFormEmpty(f) ? 'dimmed' : undefined}>{summaryOf(f)}</Text>
+                {/* Med i PDF-rapporten (detektorlisten er av som standard) – vises når kolonnen finnes (migrasjon 22) */}
+                {f.include_in_report !== undefined && (
+                  <Checkbox size="xs" mt={4} label="Med i rapporten" checked={f.include_in_report}
+                    onChange={async (e) => { try { await updateRow('inspection_forms', f.id, { include_in_report: e.currentTarget.checked }); refresh(); } catch (err) { notifyError(err); } }} />
+                )}
+              </Table.Td>
               <Table.Td w={90}>
                 <Group gap={4} justify="flex-end" wrap="nowrap">
                   <Button size="compact-xs" variant="subtle" onClick={() => setOpen(f)}>Åpne</Button>

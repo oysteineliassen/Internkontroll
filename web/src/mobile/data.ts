@@ -1,5 +1,6 @@
+import { parseCapacityAh } from '../lib/multiValue';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, DeviationAction, Inspection, InspectionMeasurement, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
+import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
 import { buildHistory, buildTrends } from '../lib/history';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
 import type { Local, LocalAttachment } from '../offline/repo';
@@ -71,6 +72,19 @@ export const useMyCompleted = (userId: string | null) =>
     const cards = await Promise.all(done.map(card));
     return cards.sort((a, b) => String(b.inspection.completed_at ?? '').localeCompare(String(a.inspection.completed_at ?? '')));
   }, [userId]);
+
+/** Batterikapasitet (Ah) fra vedlegget «Brannalarmsentral» på kontrollen, f.eks. «12V/7,5Ah» → 7,5. */
+export const useBatteryCapacity = (inspectionId: string | null | undefined) =>
+  useLiveQuery(async () => {
+    if (!inspectionId) return null;
+    const forms = (await db().t('inspection_forms').where('inspection_id').equals(inspectionId).toArray()) as unknown as InspectionForm[];
+    for (const f of forms) {
+      if (f.deleted_at != null || f.kind !== 'fields') continue;
+      const v = parseCapacityAh(f.data?.values?.batterikapasitet ?? null);
+      if (v != null) return v;
+    }
+    return null;
+  }, [inspectionId]);
 
 export const useCard = (inspectionId: string) =>
   useLiveQuery(async () => {

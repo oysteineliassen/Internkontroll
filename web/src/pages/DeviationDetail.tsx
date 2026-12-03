@@ -10,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
-import { CATEGORIES, STATUSES, categoryOf, categoryPatch, devNumber, fmtDateTime, isOverdue, statusLabel, type CategoryValue } from '../lib/labels';
+import { STATUSES, choiceGroups, choiceOf, choicePatch, devNumber, fmtDateTime, isOverdue, statusLabel, type GradeChoice } from '../lib/labels';
 import { uploadPhoto } from '../lib/photos';
 import { profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -21,11 +21,13 @@ import { useOrders } from './Orders';
 import { orderNumber } from '../lib/labels';
 
 type Form = Pick<Deviation, 'title' | 'description' | 'action_text' | 'location' | 'kind' | 'severity' | 'cost_estimate' |
-  'responsible_profile_id' | 'responsible_text' | 'due_date'>;
+  'responsible_profile_id' | 'responsible_text' | 'due_date' | 'grade_code'>;
 
 const toForm = (d: Deviation): Form => ({
   title: d.title, description: d.description, action_text: d.action_text, location: d.location, kind: d.kind ?? 'avvik', severity: d.severity,
   cost_estimate: d.cost_estimate, responsible_profile_id: d.responsible_profile_id, responsible_text: d.responsible_text, due_date: d.due_date,
+  // Bare med når kolonnen finnes (migrasjon 22), så lagring virker før den er kjørt
+  ...(d.grade_code !== undefined ? { grade_code: d.grade_code } : {}),
 });
 
 export function DeviationDetailPage() {
@@ -119,8 +121,8 @@ export function DeviationDetailPage() {
               <Textarea label="Foreslått tiltak" autosize minRows={2} value={form.action_text ?? ''} onChange={(e) => set('action_text', e.currentTarget.value)} />
               <TextInput label="Lokasjon" value={form.location ?? ''} onChange={(e) => set('location', e.currentTarget.value)} />
               <Group grow>
-                <Select label="Kategori" data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={categoryOf(form)} allowDeselect={false}
-                  onChange={(v) => { const p = categoryPatch((v ?? 'annet') as CategoryValue); setForm((f) => (f ? { ...f, ...p } : f)); }} />
+                <Select label="Kategori / grad" data={choiceGroups(d.installations?.discipline)} value={choiceOf(form)} allowDeselect={false} searchable
+                  onChange={(v) => { const p = choicePatch((v ?? 'annet') as GradeChoice, form); setForm((f) => (f ? { ...f, ...p } : f)); }} />
                 <NumberInput label="Kostnadsestimat (kr)" thousandSeparator=" " decimalSeparator="," min={0}
                   value={form.cost_estimate ?? ''} onChange={(v) => set('cost_estimate', v === '' ? null : Number(v))} />
               </Group>

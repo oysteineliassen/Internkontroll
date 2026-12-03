@@ -157,7 +157,12 @@ const titleFor = (kind: string) => (kind === 'anbefaling' ? 'Ny anbefaling' : ki
 /** Avvik/anbefaling/observasjon fra sjekkpunkt. Avvik setter punktet til «Avvik». */
 /** [opts.keepResult]: behold svaret på punktet (f.eks. «Ikke kontrollert»); title/action/severity overstyrer malens forslag. */
 export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avvik' | 'anbefaling' | 'observasjon' = 'avvik',
-  opts: { keepResult?: boolean; title?: string; action?: string | null; severity?: number | null; location?: string | null } = {}): Promise<string> {
+  opts: {
+    keepResult?: boolean; title?: string; action?: string | null; severity?: number | null; location?: string | null;
+    /** Kategori/grad fra skjemaet (inkl. AG/TG), overstyrer kind/severity. */
+    grade?: { kind: 'avvik' | 'observasjon' | 'anbefaling'; severity: number | null; grade_code?: string | null };
+    cost?: number | null; comment?: string | null;
+  } = {}): Promise<string> {
   const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
   if (!insp) throw new Error('Kontrollen finnes ikke');
   // Forslag til avvik/tiltak/grad: fra malpunktet, eller fra banken hvis punktet er lagt til derfra
@@ -169,23 +174,26 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
     await save('deviations', {
       id, org_id: r.org_id, installation_id: insp.installation_id, inspection_id: insp.id, inspection_result_id: r.id,
       title: opts.title ?? (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text,
-      description: [r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
+      description: [opts.comment, r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
         r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
+      ...(opts.cost != null ? { cost_estimate: opts.cost } : {}),
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
       kind, severity: opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
       location: opts.location ?? null,
+      ...(opts.grade ?? {}),
       created_by: requireUserId(), created_at: now,
     }, now);
   });
   return id;
 }
 
-export async function createStandaloneDeviation(installationId: string, inspectionId: string | null, kind = 'avvik'): Promise<string> {
+export async function createStandaloneDeviation(installationId: string, inspectionId: string | null, kind = 'avvik',
+  extra: { title?: string; description?: string | null; action_text?: string | null; severity?: number | null } = {}): Promise<string> {
   const orgId = await requireOrgId();
   const id = newId();
   await write((now) => save('deviations', {
     id, org_id: orgId, installation_id: installationId, inspection_id: inspectionId, kind, title: titleFor(kind),
-    severity: null, status: 'apen', created_by: requireUserId(), created_at: now,
+    severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...extra,
   }, now));
   return id;
 }
