@@ -208,6 +208,8 @@ export interface Deviation extends Common {
   severity: number | null;
   /** AG/TG-kode (migrasjon 22), f.eks. 'AG2'. Henger sammen med severity/kind. */
   grade_code?: string | null;
+  /** Markør på plantegning (migrasjon 24): bildet (attachment) og posisjon/størrelse som andel av bildet. */
+  plan_marker?: PlanMarker | null;
   cost_estimate: number | null;
   responsible_profile_id: string | null;
   responsible_text: string | null;
@@ -243,7 +245,7 @@ export interface Attachment extends Common {
   /** Bilde på en rad i et tabellvedlegg. */
   inspection_form_id: string | null;
   form_row_id: string | null;
-  kind: 'foto' | 'ir' | 'dokument' | 'forside';
+  kind: 'foto' | 'ir' | 'dokument' | 'forside' | 'plantegning';
   storage_path: string;
   mime_type: string;
   width: number | null;
@@ -301,6 +303,8 @@ export interface ScheduleTaskWithPlace extends ScheduleTask {
 }
 
 // ------------------------------------------------------------------ vedlegg (trinn B)
+
+export interface PlanMarker { attachment_id: string; x: number; y: number; size: number }
 
 export type FormKind = 'fields' | 'table' | 'checklist' | 'detectors';
 export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'yesno';

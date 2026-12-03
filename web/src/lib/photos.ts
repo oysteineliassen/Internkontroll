@@ -39,9 +39,10 @@ export function useSignedUrls(attachments: Attachment[] | undefined) {
 }
 
 /** Last opp bilde fra PC: komprimer → fil i storage → metadata-rad (fil før metadata, som i appen). */
-export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File, kind: Attachment['kind'] = 'foto'): Promise<Attachment> {
+export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File | Blob, kind: Attachment['kind'] = 'foto',
+  opts: { caption?: string | null; maxSide?: number } = {}): Promise<Attachment> {
   const id = newId();
-  const { blob, width, height } = await compressImage(file);
+  const { blob, width, height } = await compressImage(file, opts.maxSide);
   const path = `${orgId}/${owner.table}/${owner.id}/${id}.jpg`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
   if (error) throw new Error(`Opplasting feilet: ${error.message}`);
@@ -56,6 +57,7 @@ export async function uploadPhoto(orgId: string, owner: PhotoOwner, file: File, 
     height,
     size_bytes: blob.size,
     taken_at: new Date().toISOString(),
+    ...(opts.caption ? { caption: opts.caption } : {}),
   });
 }
 

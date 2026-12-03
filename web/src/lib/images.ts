@@ -8,9 +8,9 @@ export function targetSize(w: number, h: number, max = MAX_SIDE): { width: numbe
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
-export async function compressImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+export async function compressImage(file: File | Blob, maxSide = MAX_SIDE): Promise<{ blob: Blob; width: number; height: number }> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const { width, height } = targetSize(bitmap.width, bitmap.height);
+  const { width, height } = targetSize(bitmap.width, bitmap.height, maxSide);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

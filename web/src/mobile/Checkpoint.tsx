@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { carriedFor } from '../lib/carryover';
-import { categoryOf, CATEGORIES, fmtDate, statusLabel } from '../lib/labels';
+import { categoryInfo, fmtDate, statusLabel } from '../lib/labels';
 import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, removeAdded, saveResult } from '../offline/repo';
 import { bankGuidance } from '../lib/bank';
@@ -73,11 +73,8 @@ export function CheckpointPage() {
   /** Store svarknapper: OK og Ikke aktuelt går rett videre; Avvik åpner avviksarket; samme svar igjen fjerner svaret. */
   const pick = (v: 'ok' | 'avvik' | 'ia' | 'ik') => {
     if (v === r.result && v !== 'avvik') { void save(null); return; }
-    if (v === 'avvik') {
-      if (deviations.some((d) => d.kind === 'avvik')) { void save('avvik'); return; }
-      setQuickDev(true);
-      return;
-    }
+    // Avvik åpner alltid skjemaet for nytt avvik – også når punktet har avvik fra før (flere avvik per punkt)
+    if (v === 'avvik') { setQuickDev(true); return; }
     if (v === 'ik') { void setResult('ik'); return; }
     void save(v).then(advance);
   };
@@ -162,8 +159,8 @@ export function CheckpointPage() {
           <Tabs.Tab value="malinger">Målinger {measurements.length}</Tabs.Tab>
         </Tabs.List>
       </Tabs>
-      {tab === 'tiltak' ? (
-        deviations.length === 0 ? <Empty>Ingen tiltak. Bruk «…» for nytt avvik, anbefaling eller observasjon.</Empty>
+      {tab === 'tiltak' ? (<>
+        {deviations.length === 0 ? <Empty>Ingen tiltak. Bruk «…» for nytt avvik, anbefaling eller observasjon.</Empty>
           : deviations.map((d) => {
             const Ico = d.kind === 'observasjon' ? IconEye : d.kind === 'anbefaling' ? IconThumbUp : IconAlertCircle;
             return (
@@ -171,13 +168,14 @@ export function CheckpointPage() {
                 <Ico size={20} color={d.kind === 'observasjon' ? C.obs : d.kind === 'anbefaling' ? C.anb : C.avvik} />
                 <Box style={{ flex: 1, minWidth: 0 }}>
                   <Text fw={500}>{d.number != null ? `#${d.number} ` : ''}{d.title}</Text>
-                  <Text size="xs" c="dimmed">{CATEGORIES.find((c) => c.value === categoryOf(d))?.label} · {statusLabel(d.status)}</Text>
+                  <Text size="xs" c="dimmed">{categoryInfo(d).label} · {statusLabel(d.status)}</Text>
                 </Box>
                 <IconChevronRight size={18} color="#868E96" />
               </Row>
             );
-          })
-      ) : (
+          })}
+        {!locked && <Box p="md"><Button variant="default" leftSection={<IconAlertCircle size={16} />} onClick={() => setQuickDev(true)}>Nytt avvik</Button></Box>}
+      </>) : (
         measurements.length === 0 ? <Empty>Ingen målinger. Bruk «…» → «Ny måling».</Empty>
           : measurements.map((m) => (
             <Row key={m.id} onClick={() => nav(`/m/maling?id=${m.id}&inspectionId=${r.inspection_id}`)}>

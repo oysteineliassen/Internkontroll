@@ -6,7 +6,7 @@ import type { Sheet } from './sheet';
  * Detektorliste: alle detektorer og manuelle meldere på anlegget.
  *  - «Testet» krysses av i kontrollen; dato sist testet settes automatisk og følger med videre.
  *  - Mål per kontroll: manuelle meldere 100 %, detektorer 10 % (25 % når sløyfen ikke kan skannes).
- *  - Sortering etter adresse (naturlig: 1.002 før 1.010) eller sist testet (aldri testet først).
+ *  - Sortering etter adresse (naturlig: 1.002 før 1.010) eller sist testet (uten registrert dato først).
  */
 
 /** Standardkolonner (samme som migrasjon 22). */
@@ -41,7 +41,7 @@ export function sortDetectors(rows: DetectorRow[], by: DetectorSort): DetectorRo
   const byAddr = (a: DetectorRow, b: DetectorRow) =>
     naturalCompare(a.values.sloyfe ?? '', b.values.sloyfe ?? '') || naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
   if (by === 'adresse') return [...rows].sort(byAddr);
-  // Sist testet: aldri testet først, deretter eldst testet
+  // Sist testet: uten registrert dato først, deretter eldst testet
   return [...rows].sort((a, b) => {
     const la = a.last_tested ?? '', lb = b.last_tested ?? '';
     if (la !== lb) return la === '' ? -1 : lb === '' ? 1 : la.localeCompare(lb);

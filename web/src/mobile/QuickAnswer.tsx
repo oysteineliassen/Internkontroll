@@ -1,10 +1,11 @@
-import { ActionIcon, Box, Button, Drawer, Group, NumberInput, Select, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
-import { IconCamera, IconCheck, IconCircleMinus, IconQuestionMark, IconX } from '@tabler/icons-react';
+import { ActionIcon, Box, Button, Drawer, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { IconCamera, IconCheck, IconCircleMinus, IconCopy, IconMapPin, IconQuestionMark, IconSearch, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
-import { choiceGroups, choicePatch, type GradeChoice, usesAg } from '../lib/labels';
-import type { ChecklistItem, CheckpointBankItem, Inspection, InspectionResult, Installation } from '../lib/types';
+import { categoryInfo, choiceGroups, choiceOf, choicePatch, type GradeChoice, usesAg } from '../lib/labels';
+import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionResult, Installation, PlanMarker } from '../lib/types';
+import { PlanMarkFlow } from './PlanPicker';
 import { addPhoto, createDeviationFrom, type Local } from '../offline/repo';
-import { useRow } from './data';
+import { useRow, useRows } from './data';
 import { C, useFilePicker } from './ui';
 import { notifyError } from './util';
 
@@ -48,6 +49,19 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
   const bank = useRow<CheckpointBankItem>('checkpoint_bank', r.bank_item_id);
   const insp = useRow<Inspection>('inspections', r.inspection_id);
   const inst = useRow<Installation>('installations', insp?.installation_id);
+  // «Kopier fra annet avvik»: avvikene i denne kontrollen (nyeste først)
+  const siblings = (useRows<Local<Deviation>>('deviations', 'inspection_id', r.inspection_id) ?? [])
+    .filter((d) => d.deleted_at == null && d.kind === 'avvik').sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+  const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', r.inspection_id) ?? [];
+  const [copying, setCopying] = useState(false);
+  const [copyQ, setCopyQ] = useState('');
+  const copyFrom = (d: Local<Deviation>) => {
+    // Kommentar = beskrivelsen uten det som lages automatisk (sjekkpunktets tekst, henvisning, målt verdi)
+    const auto = new Set([d.title, results.find((x) => x.id === d.inspection_result_id)?.item_text].filter(Boolean) as string[]);
+    const comment = (d.description ?? '').split('\n').filter((l) => l.trim() && !auto.has(l.trim()) && !/^(Henvisning|Målt):/.test(l.trim())).join('\n');
+    setTitle(d.title); setGrade(choiceOf(d)); setAction(d.action_text ?? ''); setComment(comment); setCost(d.cost_estimate ?? null);
+    setCopying(false);
+  };
   const item = tpl ?? bank;
   const ag = usesAg(inst?.discipline);
   const quick: { value: GradeChoice; label: string }[] = ag
@@ -60,6 +74,11 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
   const [comment, setComment] = useState('');
   const [cost, setCost] = useState<number | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
+  // Merking på plantegning (lagres sammen med avviket)
+  const [marking, setMarking] = useState(false);
+  const [plan, setPlan] = useState<{ marker: PlanMarker; images: { overview: Blob; detail: Blob }; name: string } | null>(null);
+  const planUrl = useMemo(() => (plan ? URL.createObjectURL(plan.images.detail) : null), [plan]);
+  useEffect(() => () => { if (planUrl) URL.revokeObjectURL(planUrl); }, [planUrl]);
   const [busy, setBusy] = useState(false);
   const [openCamera, cameraInput] = useFilePicker((f) => setPhotos((p) => [...p, f]));
   const urls = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos]);
@@ -71,7 +90,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
     setGrade(sev ? ((ag ? `AG${sev}` : String(sev)) as GradeChoice) : 'annet');
     setAction(item?.default_deviation_action ?? '');
     setLocation(''); setComment(''); setCost(null);
-    setPhotos([]);
+    setPhotos([]); setPlan(null);
   }, [opened, item?.id, ag]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (full: boolean) => {
@@ -79,9 +98,13 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
     try {
       const id = await createDeviationFrom(r, 'avvik', {
         title: title.trim() || r.item_text, action: action.trim() || null, location: location.trim() || null,
-        grade: choicePatch(grade), cost, comment: comment.trim() || null,
+        grade: choicePatch(grade), cost, comment: comment.trim() || null, planMarker: plan?.marker ?? null,
       });
       for (const f of photos) await addPhoto({ table: 'deviations', id }, f);
+      if (plan) {
+        await addPhoto({ table: 'deviations', id }, plan.images.detail, 'foto', { caption: `Plantegning: ${plan.name} (utsnitt)` });
+        await addPhoto({ table: 'deviations', id }, plan.images.overview, 'foto', { caption: `Plantegning: ${plan.name}` });
+      }
       if (full) onFullForm(id); else onSaved(id);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   };
@@ -92,6 +115,11 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
       styles={{ content: { borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '94dvh' }, body: { overflowY: 'auto' } }}>
       {cameraInput}
       <Stack gap="sm" pb="md">
+        {siblings.length > 0 && (
+          <Button variant="light" size="sm" leftSection={<IconCopy size={16} />} onClick={() => { setCopyQ(''); setCopying(true); }} style={{ alignSelf: 'flex-start' }}>
+            Kopier fra annet avvik
+          </Button>
+        )}
         <Textarea label="Tittel" autosize minRows={2} maxRows={6} value={title} onChange={(e) => setTitle(e.currentTarget.value)} size="md" />
         <div>
           <Text size="sm" fw={500} mb={4}>Grad</Text>
@@ -117,9 +145,19 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
         <NumberInput label="Prisoverslag (kr)" hideControls min={0} thousandSeparator=" " decimalSeparator="," value={cost ?? ''}
           onChange={(v) => setCost(v === '' ? null : Number(v))} size="md" />
         <Group grow>
-          <Button variant="default" size="md" leftSection={<IconCamera size={18} />} onClick={openCamera}>{photos.length ? 'Ta flere bilder' : 'Ta bilde'}</Button>
-          <Button color="dark" size="md" loading={busy} onClick={() => void save(false)}>Lagre og neste</Button>
+          <Button variant="default" size="md" leftSection={<IconCamera size={18} />} onClick={openCamera}>{photos.length ? 'Flere bilder' : 'Legg til bilde'}</Button>
+          <Button variant="default" size="md" leftSection={<IconMapPin size={18} />} onClick={() => setMarking(true)} disabled={!inst?.building_id}>{plan ? 'Endre merking' : 'Merk på tegning'}</Button>
         </Group>
+        <Button color="dark" size="md" loading={busy} onClick={() => void save(false)}>Lagre og neste</Button>
+        {plan && planUrl && (
+          <Box>
+            <Text size="sm" fw={500} mb={6}>Plantegning: {plan.name}</Text>
+            <Box pos="relative" w={120}>
+              <img src={planUrl} alt="Markering på plantegning" style={{ width: 120, height: 120, objectFit: 'cover', borderRadius: 10, display: 'block' }} onClick={() => setMarking(true)} />
+              <ActionIcon size="sm" radius="xl" color="dark" pos="absolute" top={4} right={4} aria-label="Fjern markeringen" onClick={() => setPlan(null)}><IconX size={12} /></ActionIcon>
+            </Box>
+          </Box>
+        )}
         {photos.length > 0 && (
           <Box>
             <Text size="sm" fw={500} mb={6}>Bilder ({photos.length})</Text>
@@ -136,6 +174,20 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
         )}
         <UnstyledButton onClick={() => void save(true)} disabled={busy}><Text size="sm" c="dimmed" ta="center">Lagre og åpne fullt skjema (frist, ansvarlig)</Text></UnstyledButton>
       </Stack>
+      <PlanMarkFlow buildingId={inst?.building_id} opened={marking} initial={plan?.marker ?? null} onClose={() => setMarking(false)}
+        onSaved={(marker, images, name) => { setPlan({ marker, images, name }); }} />
+      <Modal opened={copying} onClose={() => setCopying(false)} title="Kopier fra annet avvik" centered>
+        <TextInput placeholder="Søk" leftSection={<IconSearch size={16} />} value={copyQ} onChange={(e) => setCopyQ(e.currentTarget.value)} mb="xs" />
+        <Text size="xs" c="dimmed" mb={6}>Tittel, grad, tiltak, kommentar og prisoverslag kopieres. Sted og bilder kopieres ikke.</Text>
+        <Stack gap={0} mah="55vh" style={{ overflowY: 'auto' }}>
+          {siblings.filter((d) => !copyQ.trim() || `${d.title} ${d.action_text ?? ''}`.toLowerCase().includes(copyQ.trim().toLowerCase())).map((d) => (
+            <UnstyledButton key={d.id} onClick={() => copyFrom(d)} py={10} px={6} style={{ borderBottom: `1px solid ${C.line}` }}>
+              <Text fw={600} size="sm" lineClamp={2}>{d.title}</Text>
+              <Text size="xs" c="dimmed" lineClamp={1}>{[categoryInfo(d).label, d.action_text].filter(Boolean).join(' · ')}</Text>
+            </UnstyledButton>
+          ))}
+        </Stack>
+      </Modal>
     </Drawer>
   );
 }

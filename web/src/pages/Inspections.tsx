@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Chip, Grid, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { Anchor, Button, Card, Checkbox, Chip, Grid, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IntervalInput } from '../components/IntervalInput';
+import { NewInstallationCard } from '../components/NewInstallation';
 import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useDeviations } from './Deviations';
 
@@ -14,8 +15,7 @@ const STRIPE: Record<string, string> = { planlagt: '#8D99AE', utkast: '#EB1846',
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
-import { DISCIPLINES, MONTHS, controlNumber, intervalLabel, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
-import { insertRow } from '../lib/db';
+import { MONTHS, controlNumber, intervalLabel, disciplineLabel, fmtDate, inspectionNumber, plannedLabel } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useInstallationsWithPlace, useProfiles, useTemplates } from '../lib/queries';
 import { inScope, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
@@ -132,8 +132,8 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [newInst, setNewInst] = useState({ discipline: 'brannalarm', name: '' });
-  useEffect(() => { if (opened) { setV(initial()); setShowAll(false); setNewInst({ discipline: 'brannalarm', name: '' }); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
+  const [addingInst, setAddingInst] = useState(false);
+  useEffect(() => { if (opened) { setV(initial()); setShowAll(false); setAddingInst(false); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
   const set = <K extends keyof ReturnType<typeof initial>>(k: K, val: ReturnType<typeof initial>[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const inst = installation ?? (installations.data ?? []).find((i) => i.id === v.installation_id);
@@ -142,18 +142,6 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
     .map((i) => ({ value: i.id, label: `${placeLabel(i)} (${disciplineLabel(i.discipline)})` }))
     .sort((a, b) => a.label.localeCompare(b.label, 'nb')), [installations.data, scope, v.installation_id, showAll]);
 
-  /** Opprett anlegg direkte fra vinduet når valgt bygg ikke har anlegg. */
-  async function createInstallation() {
-    if (scope.kind !== 'building' || !newInst.name.trim()) return;
-    try {
-      const created = await insertRow<InstallationWithPlace>('installations', orgId, {
-        building_id: scope.id, discipline: newInst.discipline, name: newInst.name.trim(),
-      });
-      await qc.invalidateQueries({ queryKey: ['installations'] });
-      setV((s) => ({ ...s, installation_id: created.id, template_id: null }));
-      notifyOk('Anlegget er opprettet');
-    } catch (e) { notifyError(e); }
-  }
   // Maler for anleggets fag øverst; alle andre aktive maler kan også velges
   const activeTpl = (templates.data ?? []).filter((t) => t.is_active);
   const tplOptions = activeTpl.filter((t) => !inst || t.discipline === inst.discipline).map((t) => ({ value: t.id, label: t.name }));
@@ -207,20 +195,13 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
               {scope.kind !== 'all' && (
                 <Checkbox size="xs" label="Vis anlegg for alle kunder" checked={showAll} onChange={(e) => setShowAll(e.currentTarget.checked)} />
               )}
-              {instOptions.length === 0 && scope.kind === 'building' && !showAll && (
-                <Card withBorder bg="var(--mantine-color-default-hover)">
-                  <Text size="sm" mb="xs">Bygget har ingen anlegg ennå. En kontroll gjelder et anlegg (f.eks. «Brannalarm, AutroSafe») – opprett det her:</Text>
-                  <Group align="flex-end" grow>
-                    <Select label="Fag" data={DISCIPLINES} value={newInst.discipline} allowDeselect={false}
-                      onChange={(x) => setNewInst((s) => ({ ...s, discipline: x ?? 'brannalarm' }))} comboboxProps={{ withinPortal: true }} />
-                    <TextInput label="Navn på anlegg" placeholder="F.eks. Brannalarm, Autronica" value={newInst.name}
-                      onChange={(e) => { const val = e.currentTarget.value; setNewInst((s) => ({ ...s, name: val })); }} />
-                    <Button onClick={createInstallation} disabled={!newInst.name.trim()}>Opprett anlegg</Button>
-                  </Group>
-                </Card>
-              )}
-              {instOptions.length === 0 && scope.kind !== 'building' && (
-                <Text size="sm" c="dimmed">Ingen anlegg funnet. Opprett anlegg under bygget (Kunder → kunde → bygg → «Nytt anlegg»), eller velg et bygg i kundelisten til venstre.</Text>
+              {/* Ingen anlegg her (ny kunde/bygg): opprett kunde, bygg og anlegg rett i vinduet */}
+              {(addingInst || (instOptions.length === 0 && !showAll)) ? (
+                <NewInstallationCard scope={scope}
+                  intro={instOptions.length === 0 ? (scope.kind === 'building' ? 'Bygget har ingen anlegg ennå. Opprett det her:' : scope.kind === 'customer' ? 'Kunden har ingen anlegg ennå. Opprett bygg og anlegg her:' : 'Ingen anlegg ennå. Opprett kunde, bygg og anlegg her:') : undefined}
+                  onCreated={(instId) => { setAddingInst(false); setShowAll(true); setV((s) => ({ ...s, installation_id: instId, template_id: null, schedule_task_id: null })); }} />
+              ) : (
+                <Anchor component="button" type="button" size="sm" onClick={() => setAddingInst(true)} style={{ alignSelf: 'flex-start' }}>+ Nytt anlegg</Anchor>
               )}
             </>}
         <Select label="Kontrollmal" required searchable data={tplData} value={v.template_id} onChange={(x) => set('template_id', x)}
@@ -235,6 +216,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
                 <NumberInput label="Kontrollår" required min={2000} max={2100} value={v.planned_year} onChange={(x) => set('planned_year', Number(x) || now.year())} />
               </Group>
               <DateInput label="Kontrolldato (valgfri)" valueFormat="DD.MM.YYYY" clearable value={v.planned_date ? dayjs(v.planned_date).toDate() : null}
+                description={<Anchor component="button" type="button" size="xs" onClick={() => setV((s) => ({ ...s, planned_date: dayjs().format('YYYY-MM-DD'), planned_year: dayjs().year(), planned_month: dayjs().month() + 1 }))}>Sett til i dag</Anchor>}
                 onChange={(d) => setV((s) => ({ ...s, planned_date: d ? dayjs(d).format('YYYY-MM-DD') : null,
                   ...(d ? { planned_year: dayjs(d).year(), planned_month: dayjs(d).month() + 1 } : {}) }))} />
               <IntervalInput value={v.interval_months} onChange={(x) => set('interval_months', x)} />

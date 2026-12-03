@@ -2,6 +2,7 @@ import { ActionIcon, Box, Button, Group, Modal, NumberInput, Select, Stack, Text
 import { IconAlertCircle, IconCamera, IconChevronRight, IconPencil, IconPlayerPlay, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useState } from 'react';
 import { LookupInput } from '../components/LookupInput';
+import { useAddPlan, usePlans } from './PlanPicker';
 import { addressPatch, companyPatch } from '../lib/lookup';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DISCIPLINES, disciplineLabel, controlNumber, INSPECTION_STATUS } from '../lib/labels';
@@ -151,6 +152,7 @@ export function BuildingPage() {
           <Button mt={6} size="xs" variant="default" leftSection={<IconCamera size={14} />} onClick={() => camRef.input?.click()}>Forsidebilde</Button>
         </Box>
       </Group>
+      <BuildingPlansMobile buildingId={id} />
       <GroupHeader title="Anlegg" count={installations.length} collapsed={false} onToggle={() => {}} right={<Button size="compact-xs" variant="subtle" onClick={(e) => { e.stopPropagation(); setCreating(true); }}>Nytt</Button>} />
       {installations.map((i) => (
         <Row key={i.id} onClick={() => nav(`/m/anlegg/${i.id}`)}>
@@ -234,5 +236,29 @@ export function InstallationPage() {
       <EditModal opened={editing} title="Endre anlegg" fields={INSTALLATION_FIELDS} initial={inst as unknown as Record<string, unknown>} onClose={() => setEditing(false)}
         onSave={(v) => saveInstallation({ ...inst, ...v })} />
     </Screen>
+  );
+}
+
+/** Plantegninger på bygget (ta bilde av o-plan eller velg fra galleri). */
+function BuildingPlansMobile({ buildingId }: { buildingId: string }) {
+  const plans = usePlans(buildingId);
+  const [add, addNode] = useAddPlan(buildingId);
+  return (
+    <>
+      {addNode}
+      <GroupHeader title="Plantegninger" count={plans.length} collapsed={false} onToggle={() => {}}
+        right={<Button size="compact-xs" variant="subtle" onClick={(e) => { e.stopPropagation(); add(); }}>Ny</Button>} />
+      {plans.length === 0 && <Box px={16} pb={8}><Text size="sm" c="dimmed">Ingen tegninger. Ta bilde av orienteringsplanen, eller velg fra galleriet.</Text></Box>}
+      {plans.length > 0 && (
+        <Group gap={8} px={12} pb={8} wrap="nowrap" style={{ overflowX: 'auto' }}>
+          {plans.map((p) => (
+            <Box key={p.id} w={96}>
+              <Thumb attachmentId={p._file === 'REMOTE_ONLY' ? null : p.id} size={96} />
+              <Text size="xs" truncate mt={2}>{String(p.caption ?? '') || 'Plantegning'}</Text>
+            </Box>
+          ))}
+        </Group>
+      )}
+    </>
   );
 }

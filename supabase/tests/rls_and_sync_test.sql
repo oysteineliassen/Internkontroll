@@ -522,7 +522,7 @@ select pg_temp.assert((select definition from public.form_templates where org_id
                       = public.ik_brannsentral_fields((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')),
                       'brannsentral: kjøres to ganger uten å legge til dobbelt');
 select pg_temp.assert(public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"key":"kommentar"}]}')->'fields'->>2 is not null
-                      and (public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"key":"kommentar"}]}')->'fields'->3->>'key') = 'kommentar',
+                      and (public.ik_brannsentral_fields('{"fields":[{"key":"x"},{"key":"kommentar"}]}')->'fields'->4->>'key') = 'kommentar',
                       'brannsentral: uten anker legges feltene før kommentar');
 insert into public.organizations (id, name) values ('dddddddd-0000-4000-8000-000000000000', 'Org D');
 select pg_temp.assert((select definition::text like '%batteridato%' from public.form_templates where org_id = 'dddddddd-0000-4000-8000-000000000000' and name = 'Brannalarmsentral'),
@@ -675,3 +675,21 @@ select pg_temp.assert((select count(*) from public.form_templates where org_id =
 insert into public.organizations (id, name) values ('eeeeeeee-0000-4000-8000-000000000000', 'Org E');
 select pg_temp.assert((select count(*) from public.form_templates where org_id = 'eeeeeeee-0000-4000-8000-000000000000' and name = 'Detektorliste' and kind = 'detectors') = 1,
                       'detektorliste: ny organisasjon får malen (én)');
+
+-- ============================================================================
+-- Migrasjon 24: Alarmmottaker, plantegning
+-- ============================================================================
+reset role;
+select pg_temp.assert((select array_agg(e->>'key' order by i) from public.form_templates t,
+                         jsonb_array_elements(t.definition->'fields') with ordinality x(e, i)
+                        where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral')::text
+                      like '%alarmsender_plassering,alarmmottaker,servicetelefon%', 'alarmmottaker: felt etter alarmsender plassering');
+insert into public.attachments (id, org_id, building_id, kind, storage_path, caption) values
+  ('aaaaaaaa-0000-4000-8000-0000000a9001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'plantegning', 'x/buildings/b001/plan.jpg', 'O-plan 1. etg');
+update public.deviations set plan_marker = '{"attachment_id":"aaaaaaaa-0000-4000-8000-0000000a9001","x":0.4,"y":0.6,"size":0.05}'
+ where id = 'aaaaaaaa-0000-4000-8000-0000000cd001';
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+select pg_temp.assert(exists (select 1 from public.ik_mobile_pull('attachments') x where x->>'id' = 'aaaaaaaa-0000-4000-8000-0000000a9001'),
+                      'plantegning: følger med til telefonen for bygg i arbeidsmengden');
+reset role;

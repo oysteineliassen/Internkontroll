@@ -296,7 +296,7 @@ export class SyncEngine {
       || (a.inspection_form_id != null && ins.has(formIns.get(a.inspection_form_id as string) ?? ''))
       || (a.deviation_id != null && dev.has(a.deviation_id as string))
       || (a.deviation_action_id != null && dev.has(actionDev.get(a.deviation_action_id as string) ?? ''))
-      || (a.kind === 'forside' && a.building_id != null && bld.has(a.building_id as string));
+      || ((a.kind === 'forside' || a.kind === 'plantegning') && a.building_id != null && bld.has(a.building_id as string));
     const drop: [string, Row[]][] = [
       ['inspections', insp.filter((x) => !ins.has(x.id))],
       ['inspection_results', results.filter((x) => !ins.has(x.inspection_id as string))],

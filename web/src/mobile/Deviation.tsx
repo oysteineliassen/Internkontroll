@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { IconCamera, IconLock } from '@tabler/icons-react';
+import { IconCamera, IconLock, IconMapPin } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
@@ -7,6 +7,7 @@ import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../li
 import { addPhoto, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
+import { PlanMarkFlow } from './PlanPicker';
 import { notifyError, notifyOk } from './util';
 
 /** Avvik: felt kan endres til første synk (deretter bare på web); utbedring/status kan alltid registreres. */
@@ -22,6 +23,7 @@ export function DeviationPage({ userId }: { userId: string }) {
   const utbedrer = me?.role === 'utbedrer';
   const [draft, setDraft] = useState<Local<Deviation> | null>(null);
   const [acting, setActing] = useState<DeviationStatus | null>(null);
+  const [marking, setMarking] = useState(false);
   useEffect(() => { if (stored && (!draft || draft.id !== stored.id)) setDraft(stored); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (stored === undefined) return null;
@@ -66,6 +68,19 @@ export function DeviationPage({ userId }: { userId: string }) {
         <Text fw={600} c={C.header} mt="sm">Bilder (før)</Text>
         <PhotoStrip photos={before} onAdd={locked ? undefined : (f) => addPhoto({ table: 'deviations', id }, f).catch(notifyError)}
           onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
+        {!locked && place?.building?.id && (
+          <Button variant="default" leftSection={<IconMapPin size={16} />} onClick={() => setMarking(true)} style={{ alignSelf: 'flex-start' }}>
+            {stored.plan_marker ? 'Endre markering på tegning' : 'Merk på tegning'}
+          </Button>
+        )}
+        <PlanMarkFlow buildingId={place?.building?.id} opened={marking} initial={stored.plan_marker ?? null} onClose={() => setMarking(false)}
+          onSaved={async (marker, images, name) => {
+            // Markøren lagres på avviket; markeringen legges til som bilder (vises i rapporten)
+            await saveDeviation({ ...(draft ?? stored), plan_marker: marker });
+            await addPhoto({ table: 'deviations', id }, images.detail, 'foto', { caption: `Plantegning: ${name} (utsnitt)` });
+            await addPhoto({ table: 'deviations', id }, images.overview, 'foto', { caption: `Plantegning: ${name}` });
+            notifyOk('Markeringen er lagret');
+          }} />
 
         <Text fw={600} c={C.header} mt="sm">Utbedringer og historikk</Text>
         {actions.length === 0 && <Text size="sm" c="dimmed">Ingen registrerte utbedringer</Text>}

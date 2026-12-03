@@ -498,7 +498,7 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
         {sortDetectors(det.rows, 'adresse').map((r) => (
           <View key={r.id} style={[s.tr, r.tested ? { backgroundColor: '#eef7ef' } : {}]} wrap={false}>
             {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{r.values[f.key] ?? ''}</Text>)}
-            <Text style={{ width: 70 }}>{r.last_tested ? d(r.last_tested) : 'Aldri'}{r.tested ? ' ✓' : ''}</Text>
+            <Text style={{ width: 70 }}>{r.last_tested ? d(r.last_tested) : '–'}{r.tested ? ' ✓' : ''}</Text>
           </View>
         ))}
       </Frame>

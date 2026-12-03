@@ -3,8 +3,7 @@ import { dataForNewInspection, emptyData, fieldsOf, displayValue, rowSummary } f
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
-  Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer,
-} from '../lib/types';
+  Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer, PlanMarker } from '../lib/types';
 import { type AttachmentRow, localDb, type Row } from './localdb';
 import { nowIso } from './time';
 
@@ -162,6 +161,8 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
     /** Kategori/grad fra skjemaet (inkl. AG/TG), overstyrer kind/severity. */
     grade?: { kind: 'avvik' | 'observasjon' | 'anbefaling'; severity: number | null; grade_code?: string | null };
     cost?: number | null; comment?: string | null;
+    /** Markør på plantegning (migrasjon 24). */
+    planMarker?: PlanMarker | null;
   } = {}): Promise<string> {
   const insp = (await db().t('inspections').get(r.inspection_id)) as unknown as Inspection | undefined;
   if (!insp) throw new Error('Kontrollen finnes ikke');
@@ -177,6 +178,7 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
       description: [opts.comment, r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
         r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
       ...(opts.cost != null ? { cost_estimate: opts.cost } : {}),
+      ...(opts.planMarker ? { plan_marker: opts.planMarker } : {}),
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
       kind, severity: opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
       location: opts.location ?? null,
@@ -239,9 +241,9 @@ const ownerColumn: Record<Owner['table'], string> = {
 };
 
 /** Bilde: komprimeres og lagres lokalt FØRST, så settes det i opplastingskøen. */
-export async function addPhoto(owner: Owner, file: File, kind: Attachment['kind'] = 'foto'): Promise<string> {
+export async function addPhoto(owner: Owner, file: File | Blob, kind: Attachment['kind'] = 'foto', opts: { caption?: string | null; maxSide?: number } = {}): Promise<string> {
   const orgId = await requireOrgId();
-  const { blob, width, height } = await compressImage(file);
+  const { blob, width, height } = await compressImage(file, opts.maxSide);
   const id = newId();
   const d = db();
   await d.transaction('rw', d.tables, async () => {
@@ -252,6 +254,7 @@ export async function addPhoto(owner: Owner, file: File, kind: Attachment['kind'
       ...(owner.table === 'inspection_forms' ? { form_row_id: owner.rowId } : {}),
       kind, storage_path: `${orgId}/${owner.table}/${owner.id}/${id}.jpg`, mime_type: 'image/jpeg',
       width, height, size_bytes: blob.size, taken_at: now, created_at: now, sort_order: 0,
+      ...(opts.caption ? { caption: opts.caption } : {}),
       _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
     } as unknown as AttachmentRow, now);
   });

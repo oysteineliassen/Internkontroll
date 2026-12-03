@@ -19,6 +19,7 @@ import { FormPage } from './Form';
 import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './Customers';
 import { SyncPage } from './Sync';
 import { UpdateBanner } from './Update';
+import { SyncConfirm } from './useSync';
 
 /**
  * Mobilappen (PWA) på /#/m. Virker uten nett: innloggingen leses fra nettleserens lagring
@@ -48,6 +49,7 @@ export function MobileApp() {
   return (
     <>
       <UpdateBanner />
+      <SyncConfirm />
       <Routes>
         <Route path="/m" element={<HomePage userId={userId} />} />
         <Route path="/m/kontroll/:id" element={<InspectionPage />} />

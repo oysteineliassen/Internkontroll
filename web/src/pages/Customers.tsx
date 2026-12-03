@@ -14,10 +14,11 @@ import { supabase } from '../lib/supabase';
 import type { Building, Customer, Deviation, Inspection, InstallationWithPlace, ScheduleTask } from '../lib/types';
 import { ScheduleTaskModal } from './Schedule';
 import { PlanInspectionModal } from './Inspections';
-import { FileButton } from '@mantine/core';
-import { IconCamera } from '@tabler/icons-react';
+import { ActionIcon, FileButton, Image } from '@mantine/core';
+import { IconCamera, IconTrash } from '@tabler/icons-react';
 import { PhotoGrid, notifyError, notifyOk } from '../components/Ui';
-import { uploadPhoto } from '../lib/photos';
+import { uploadPhoto, useSignedUrls } from '../lib/photos';
+import { PLAN_MAX_SIDE } from '../lib/planMarker';
 import { controlNumber, plannedLabel } from '../lib/labels';
 import type { Attachment, DeviationAction, InspectionMeasurement, InspectionResult, WorkOrder } from '../lib/types';
 import { HistoryTimeline, TrendList } from '../components/History';
@@ -59,7 +60,7 @@ const customerFields: Field[] = [
   { key: 'invoice_address', label: 'Fakturaadresse', type: 'textarea' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
-const buildingFields: Field[] = [
+export const buildingFields: Field[] = [
   { key: 'name', label: 'Navn', type: 'text', required: true },
   { key: 'address', label: 'Adresse', type: 'lookup', lookup: 'address', placeholder: 'Skriv adresse, f.eks. Storgata 1 Oslo' },
   { key: 'postal_code', label: 'Postnr', type: 'text' },
@@ -78,7 +79,7 @@ const installationFields: Field[] = [
   { key: 'description', label: 'Beskrivelse', type: 'textarea' },
 ];
 
-const pick = (row: object | null | undefined, fields: Field[]) =>
+export const pick = (row: object | null | undefined, fields: Field[]) =>
   Object.fromEntries(fields.map((f) => [f.key, (row as Record<string, unknown> | null)?.[f.key] ?? (f.type === 'number' ? null : '')]));
 
 // ============================================================================ Kundeliste
@@ -240,6 +241,7 @@ export function BuildingPage() {
         </Group>
         <PhotoGrid photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
       </Card>
+      <BuildingPlans buildingId={id} />
       <Card withBorder>
         <Group justify="space-between" mb="xs">
           <Title order={4}>Anlegg</Title>
@@ -393,5 +395,57 @@ export function InstallationPage() {
       <ScheduleTaskModal task={task} fixedInstallation={i} onClose={() => setTask(null)} />
       <PlanInspectionModal opened={planning} onClose={() => setPlanning(false)} installation={i} />
     </>
+  );
+}
+
+/** Plantegninger på bygget: brukes til å merke hvor avvik er (i appen). Bilder, med navn. */
+function BuildingPlans({ buildingId }: { buildingId: string }) {
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const plans = useQuery({
+    queryKey: ['plans', buildingId],
+    queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', buildingId).eq('kind', 'plantegning').is('deleted_at', null).order('caption')),
+  });
+  const urls = useSignedUrls(plans.data);
+  return (
+    <Card withBorder mb="md">
+      <Group justify="space-between" mb="xs" align="flex-end">
+        <div>
+          <Title order={4}>Plantegninger</Title>
+          <Text size="xs" c="dimmed">Brukes til å merke hvor avvik er («Merk på tegning» i appen). Kan også tas med kamera i appen.</Text>
+        </div>
+        <Group gap="xs" align="flex-end">
+          <TextInput size="xs" placeholder="Navn, f.eks. O-plan 1. etg" value={name} onChange={(e) => setName(e.currentTarget.value)} w={200} />
+          <FileButton accept="image/*" onChange={async (f) => {
+            if (!f) return;
+            try {
+              await uploadPhoto(orgId, { table: 'buildings', id: buildingId }, f, 'plantegning', { caption: name.trim() || f.name.replace(/\.[^.]+$/, ''), maxSide: PLAN_MAX_SIDE });
+              setName(''); notifyOk('Tegningen er lastet opp'); qc.invalidateQueries({ queryKey: ['plans', buildingId] });
+            } catch (e) { notifyError(e); }
+          }}>
+            {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconPlus size={14} />}>Last opp tegning</Button>}
+          </FileButton>
+        </Group>
+      </Group>
+      {(plans.data ?? []).length === 0 ? <Text size="sm" c="dimmed">Ingen tegninger.</Text> : (
+        <Group gap="md">
+          {(plans.data ?? []).map((p) => (
+            <Stack key={p.id} gap={4} w={160}>
+              <Anchor href={urls.data?.[p.storage_path]} target="_blank">
+                <Image src={urls.data?.[p.storage_path]} h={120} w={160} fit="contain" radius="sm" bg="gray.1" alt={p.caption ?? 'Plantegning'} />
+              </Anchor>
+              <Group gap={4} justify="space-between" wrap="nowrap">
+                <Text size="xs" fw={600} truncate>{p.caption || 'Plantegning'}</Text>
+                <ActionIcon size="sm" variant="subtle" color="red" aria-label="Slett tegningen"
+                  onClick={() => confirmDelete(`tegningen «${p.caption ?? ''}»`, async () => { await softDelete('attachments', p.id); qc.invalidateQueries({ queryKey: ['plans', buildingId] }); })}>
+                  <IconTrash size={14} />
+                </ActionIcon>
+              </Group>
+            </Stack>
+          ))}
+        </Group>
+      )}
+    </Card>
   );
 }

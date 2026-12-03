@@ -1,6 +1,6 @@
 import { ActionIcon, Box, Button, Group, Image, Indicator, Modal, Stack, Text, UnstyledButton } from '@mantine/core';
 import {
-  IconArrowLeft, IconBuildingSkyscraper, IconCamera, IconCheck, IconChevronDown, IconChevronUp, IconCloudDownload,
+  IconArrowLeft, IconBuildingSkyscraper, IconCamera, IconCheck, IconPhoto, IconChevronDown, IconChevronUp, IconCloudDownload,
   IconCloudUpload, IconDots, IconMinus, IconQuestionMark, IconX, type Icon,
 } from '@tabler/icons-react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -71,7 +71,7 @@ export interface MenuItem { label: string; icon?: Icon; color?: string; disabled
 /** «…»-meny (som i Norik). */
 export function ActionMenu({ opened, onClose, items }: { opened: boolean; onClose: () => void; items: (MenuItem | null | false)[] }) {
   return (
-    <Modal opened={opened} onClose={onClose} withCloseButton={false} centered padding={0} radius="md" size="sm">
+    <Modal opened={opened} onClose={onClose} withCloseButton={false} centered padding={0} radius="md" size="sm" zIndex={400}>
       <Stack gap={0} py={6}>
         {items.filter(Boolean).map((it) => {
           const m = it as MenuItem;
@@ -175,13 +175,30 @@ export function Thumb({ attachmentId, size = 64, round = false }: { attachmentId
 }
 
 /** Skjult filvelger: kamera (capture) eller galleri. Returnerer funksjon som åpner den. */
+/**
+ * Bildevelger: «Ta bilde» (kamera) eller «Velg fra galleri» (flere bilder samtidig).
+ * [camera] = false hopper over valget og åpner galleriet direkte.
+ */
 export function useFilePicker(onFile: (f: File) => void, camera = true): [() => void, ReactNode] {
-  const ref = useRef<HTMLInputElement>(null);
-  const input = (
-    <input ref={ref} type="file" accept="image/*" {...(camera ? { capture: 'environment' } : {})} style={{ display: 'none' }}
-      onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) onFile(f); }} />
+  const camRef = useRef<HTMLInputElement>(null);
+  const galRef = useRef<HTMLInputElement>(null);
+  const [choose, setChoose] = useState(false);
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.currentTarget.files ?? [])];
+    e.currentTarget.value = '';
+    files.forEach((f) => onFile(f));
+  };
+  const node = (
+    <>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={pick} />
+      <input ref={galRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={pick} />
+      <ActionMenu opened={choose} onClose={() => setChoose(false)} items={[
+        { label: 'Ta bilde', icon: IconCamera, onClick: () => camRef.current?.click() },
+        { label: 'Velg fra galleri', icon: IconPhoto, onClick: () => galRef.current?.click() },
+      ]} />
+    </>
   );
-  return [() => ref.current?.click(), input];
+  return [() => (camera ? setChoose(true) : galRef.current?.click()), node];
 }
 
 /** Bilderad med kameraknapp; trykk viser stort, langt trykk/✕ sletter (bare usynkede). */

@@ -1,4 +1,5 @@
 import { createTheme, type MantineColorsTuple } from '@mantine/core';
+import { DateInput, DatePicker, DatePickerInput } from '@mantine/dates';
 
 /*
  * Utseende: lys grå bakgrunn, hvite kort med kant, god luft. Farger fra Teqva-profilen:
@@ -27,5 +28,9 @@ export const theme = createTheme({
     Table: { defaultProps: { verticalSpacing: 'sm', horizontalSpacing: 'md' } },
     Badge: { defaultProps: { radius: 'xl' } },
     Modal: { defaultProps: { radius: 'lg', overlayProps: { blur: 2 } } },
+    // Dagens dato markeres i alle kalendere
+    DateInput: DateInput.extend({ defaultProps: { highlightToday: true } }),
+    DatePicker: DatePicker.extend({ defaultProps: { highlightToday: true } }),
+    DatePickerInput: DatePickerInput.extend({ defaultProps: { highlightToday: true } }),
   },
 });

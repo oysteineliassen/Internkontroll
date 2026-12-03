@@ -53,9 +53,9 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
       setImp({ rows: [], unknown: [`Kunne ikke lese filen: ${e instanceof Error ? e.message : e}`], name: f.name });
     }
   }
-  const exportAs = (kind: 'csv' | 'xlsx') => {
-    const sheet = toSheet(columns, data.rows);
-    const name = `${title.replace(/[^\p{L}\p{N}]+/gu, '_')}_${today}`;
+  const exportAs = (kind: 'csv' | 'xlsx', empty = false) => {
+    const sheet = toSheet(columns, empty ? [] : data.rows);
+    const name = empty ? `${title.replace(/[^\p{L}\p{N}]+/gu, '_')}_mal` : `${title.replace(/[^\p{L}\p{N}]+/gu, '_')}_${today}`;
     if (kind === 'csv') downloadFile(`${name}.csv`, toCsv(sheet), 'text/csv;charset=utf-8');
     else downloadFile(`${name}.xlsx`, toXlsx(sheet, 'Detektorliste') as unknown as BlobPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
@@ -80,15 +80,20 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
           </FileButton>
         )}
         <Menu position="bottom-end" withinPortal>
-          <Menu.Target><Button size="xs" variant="default" leftSection={<IconDownload size={14} />} disabled={!data.rows.length}>Eksporter</Button></Menu.Target>
+          <Menu.Target><Button size="xs" variant="default" leftSection={<IconDownload size={14} />}>Eksporter</Button></Menu.Target>
           <Menu.Dropdown>
-            <Menu.Item onClick={() => exportAs('xlsx')}>Excel (.xlsx)</Menu.Item>
-            <Menu.Item onClick={() => exportAs('csv')}>CSV</Menu.Item>
+            <Menu.Label>Listen</Menu.Label>
+            <Menu.Item disabled={!data.rows.length} onClick={() => exportAs('xlsx')}>Excel (.xlsx)</Menu.Item>
+            <Menu.Item disabled={!data.rows.length} onClick={() => exportAs('csv')}>CSV</Menu.Item>
+            <Menu.Divider />
+            <Menu.Label>Tom mal (bare overskrifter)</Menu.Label>
+            <Menu.Item onClick={() => exportAs('xlsx', true)}>Tom mal – Excel (.xlsx)</Menu.Item>
+            <Menu.Item onClick={() => exportAs('csv', true)}>Tom mal – CSV</Menu.Item>
           </Menu.Dropdown>
         </Menu>
       </Group>
 
-      {data.rows.length === 0 && <Text size="sm" c="dimmed">Ingen detektorer ennå. Legg til med «Ny», eller importer en liste fra sentralen (CSV/Excel).</Text>}
+      {data.rows.length === 0 && <Text size="sm" c="dimmed">Ingen detektorer ennå. Legg til med «Ny», importer en liste fra sentralen (CSV/Excel), eller eksporter en tom mal og fyll den ut.</Text>}
       <Stack gap={0} style={{ border: data.rows.length ? '1px solid var(--mantine-color-gray-3)' : undefined, borderRadius: 10, overflow: 'hidden', background: 'white' }}>
         {shown.map((r) => (
           <Group key={r.id} gap={10} px={10} py={8} wrap="nowrap" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)', background: r.tested ? '#F1F8F2' : undefined }}>
@@ -101,8 +106,8 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
               </Group>
               <Text size="xs" c="dimmed" truncate>{[r.values.sloyfe && `Sløyfe ${r.values.sloyfe}`, r.values.sone && `Sone ${r.values.sone}`, r.values.plassering].filter(Boolean).join(' · ') || ' '}</Text>
             </Box>
-            <Text size="xs" c={r.tested ? 'green.8' : r.last_tested ? 'dimmed' : 'orange.8'} ta="right" w={92} fw={r.tested ? 600 : 400}>
-              {r.tested ? `Testet ${fmt(r.last_tested)}` : r.last_tested ? `Sist ${fmt(r.last_tested)}` : 'Aldri testet'}
+            <Text size="xs" c={r.tested ? 'green.8' : 'dimmed'} ta="right" w={92} fw={r.tested ? 600 : 400}>
+              {r.tested ? `Testet ${fmt(r.last_tested)}` : r.last_tested ? `Sist ${fmt(r.last_tested)}` : 'Ikke registrert'}
             </Text>
             {!readOnly && <ActionIcon variant="subtle" color="gray" onClick={() => setEdit(r)} aria-label="Rediger"><IconPencil size={16} /></ActionIcon>}
           </Group>

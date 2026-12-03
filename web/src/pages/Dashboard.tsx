@@ -1,5 +1,9 @@
-import { Anchor, Badge, Card, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { Anchor, Badge, Button, Card, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { IconPlus } from '@tabler/icons-react';
+import { FormModal } from '../components/FormModal';
+import { blanksToNull, insertRow } from '../lib/db';
+import { buildingFields, pick } from './Customers';
 import dayjs from 'dayjs';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useMe } from '../lib/auth';
@@ -8,7 +12,7 @@ import { useOrders } from './Orders';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../components/Nav';
 import { QMark } from '../components/QMark';
-import { InspectionStatusBadge, Loading } from '../components/Ui';
+import { InspectionStatusBadge, Loading, notifyOk } from '../components/Ui';
 import { useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
@@ -40,7 +44,10 @@ const GREY = '#9E9E9E';
 
 export function DashboardPage() {
   const nav = useNavigate();
-  const { scope } = useScope();
+  const { scope, setScope } = useScope();
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const [addingBuilding, setAddingBuilding] = useState(false);
   const deviations = useDeviations();
   const schedule = useSchedule();
   const installations = useInstallationsWithPlace();
@@ -94,6 +101,11 @@ export function DashboardPage() {
     return buckets;
   }, [inspections.data, tasks, placeById, scope, year]);
 
+  const customerBuildings = useQuery({
+    queryKey: ['buildings', 'customer', scope.kind === 'customer' ? scope.id : null],
+    enabled: scope.kind === 'customer',
+    queryFn: () => q<Building[]>(supabase.from('buildings').select('id').eq('customer_id', (scope as { id: string }).id).is('deleted_at', null)),
+  });
   if (deviations.isLoading || schedule.isLoading) return <Loading what="oversikten" />;
   const toDev = (params: string) => nav(`/avvik?${params}`);
   const nowYear = dayjs().year();
@@ -103,7 +115,30 @@ export function DashboardPage() {
       {scope.kind === 'building' ? <BuildingHero id={scope.id} />
         : <PageHeader title={scope.kind === 'all' ? 'Oversikt' : scope.label.split(' › ').pop()}
           subtitle={scope.kind === 'all' ? 'Alle kunder – velg en kunde eller et bygg til venstre for å se bare det' : scope.label}
-          actions={scope.kind !== 'all' && <Anchor component={Link} to={scopeLink(scope)} size="sm">Åpne siden</Anchor>} />}
+          actions={scope.kind !== 'all' && (
+            <Group gap="sm">
+              {scope.kind === 'customer' && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAddingBuilding(true)}>Nytt bygg</Button>}
+              <Anchor component={Link} to={scopeLink(scope)} size="sm">Åpne siden</Anchor>
+            </Group>
+          )} />}
+      {scope.kind === 'customer' && customerBuildings.data?.length === 0 && (
+        <Card withBorder mb="lg">
+          <Group justify="space-between">
+            <Text size="sm">Kunden har ingen bygg ennå. Opprett det første, så kan du legge inn anlegg og planlegge kontroller.</Text>
+            <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAddingBuilding(true)}>Opprett bygg</Button>
+          </Group>
+        </Card>
+      )}
+      {scope.kind === 'customer' && (
+        <FormModal opened={addingBuilding} onClose={() => setAddingBuilding(false)} title="Nytt bygg" fields={buildingFields} initial={pick(null, buildingFields)}
+          onSubmit={async (v) => {
+            const b = await insertRow<Building>('buildings', orgId, { ...blanksToNull(v), customer_id: scope.id });
+            await qc.invalidateQueries({ queryKey: ['buildings'] });
+            notifyOk('Bygget er opprettet');
+            // Velg bygget i treet, så man kan gå rett videre til anlegg og kontroll
+            setScope({ kind: 'building', id: b.id, label: `${scope.label} › ${b.name}` });
+          }} />
+      )}
 
       <Grid gutter="md" mb="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>

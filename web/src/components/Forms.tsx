@@ -77,6 +77,7 @@ function FlexDateInput({ size, label, field, value, onChange }: { size: 'xs' | '
           <Popover.Dropdown>
             <DatePicker locale="nb" defaultDate={start} value={iso ? dayjs(iso).toDate() : null}
               onChange={(d) => { if (d) { const v = dayjs(d).format('YYYY-MM-DD'); onChange(v); setText(displayValue(field, v)); } setOpen(false); }} />
+            <Button size="compact-xs" variant="subtle" mt={4} onClick={() => { const v = dayjs().format('YYYY-MM-DD'); onChange(v); setText(displayValue(field, v)); setOpen(false); }}>I dag</Button>
           </Popover.Dropdown>
         </Popover>
       } />

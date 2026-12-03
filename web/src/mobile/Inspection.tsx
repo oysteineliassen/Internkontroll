@@ -6,7 +6,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { QMark } from '../components/QMark';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
 import { carriedFor, type Carryover } from '../lib/carryover';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, plannedLabel } from '../lib/labels';
@@ -35,10 +35,19 @@ export function InspectionPage() {
   const formTemplates = useTable<FormTemplate>('form_templates') ?? [];
   const docs = (useRows<Local<Attachment>>('attachments', 'inspection_id', id, (a, b) => String(a.created_at).localeCompare(String(b.created_at))) ?? [])
     .filter((a) => a.kind === 'dokument' && a.deleted_at == null);
-  // Fanen huskes per kontroll, så «tilbake» fra en måling eller et vedlegg lander på samme fane
-  const tabKey = `m.kontroll.tab.${id}`;
-  const [tab, setTabState] = useState<string>(() => { try { return sessionStorage.getItem(tabKey) ?? 'sjekkliste'; } catch { return 'sjekkliste'; } });
-  const setTab = (v: string) => { setTabState(v); try { sessionStorage.setItem(tabKey, v); } catch { /* ignorer */ } };
+  // Fanen ligger i adressen (?tab=): «tilbake» fra Vedlegg/Målinger går til Sjekkliste, fra Sjekkliste til oversikten
+  // (både pilen og telefonens tilbakeknapp), og «tilbake» fra en måling/et vedlegg lander på samme fane.
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const tab = params.get('tab') ?? 'sjekkliste';
+  const setTab = (v: string) => {
+    if (v === tab) return;
+    const pushed = (location.state as { pushedTab?: boolean } | null)?.pushedTab;
+    if (tab === 'sjekkliste') nav(`?tab=${v}`, { state: { pushedTab: true } });
+    else if (v === 'sjekkliste') { if (pushed) nav(-1); else nav(location.pathname, { replace: true }); }
+    else nav(`?tab=${v}`, { replace: true, state: location.state });
+  };
+  const goBack = () => (tab !== 'sjekkliste' ? setTab('sjekkliste') : nav('/m'));
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
@@ -50,7 +59,6 @@ export function InspectionPage() {
   const [filter, setFilter] = useState<'alle' | 'sist' | 'ubesvart'>('alle');
   const [answering, setAnswering] = useState<Local<InspectionResult> | null>(null);
   const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
-  const [askSync, setAskSync] = useState(false);
   const sync = useSyncAction();
   const carry = useCarryover(id);
 
@@ -81,7 +89,7 @@ export function InspectionPage() {
         <Box style={{ position: 'relative', overflow: 'hidden', background: C.header }}>
         <QMark style={{ width: 240, height: 240, right: -60, top: -30 }} />
         <Box style={{ position: 'relative' }}>
-        <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={() => nav('/m')} transparent
+        <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={goBack} transparent
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
         <Tabs className="ik-dark-tabs" value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: 'transparent', paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
@@ -231,15 +239,7 @@ export function InspectionPage() {
         <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>
-          <Button color="dark" onClick={() => { setCompleting(false); run(async () => { await completeInspection(i, summary.trim() || null); setAskSync(true); }); }}>Fullfør</Button>
-        </Group>
-      </Modal>
-
-      <Modal opened={askSync} onClose={() => setAskSync(false)} title="Kontrollen er fullført" centered>
-        <Text size="sm">Vil du synkronisere nå? Da sendes kontrollen, avvik og bilder til kontoret. Uten nett ligger alt trygt på telefonen til du synkroniserer.</Text>
-        <Group justify="flex-end" mt="md">
-          <Button variant="default" onClick={() => { setAskSync(false); notifyOk('Lagret på telefonen. Husk å synkronisere.'); }}>Senere</Button>
-          <Button color="dark" leftSection={<IconRefresh size={16} />} onClick={() => { setAskSync(false); void sync(); }}>Synkroniser nå</Button>
+          <Button color="dark" onClick={() => { setCompleting(false); run(async () => { await completeInspection(i, summary.trim() || null); void sync({ title: 'Kontrollen er fullført' }); }); }}>Fullfør</Button>
         </Group>
       </Modal>
 

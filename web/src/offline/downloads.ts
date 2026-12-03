@@ -9,7 +9,7 @@ const KEEP_COMPLETED_DAYS = 30;
  *    eller som ble fullført de siste 30 dagene: sjekkpunkter, vedlegg og avvik fra kontrollen
  *  - åpne avvik på anleggene til mine aktive kontroller (f.eks. fra i fjor – sjekkes ut på stedet)
  *  - avvik jeg har registrert, og avvik i ordre der jeg er utførende (med utbedringsbilder)
- *  - forsidebilder for byggene til disse kontrollene og ordrene
+ *  - forsidebilder og plantegninger for byggene til disse kontrollene og ordrene
  * Andre bilder kan lastes ned ved å trykke på dem (krever nett).
  */
 export async function buildDownloadFilter(db: LocalDb, userId: string | null, now = Date.now()): Promise<(a: AttachmentRow) => boolean> {
@@ -46,5 +46,5 @@ export async function buildDownloadFilter(db: LocalDb, userId: string | null, no
     || (a.inspection_form_id != null && forms.has(a.inspection_form_id as string))
     || (a.deviation_id != null && deviationIds.has(a.deviation_id as string))
     || (a.deviation_action_id != null && actionIds.has(a.deviation_action_id as string))
-    || (a.building_id != null && a.kind === 'forside' && buildingIds.has(a.building_id as string));
+    || (a.building_id != null && (a.kind === 'forside' || a.kind === 'plantegning') && buildingIds.has(a.building_id as string));
 }
