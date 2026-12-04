@@ -9,6 +9,7 @@ import { AdminMenu, BRAND, NavTab, ScopeBar, useNavCounts } from './components/N
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClientTree } from './components/ClientTree';
 import { useAuth } from './lib/auth';
+import { SCOPED_PATHS } from './lib/scope';
 import { supabase } from './lib/supabase';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviationDetailPage } from './pages/DeviationDetail';
@@ -31,8 +32,6 @@ const NAV = [
   { to: '/avvik', label: 'Avvik', count: 'avvik' },
   { to: '/ordre', label: 'Ordre', count: 'ordre' },
 ] as const;
-/** Sider der «Viser: …» vises (lister som følger utvalget i treet). */
-const SCOPED = ['/', '/kontroller', '/avvik', '/ordre', '/arshjul'];
 
 export function App() {
   const { session, profile, loading, isAdmin } = useAuth();
@@ -110,7 +109,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
         <ClientTree onNavigate={close} />
       </AppShell.Navbar>
       <AppShell.Main>
-        {SCOPED.includes(location.pathname) && <ScopeBar />}
+        {SCOPED_PATHS.includes(location.pathname) && <ScopeBar />}
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/avvik" element={<DeviationsPage />} />

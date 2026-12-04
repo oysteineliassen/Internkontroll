@@ -6,10 +6,10 @@ function readList(key: string): Scope[] { try { const v = localStorage.getItem(k
 function writeList(key: string, list: Scope[]) { try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* privat modus */ } }
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { disciplineLabel } from '../lib/labels';
 import { q, useCustomers, useInstallationsWithPlace } from '../lib/queries';
-import { useScope, type Scope } from '../lib/scope';
+import { SCOPED_PATHS, scopeLink, useScope, type Scope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
 import type { Building } from '../lib/types';
 import { useDeviations } from '../pages/Deviations';
@@ -54,9 +54,10 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
   );
 }
 
-/** Kunde → bygg → anlegg med søk. Klikk velger utvalg; ↗ åpner siden. */
+/** Kunde → bygg → anlegg med søk. Klikk velger utvalg (og åpner siden når du står i en kontroll, et avvik o.l.); ↗ åpner siden. */
 export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const { scope, setScope } = useScope();
   const customers = useCustomers();
   const buildings = useAllBuildings();
@@ -103,6 +104,9 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
   };
   const select = (sc: Scope) => {
     setScope(sc); onNavigate?.();
+    // På lister (oversikt, kontroller, avvik …) filtrerer klikket lista. Ellers (inne i en kontroll, et avvik,
+    // på en kundeside o.l.) går vi ut og åpner kunden/bygget/anlegget som ble valgt.
+    if (!SCOPED_PATHS.includes(pathname)) nav(scopeLink(sc));
     if (sc.kind !== 'all') {
       const next = [sc, ...recent.filter((r) => keyOf(r) !== keyOf(sc))].slice(0, 5);
       setRecent(next); writeList(`ik.tree.recent.${userId}`, next);

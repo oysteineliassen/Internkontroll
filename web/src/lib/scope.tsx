@@ -6,6 +6,9 @@ export type Scope =
   | { kind: 'all' }
   | { kind: 'customer' | 'building' | 'installation'; id: string; label: string };
 
+/** Sider der lista følger utvalget i treet (og «Viser: …» vises). På andre sider åpner et klikk i treet kunden/bygget/anlegget. */
+export const SCOPED_PATHS = ['/', '/kontroller', '/avvik', '/ordre', '/arshjul'];
+
 const KEY = 'ik.scope';
 const ScopeContext = createContext<{ scope: Scope; setScope: (s: Scope) => void } | null>(null);
 
