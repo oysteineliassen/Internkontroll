@@ -709,9 +709,15 @@ select pg_temp.assert((select count(*) from public.form_templates t, jsonb_array
 select pg_temp.assert((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')
                       = public.ik_brannsentral_fields((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')),
                       'grunnlag: kjøres to ganger uten endring');
-select pg_temp.assert((select e->>'default' from public.form_templates t, jsonb_array_elements(t.definition->'fields') e
-                        where t.org_id = 'eeeeeeee-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral' and e->>'key' = 'forskrift_norm') = 'NS 3960:2019',
-                      'grunnlag: ny organisasjon får delen med NS 3960:2019');
+select pg_temp.assert((select e->>'label' = 'Forskrift/standard' and not e ? 'default' from public.form_templates t, jsonb_array_elements(t.definition->'fields') e
+                        where t.org_id = 'eeeeeeee-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral' and e->>'key' = 'forskrift_norm'),
+                      'grunnlag: ny organisasjon får «Forskrift/standard» uten forhåndsutfylling');
+select pg_temp.assert((select bool_and(e->>'label' = 'Forskrift/standard' and not e ? 'default') from public.form_templates t, jsonb_array_elements(t.definition->'fields') e
+                        where t.name = 'Brannalarmsentral' and e->>'key' = 'forskrift_norm'),
+                      'grunnlag: alle maler har «Forskrift/standard» uten standardverdi');
+select pg_temp.assert(not exists (select 1 from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
+                                   where k.status <> 'fullfort' and f.data->'values'->>'forskrift_norm' = 'NS 3960:2019'),
+                      'grunnlag: forhåndsutfylt NS 3960:2019 er fjernet fra pågående kontroller');
 select pg_temp.assert(not exists (select 1 from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
                                    where f.kind = 'detectors' and k.status <> 'fullfort' and f.include_in_report and f.deleted_at is null),
                       'detektorliste: ikke med i PDF som standard');

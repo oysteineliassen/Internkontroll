@@ -86,7 +86,7 @@ export const fixture: ReportData = {
       definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'tom', label: 'Tomt felt', type: 'text' },
         { key: 'grunnlag', label: 'Anlegget kontrolleres iht.', type: 'heading' }, { key: 'brannkonsept', label: 'Brannkonsept', type: 'text' },
         { key: 'brannkonsept_laget_av', label: 'Laget av', type: 'text' }, { key: 'brannkonsept_dato', label: 'Dato brannkonsept er laget', type: 'date' },
-        { key: 'brannkonsept_gjelder', label: 'Gjelder for', type: 'text' }, { key: 'forskrift_norm', label: 'Forskrift/norm', type: 'text', default: 'NS 3960:2019' },
+        { key: 'brannkonsept_gjelder', label: 'Gjelder for', type: 'text' }, { key: 'forskrift_norm', label: 'Forskrift/standard', type: 'text' },
         { key: 'kategori', label: 'Brannalarmkategori', type: 'text' }, { key: 'risikoklasse', label: 'Byggets risikoklasse', type: 'select' },
         { key: 'tomdel', label: 'Tom del', type: 'heading' }, { key: 'x', label: 'X', type: 'text' }] },
       data: { values: { fabrikat: 'Autronica', plassering: 'Ved hovedinngang', tom: '', brannkonsept: 'Brannkonsept Blokk A rev. C', brannkonsept_laget_av: 'Rådgiver AS',
