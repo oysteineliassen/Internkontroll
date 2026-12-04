@@ -664,7 +664,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
         <Text style={[s.badge, { backgroundColor: color }]}>{cat.label}</Text>
       </View>
       {/* 2. Funn og plassering, med egen etikett på samme måte som «Tiltak» */}
-      <View style={{ flexDirection: 'row' }}>
+      <View style={{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: 2, padding: 5, marginTop: 2 }}>
         <Text style={{ fontWeight: 'bold', width: 64, paddingTop: 1.5 }}>{kind}</Text>
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 10.5, fontWeight: 'bold' }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
@@ -676,7 +676,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
         </View>
       </View>
       {/* 3. Tiltak */}
-      <View style={{ marginTop: 5, flexDirection: 'row' }}>
+      <View style={{ marginTop: 6, flexDirection: 'row', backgroundColor: C.soft, borderRadius: 2, padding: 5 }}>
         <Text style={{ fontWeight: 'bold', width: 64 }}>Tiltak</Text>
         <View style={{ flex: 1 }}>{dev.action_text ? <Lines text={dev.action_text} /> : <Text style={{ color: C.dim }}>{notSet}</Text>}</View>
       </View>
