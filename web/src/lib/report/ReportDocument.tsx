@@ -41,8 +41,7 @@ const NOT_ANSWERED: [string, string] = ['Ikke besvart', '#98a2b3'];
 
 const s = StyleSheet.create({
   page: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, paddingTop: 88, paddingBottom: 54, paddingHorizontal: 40 },
-  // Topptekst: farget strek, firma til venstre, rapport/kunde i midten, nr/dato til høyre
-  topRule: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: C.navy, borderBottomWidth: 2, borderBottomColor: C.accent },
+  // Topptekst: firma til venstre, rapport/kunde i midten, nr/dato til høyre
   header: { position: 'absolute', top: 24, left: 40, right: 40, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 0.75, borderBottomColor: C.line, paddingBottom: 8 },
   logo: { maxHeight: 30, maxWidth: 120, objectFit: 'contain' },
   logoText: { fontSize: 11, fontWeight: 'bold', color: C.navy },
@@ -159,7 +158,6 @@ function ContentPage({ data, children, landscape }: { data: ReportData; children
   const draft = data.inspection.status !== 'fullfort';
   return (
     <Page size="A4" orientation={landscape ? 'landscape' : 'portrait'} style={s.page}>
-      <View style={s.topRule} fixed />
       <View style={s.header} fixed>
         {data.org.logo ? <Image src={data.org.logo} style={s.logo} /> : <Text style={s.logoText}>{data.org.name}</Text>}
         <View style={s.headerMid}>
