@@ -27,7 +27,9 @@ export function DetailsPage() {
   const save = () => saveInspection({ ...i, title: title.trim() || null, summary: summary.trim() || null }).then(() => nav(-1)).catch(notifyError);
   const b = card.building;
   const info: [string, string | null | undefined][] = [
-    ['Kontaktperson', card.customer?.contact_name], ['Telefon', card.customer?.contact_phone], ['E-post', card.customer?.contact_email],
+    ...((b?.contact_name || b?.contact_phone
+      ? [['Kontaktperson (bygg)', b.contact_name], ['Telefon', b.contact_phone], ['E-post', b.contact_email]]
+      : [['Kontaktperson', card.customer?.contact_name], ['Telefon', card.customer?.contact_phone], ['E-post', card.customer?.contact_email]]) as [string, string | null | undefined][]),
     ['Planlagt', i.planned_date ? fmtDate(i.planned_date) : i.planned_year ? plannedLabel(i) : null],
     ['Beskjed fra planlegging', i.comment], ['Kontrollnummer', `${controlNumber(i)}${i.number != null ? ` (id ${i.number})` : ''}`],
   ];

@@ -367,7 +367,10 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
       {/* Kontrollforetaket står på forsiden og i bunnteksten; her bare kunde/objekt og grunnlag */}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <InfoCard style={{ flex: 1 }} title="Oppdragsgiver og kontrollobjekt" rows={[
-          ['Kunde', c?.name], ['Kontakt', [c?.contactName, c?.contactPhone].filter(Boolean).join(', ')], ['E-post', c?.contactEmail],
+          ['Kunde', c?.name],
+          ...((b?.contactName || b?.contactPhone
+            ? [['Kontakt', [b.contactName, b.contactPhone].filter(Boolean).join(', ')], ['E-post', b.contactEmail]]
+            : [['Kontakt', [c?.contactName, c?.contactPhone].filter(Boolean).join(', ')], ['E-post', c?.contactEmail]]) as [string, string | null | undefined][]),
           ['Bygg', b?.name], ['Adresse', [b?.address, b?.postal].filter(Boolean).join(', ')], ['Gnr./bnr.', b?.gnrBnr],
         ]} />
         <InfoCard style={{ flex: 1 }} title="Kontrollgrunnlag" rows={[

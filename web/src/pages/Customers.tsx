@@ -66,6 +66,9 @@ export const buildingFields: Field[] = [
   { key: 'postal_code', label: 'Postnr', type: 'text' },
   { key: 'city', label: 'Poststed', type: 'text' },
   { key: 'gnr_bnr', label: 'Gnr/bnr', type: 'text' },
+  { key: 'contact_name', label: 'Kontaktperson for bygget', type: 'text', placeholder: 'F.eks. forvalter – tomt = kundens kontakt' },
+  { key: 'contact_phone', label: 'Telefon', type: 'text' },
+  { key: 'contact_email', label: 'E-post', type: 'text' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const installationFields: Field[] = [
@@ -220,7 +223,8 @@ export function BuildingPage() {
   return (
     <>
       <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers.name, to: `/kunder/${b.customer_id}` }]}
-        subtitle={[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', ')}
+        subtitle={[[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', '),
+          (b.contact_name || b.contact_phone) && `Kontakt for bygget: ${[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}`].filter(Boolean).join('  ·  ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
           {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}

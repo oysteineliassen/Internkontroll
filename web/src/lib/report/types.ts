@@ -18,7 +18,9 @@ export interface ReportPerson { name: string; certificate: string | null; phone:
 export interface ReportData {
   org: { name: string; orgNo: string | null; address: string | null; phone: string | null; email: string | null; logo: string | null };
   customer: { name: string; orgNo: string | null; address: string | null; contactName: string | null; contactPhone: string | null; contactEmail: string | null } | null;
-  building: { name: string; address: string | null; postal: string | null; gnrBnr: string | null } | null;
+  building: { name: string; address: string | null; postal: string | null; gnrBnr: string | null;
+    /** Byggets kontaktperson (vises i stedet for kundens når den er satt). */
+    contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null } | null;
   /** Forsidebilde (bygget). */
   cover: string | null;
   installation: {

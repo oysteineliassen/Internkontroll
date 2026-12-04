@@ -213,6 +213,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     building: {
       name: building.name, address: building.address,
       postal: [building.postal_code, building.city].filter(Boolean).join(' ') || null, gnrBnr: building.gnr_bnr,
+      contactName: building.contact_name ?? null, contactPhone: building.contact_phone ?? null, contactEmail: building.contact_email ?? null,
     },
     cover,
     installation: {

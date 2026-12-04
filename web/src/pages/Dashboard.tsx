@@ -221,7 +221,14 @@ function BuildingHero({ id }: { id: string }) {
   const c = customer.data;
   const light = { c: '#C4CADB' } as const;
   return (
-    <Group align="stretch" gap="lg" mb="lg" wrap="wrap" p="md" bg={BRAND.navy} style={{ borderRadius: 12, position: 'relative', overflow: 'hidden' }}>
+    <Group align="stretch" gap="lg" mb="lg" wrap="wrap" p="md" bg={BRAND.navy} style={{ borderRadius: 12, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
+      title="Åpne bygget"
+      onClick={(e) => {
+        // Trykk i feltet åpner bygget; knapper/merker (anlegg, menyer) og nedtrekksmenyer (portal) har egne handlinger
+        const t = e.target as HTMLElement;
+        if (!e.currentTarget.contains(t) || t.closest('button, a, input, [role="button"], [role="menuitem"], .mantine-Badge-root')) return;
+        nav(`/bygg/${id}`);
+      }}>
       <QMark style={{ width: 300, height: 300, right: -30, top: -50 }} />
       {cover
         ? <Image src={cover} w={260} h={150} radius="md" fit="cover" alt="Bygget" />
@@ -229,7 +236,10 @@ function BuildingHero({ id }: { id: string }) {
       <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
         <Title order={2} c="white">{b.name}</Title>
         <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>
-        {c && (c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
+        {/* Byggets kontaktperson (f.eks. forvalter) først, ellers kundens */}
+        {(b.contact_name || b.contact_phone)
+          ? <Text size="sm" {...light}>Kontakt: {[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}</Text>
+          : c && (c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
         <Text size="sm" fw={600} c="white" mt={8}>
           {insts.length} anlegg{withDevs.length ? ` · ${withDevs.length} med åpne avvik` : ' · ingen åpne avvik'}
         </Text>

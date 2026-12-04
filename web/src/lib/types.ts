@@ -90,6 +90,10 @@ export interface Building extends Common {
   gnr_bnr: string | null;
   notes: string | null;
   external_ref: string | null;
+  /** Kontaktperson for bygget (migrasjon 26); tomt = kundens kontaktperson. */
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
 }
 
 export interface Installation extends Common {

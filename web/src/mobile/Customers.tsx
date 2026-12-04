@@ -66,7 +66,9 @@ const CUSTOMER_FIELDS: FieldDef[] = [
 ];
 const BUILDING_FIELDS: FieldDef[] = [
   { key: 'name', label: 'Navn', required: true }, { key: 'address', label: 'Adresse', type: 'address' }, { key: 'postal_code', label: 'Postnr' },
-  { key: 'city', label: 'Sted' }, { key: 'gnr_bnr', label: 'Gnr/bnr' }, { key: 'notes', label: 'Notater', type: 'textarea' },
+  { key: 'city', label: 'Sted' }, { key: 'gnr_bnr', label: 'Gnr/bnr' },
+  { key: 'contact_name', label: 'Kontaktperson for bygget' }, { key: 'contact_phone', label: 'Telefon' }, { key: 'contact_email', label: 'E-post' },
+  { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const INSTALLATION_FIELDS: FieldDef[] = [
   { key: 'discipline', label: 'Fag', type: 'discipline' }, { key: 'name', label: 'Navn', required: true }, { key: 'manufacturer', label: 'Fabrikat' },

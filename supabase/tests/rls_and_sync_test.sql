@@ -715,3 +715,10 @@ select pg_temp.assert((select e->>'default' from public.form_templates t, jsonb_
 select pg_temp.assert(not exists (select 1 from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
                                    where f.kind = 'detectors' and k.status <> 'fullfort' and f.include_in_report and f.deleted_at is null),
                       'detektorliste: ikke med i PDF som standard');
+
+-- ============================================================================
+-- Migrasjon 26: kontaktperson på bygg
+-- ============================================================================
+reset role;
+update public.buildings set contact_name = 'Forvalter Fredrik', contact_phone = '900 00 000' where id = 'aaaaaaaa-0000-4000-8000-00000000b001';
+select pg_temp.assert((select contact_name = 'Forvalter Fredrik' from public.buildings where id = 'aaaaaaaa-0000-4000-8000-00000000b001'), 'bygg: kontaktperson lagres');
