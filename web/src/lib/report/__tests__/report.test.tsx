@@ -44,7 +44,7 @@ export const fixture: ReportData = {
     isSelfCheck: false, purpose: 'Årlig kontroll iht. NS 3960', conclusion: 'Anlegget fungerer, med avvik som må utbedres.', condition: 'God',
     comment: 'Ett avvik som haster (detektor) må utbedres snarest.', regulationLevel: 'NS 3960:2019, TEK17', declaration: null,
     performedBy: { name: 'Øystein Eliassen', certificate: 'NEMKO-sertifikat nr 804.15-6564', phone: '922 63 030', email: 'oystein@testfirma.no' },
-    observer: null,
+    observer: null, intervalMonths: 12, nextPlanned: 'Q4 2027',
   },
   measurements: [
     { ...base, id: 'm1', inspection_id: 'k', inspection_result_id: 'r0', element: 'Sentral', type: 'Spenning', unit: 'V', result: '230', min_result: '207', max_result: '253', sort_order: 10 },
@@ -83,8 +83,14 @@ export const fixture: ReportData = {
   ],
   forms: [
     { title: 'Brannalarmsentral', kind: 'fields', rowDeviations: {}, rowPhotos: {},
-      definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'tom', label: 'Tomt felt', type: 'text' }, { key: 'risikoklasse', label: 'Byggets risikoklasse', type: 'select' }] },
-      data: { values: { fabrikat: 'Autronica', plassering: 'Ved hovedinngang', tom: '', risikoklasse: 'Risikoklasse 5' } } },
+      definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'tom', label: 'Tomt felt', type: 'text' },
+        { key: 'grunnlag', label: 'Anlegget kontrolleres iht.', type: 'heading' }, { key: 'brannkonsept', label: 'Brannkonsept', type: 'text' },
+        { key: 'brannkonsept_laget_av', label: 'Laget av', type: 'text' }, { key: 'brannkonsept_dato', label: 'Dato brannkonsept er laget', type: 'date' },
+        { key: 'brannkonsept_gjelder', label: 'Gjelder for', type: 'text' }, { key: 'forskrift_norm', label: 'Forskrift/norm', type: 'text', default: 'NS 3960:2019' },
+        { key: 'kategori', label: 'Brannalarmkategori', type: 'text' }, { key: 'risikoklasse', label: 'Byggets risikoklasse', type: 'select' },
+        { key: 'tomdel', label: 'Tom del', type: 'heading' }, { key: 'x', label: 'X', type: 'text' }] },
+      data: { values: { fabrikat: 'Autronica', plassering: 'Ved hovedinngang', tom: '', brannkonsept: 'Brannkonsept Blokk A rev. C', brannkonsept_laget_av: 'Rådgiver AS',
+        brannkonsept_dato: '03.2019', brannkonsept_gjelder: 'Hele bygget', forskrift_norm: 'NS 3960:2019', kategori: 'Kategori 2', risikoklasse: 'Risikoklasse 5' } } },
     { title: 'Nødlysliste', kind: 'table', rowDeviations: { n2: 16 }, rowPhotos: { n2: [{ src: images.red, caption: 'IR' }, { src: images.blue, caption: 'Foto' }] },
       definition: { columns: ['Nr', 'Etg', 'Plassering', 'Lystype', 'Armatur', 'Spenning', 'Fordeling', 'Kurs', 'Batteri', 'Kommentar'].map((l) => ({ key: l.toLowerCase(), label: l, type: 'text' as const })) },
       data: { rows: [

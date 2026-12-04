@@ -307,9 +307,10 @@ export interface ScheduleTaskWithPlace extends ScheduleTask {
 export interface PlanMarker { attachment_id: string; x: number; y: number; size: number }
 
 export type FormKind = 'fields' | 'table' | 'checklist' | 'detectors';
-export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'yesno';
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'yesno' | 'heading';
 
-export interface FormField { key: string; label: string; type: FormFieldType; options?: string[]; unit?: string }
+/** type «heading» er en mellomoverskrift i skjemaet (ingen verdi). default fylles inn i nye skjema. */
+export interface FormField { key: string; label: string; type: FormFieldType; options?: string[]; unit?: string; default?: string }
 export interface ChecklistQuestion { key: string; text: string }
 
 export interface FormDefinition {

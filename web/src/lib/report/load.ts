@@ -126,7 +126,8 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
   const reportDevs = [...thisDevs, ...previous, ...closedSince];
   // «Ikke kontrollert» ved forrige kontroll
-  const prior = priorInspections(k, await src.inspectionsOn(inst.id));
+  const allOnInst = await src.inspectionsOn(inst.id);
+  const prior = priorInspections(k, allOnInst);
   const carry = buildCarryover(prior, await src.resultsOf(prior.map((p) => p.id)));
   const carryover = carry.previous && carry.items.size ? {
     previousDate: carry.previous.completedAt, ...carryoverSummary(carry, results),
@@ -222,6 +223,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
       number: k.number, controlNumber: controlNumber(k), title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
       plannedDate: k.planned_date, isSelfCheck: k.is_self_check, purpose: k.purpose, conclusion: k.conclusion,
       condition: k.condition, comment: k.summary, regulationLevel: k.regulation_level, declaration: k.declaration,
+      intervalMonths: k.interval_months ?? null, nextPlanned: nextPlanned(k, allOnInst),
       performedBy: person(k.performed_by), observer: person(k.observer_id),
     },
     results: results.map((r) => ({
@@ -253,4 +255,22 @@ export async function loadPdfAppendices(inspectionId: string): Promise<{ name: s
     if (data) out.push({ name: d.caption ?? 'Vedlegg', bytes: await data.arrayBuffer() });
   }
   return out;
+}
+
+/**
+ * Planlagt neste kontroll som «Q4 2027»: den planlagte oppfølgingskontrollen hvis den finnes,
+ * ellers regnet ut som i databasen (planlagt måned/år, ellers fullført-måned, + intervall).
+ */
+export function nextPlanned(k: Inspection, all: Inspection[]): string | null {
+  const quarter = (y: number, m: number | null) => (m ? `Q${Math.ceil(m / 3)} ${y}` : String(y));
+  const next = all.find((x) => x.previous_inspection_id === k.id && !x.deleted_at);
+  if (next) {
+    if (next.planned_date) { const d = new Date(next.planned_date); return quarter(d.getFullYear(), d.getMonth() + 1); }
+    if (next.planned_year) return quarter(next.planned_year, next.planned_month);
+  }
+  if (!k.interval_months) return null;
+  const base = k.planned_year ? new Date(k.planned_year, (k.planned_month ?? 1) - 1, 1)
+    : new Date(k.completed_at ?? k.started_at ?? Date.now());
+  const d = new Date(base.getFullYear(), base.getMonth() + k.interval_months, 1);
+  return quarter(d.getFullYear(), d.getMonth() + 1);
 }

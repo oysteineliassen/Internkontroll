@@ -35,6 +35,8 @@ export function FieldInput({ field, value, onChange, compact }: { field: FormFie
   const label = compact ? undefined : field.label + (field.unit ? ` (${field.unit})` : '');
   const size = compact ? 'xs' : 'sm';
   switch (field.type) {
+    case 'heading':
+      return compact ? null : <Text fw={700} size="sm" mt={6} pb={2} style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>{field.label}</Text>;
     case 'textarea':
       return compact
         ? <TextInput size={size} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />
@@ -150,7 +152,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
       {form.kind === 'fields' && (
         <Grid>
           {fields.map((f) => (
-            <Grid.Col key={f.key} span={{ base: 12, sm: f.type === 'textarea' ? 12 : 6 }}>
+            <Grid.Col key={f.key} span={{ base: 12, sm: f.type === 'textarea' || f.type === 'heading' ? 12 : 6 }}>
               <FieldInput field={f} value={data.values?.[f.key]} onChange={(v) => setValue(f.key, v)} />
             </Grid.Col>
           ))}

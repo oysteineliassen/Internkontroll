@@ -20,6 +20,7 @@ export const FIELD_TYPES = [
   { value: 'date', label: 'Dato' },
   { value: 'select', label: 'Valgliste' },
   { value: 'yesno', label: 'Ja/Nei' },
+  { value: 'heading', label: 'Overskrift' },
 ];
 
 /** Feltene/kolonnene i en definisjon (skjema eller tabell). */
@@ -37,8 +38,18 @@ export function makeKey(label: string, taken: string[]): string {
   return key;
 }
 
-export const emptyData = (kind: FormKind): FormData =>
-  kind === 'fields' ? { values: {} } : kind === 'table' ? { rows: [] } : kind === 'detectors' ? ({ rows: [], cannot_scan: false } as FormData) : { answers: {} };
+/** Standardverdier i skjema (f.eks. «NS 3960:2019»), bare for felt som er tomme. */
+export function withDefaults(def: FormDefinition | undefined, values: Record<string, string>): Record<string, string> {
+  const out = { ...values };
+  for (const f of def?.fields ?? []) if (f.default && f.type !== 'heading' && !String(out[f.key] ?? '').trim()) out[f.key] = f.default;
+  return out;
+}
+
+/** Detektorlisten er til internt bruk (rotasjon) og er ikke med i rapporten med mindre man krysser av. */
+export const includeInReportByDefault = (kind: FormKind) => kind !== 'detectors';
+
+export const emptyData = (kind: FormKind, def?: FormDefinition): FormData =>
+  kind === 'fields' ? { values: withDefaults(def, {}) } : kind === 'table' ? { rows: [] } : kind === 'detectors' ? ({ rows: [], cannot_scan: false } as FormData) : { answers: {} };
 
 export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null });
 
@@ -47,8 +58,8 @@ export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null })
  * skjemaverdier og tabellrader beholdes (anlegget er det samme), men status
  * per rad og svar i sjekklister nullstilles – de gjelder den nye kontrollen.
  */
-export function dataForNewInspection(kind: FormKind, data: FormData): FormData {
-  if (kind === 'fields') return { values: { ...(data.values ?? {}) } };
+export function dataForNewInspection(kind: FormKind, data: FormData, def?: FormDefinition): FormData {
+  if (kind === 'fields') return { values: withDefaults(def, data.values ?? {}) };
   // Detektorliste: listen og dato sist testet følger med (rotasjon), avkrysningen nullstilles
   if (kind === 'detectors') {
     const d = asDetectors(data);
@@ -105,7 +116,8 @@ export function displayValue(field: FormField, v: string | null | undefined): st
 }
 
 const fromTemplate = (t: FormTemplate) => ({
-  template_id: t.id, title: t.name, kind: t.kind, definition: t.definition, data: emptyData(t.kind), sort_order: t.sort_order,
+  template_id: t.id, title: t.name, kind: t.kind, definition: t.definition, data: emptyData(t.kind, t.definition), sort_order: t.sort_order,
+  include_in_report: includeInReportByDefault(t.kind),
 });
 
 /** Malene som passer et fag (tom fagliste = alle fag). */
@@ -141,7 +153,8 @@ export async function copyPreviousForms(orgId: string, inspectionId: string, ins
   const { error } = await supabase.from('inspection_forms').insert(forms.map((f) => ({
     id: newId(), org_id: orgId, created_at: now, client_updated_at: now, inspection_id: inspectionId,
     template_id: f.template_id, title: f.title, kind: f.kind, definition: f.definition,
-    data: dataForNewInspection(f.kind, f.data), sort_order: f.sort_order,
+    data: dataForNewInspection(f.kind, f.data, f.definition), sort_order: f.sort_order,
+    include_in_report: includeInReportByDefault(f.kind) && f.include_in_report !== false,
   })));
   if (error) throw new Error(error.message);
   return forms.length;

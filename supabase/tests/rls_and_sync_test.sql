@@ -516,7 +516,7 @@ reset role;
 select pg_temp.assert((select array_agg(e->>'key' order by i) from public.form_templates t,
                          jsonb_array_elements(t.definition->'fields') with ordinality x(e, i)
                         where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral')::text
-                      like '%alarmsender,alarmsender_gsm,alarmsender_plassering%antall_batteri,batteridato,kategori%',
+                      like '%alarmsender,alarmsender_gsm,alarmsender_plassering%antall_batteri,batteridato,%',
                       'brannsentral: nye felt på riktig plass i malen');
 select pg_temp.assert((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')
                       = public.ik_brannsentral_fields((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')),
@@ -693,3 +693,25 @@ select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(exists (select 1 from public.ik_mobile_pull('attachments') x where x->>'id' = 'aaaaaaaa-0000-4000-8000-0000000a9001'),
                       'plantegning: følger med til telefonen for bygg i arbeidsmengden');
 reset role;
+
+-- ============================================================================
+-- Migrasjon 25: «Anlegget kontrolleres iht.», detektorliste ikke i PDF
+-- ============================================================================
+reset role;
+select pg_temp.assert((select array_agg(e->>'key' order by i) from public.form_templates t,
+                         jsonb_array_elements(t.definition->'fields') with ordinality x(e, i)
+                        where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral')::text
+                      like '%kommentar,grunnlag,brannkonsept,brannkonsept_laget_av,brannkonsept_dato,brannkonsept_gjelder,forskrift_norm,kategori,risikoklasse}',
+                      'grunnlag: egen del sist, kategori og risikoklasse flyttet inn');
+select pg_temp.assert((select count(*) from public.form_templates t, jsonb_array_elements(t.definition->'fields') e
+                        where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral' and e->>'key' in ('kategori', 'risikoklasse')) = 2,
+                      'grunnlag: kategori og risikoklasse finnes én gang');
+select pg_temp.assert((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')
+                      = public.ik_brannsentral_fields((select definition from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannalarmsentral')),
+                      'grunnlag: kjøres to ganger uten endring');
+select pg_temp.assert((select e->>'default' from public.form_templates t, jsonb_array_elements(t.definition->'fields') e
+                        where t.org_id = 'eeeeeeee-0000-4000-8000-000000000000' and t.name = 'Brannalarmsentral' and e->>'key' = 'forskrift_norm') = 'NS 3960:2019',
+                      'grunnlag: ny organisasjon får delen med NS 3960:2019');
+select pg_temp.assert(not exists (select 1 from public.inspection_forms f join public.inspections k on k.id = f.inspection_id
+                                   where f.kind = 'detectors' and k.status <> 'fullfort' and f.include_in_report and f.deleted_at is null),
+                      'detektorliste: ikke med i PDF som standard');

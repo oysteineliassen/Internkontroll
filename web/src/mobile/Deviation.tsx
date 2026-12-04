@@ -1,10 +1,10 @@
 import { Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { IconCamera, IconLock, IconMapPin } from '@tabler/icons-react';
+import { IconCamera, IconLock, IconMapPin, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
-import { addPhoto, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
+import { addPhoto, deleteDeviation, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
@@ -24,6 +24,7 @@ export function DeviationPage({ userId }: { userId: string }) {
   const [draft, setDraft] = useState<Local<Deviation> | null>(null);
   const [acting, setActing] = useState<DeviationStatus | null>(null);
   const [marking, setMarking] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => { if (stored && (!draft || draft.id !== stored.id)) setDraft(stored); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (stored === undefined) return null;
@@ -85,7 +86,25 @@ export function DeviationPage({ userId }: { userId: string }) {
         <Text fw={600} c={C.header} mt="sm">Utbedringer og historikk</Text>
         {actions.length === 0 && <Text size="sm" c="dimmed">Ingen registrerte utbedringer</Text>}
         {actions.map((a) => <ActionCard key={a.id} a={a} who={profiles.find((p) => p.id === a.performed_by)} />)}
+
+        {!utbedrer && (
+          <Button mt="lg" variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={() => setConfirmDelete(true)} style={{ alignSelf: 'flex-start' }}>
+            Slett {kindName.toLowerCase()}
+          </Button>
+        )}
       </Stack>
+      <Modal opened={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Slette ${kindName.toLowerCase()}?`} centered zIndex={400}>
+        <Text size="sm">«{stored.title}»</Text>
+        <Text size="sm" c="dimmed" mt="xs">
+          {isLocked(stored)
+            ? 'Avviket er synket. Det fjernes fra lister og rapport ved neste synk, men slettingen lagres slik at den kan spores.'
+            : 'Avviket er ikke synket og fjernes helt fra telefonen, med bilder. Det får aldri nummer.'}
+        </Text>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setConfirmDelete(false)}>Avbryt</Button>
+          <Button color="red" onClick={() => deleteDeviation(stored).then(() => { setConfirmDelete(false); notifyOk('Avviket er slettet'); nav(-1); }).catch(notifyError)}>Slett</Button>
+        </Group>
+      </Modal>
       <ActionModal opened={acting != null} onClose={() => setActing(null)} status={stored.status} initial={acting ?? stored.status}
         onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(null); notifyOk(status === 'lukket' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
     </Screen>

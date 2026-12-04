@@ -1,7 +1,7 @@
 import { Box, Button, Group, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
+import { choiceLabel, fmtDate, fmtDateTime, type GradeChoice, statusLabel } from '../lib/labels';
 import type { Profile } from '../lib/types';
 import { type ConflictField, type ConflictItem, editableFields, resolveConflict, setPendingReview, unreviewedConflicts, usePendingReview } from '../offline/conflicts';
 import { useTable } from './data';
@@ -24,6 +24,7 @@ function describe(c: ConflictItem) {
   if (c.table === 'inspections') return `${t} ${r.number ?? ''} ${r.title ?? ''}`;
   if (c.table === 'work_orders') return `${t} O-${r.number ?? ''} ${r.title ?? ''}`;
   if (c.table === 'inspection_measurements') return `${t}: ${[r.element, r.type].filter(Boolean).join(' · ')}`;
+  if (c.table === 'inspection_forms') return `${t}: ${r.title ?? ''}`;
   return `${t}: ${r.name ?? r.title ?? ''}`;
 }
 
@@ -57,7 +58,10 @@ export function ConflictsPage() {
   };
   const name = (id: unknown) => { const p = profiles.find((x) => x.id === id); return p ? p.full_name || p.email : null; };
   const show = (f: ConflictField, v: unknown): string => {
+    if (f.display) return f.display(v);
     if (v == null || v === '') return '(tomt)';
+    if (f.key === 'grade_code') return choiceLabel(String(v) as GradeChoice);
+    if (typeof v === 'boolean') return v ? 'Ja' : 'Nei';
     if (f.key === 'status') return statusLabel(String(v));
     if (f.key === 'severity') return SEV[String(v)] ?? 'Ikke gradert';
     if (f.key === 'result') return RESULT_LABEL[String(v)] ?? String(v);
@@ -91,7 +95,7 @@ export function ConflictsPage() {
         <Stack gap="sm" p={12}>
           <Text size="sm">
             {beforeSync
-              ? `${items.length === 1 ? 'Én sak' : `${items.length} saker`} du har endret, er også endret av noen andre siden du sist synket (${count} felt). Velg hva som skal gjelde før noe sendes. «Begge» tar med begge tekstene, og du kan redigere resultatet.`
+              ? `${items.length === 1 ? 'Én sak' : `${items.length} saker`} du har endret, er også endret et annet sted siden du sist synket (på nettsiden, en annen telefon eller ved en oppdatering av systemet). ${count === 1 ? 'Ett punkt' : `${count} punkter`} må avklares. Velg hva som skal gjelde før noe sendes: «Lagret» er versjonen som ligger i systemet, «Din» er endringen på denne telefonen. «Begge» tar med begge tekstene, og du kan redigere resultatet.`
               : 'Disse endringene dine ble ikke lagret fordi noen andre endret det samme. Velg «Din» for å legge dem inn igjen.'}
           </Text>
           {items.map((c) => {

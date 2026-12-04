@@ -59,7 +59,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
     // Kommentar = beskrivelsen uten det som lages automatisk (sjekkpunktets tekst, henvisning, målt verdi)
     const auto = new Set([d.title, results.find((x) => x.id === d.inspection_result_id)?.item_text].filter(Boolean) as string[]);
     const comment = (d.description ?? '').split('\n').filter((l) => l.trim() && !auto.has(l.trim()) && !/^(Henvisning|Målt):/.test(l.trim())).join('\n');
-    setTitle(d.title); setGrade(choiceOf(d)); setAction(d.action_text ?? ''); setComment(comment); setCost(d.cost_estimate ?? null);
+    setTitle(d.title); { const g = choiceOf(d); setGrade(ag && /^[123]$/.test(g) ? (`AG${g}` as GradeChoice) : g); } setAction(d.action_text ?? ''); setComment(comment); setCost(d.cost_estimate ?? null);
     setCopying(false);
   };
   const item = tpl ?? bank;

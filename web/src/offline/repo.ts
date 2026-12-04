@@ -1,5 +1,6 @@
 import { compressImage } from '../lib/images';
-import { dataForNewInspection, emptyData, fieldsOf, displayValue, rowSummary } from '../lib/forms';
+import { usesAg } from '../lib/labels';
+import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary } from '../lib/forms';
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
@@ -82,7 +83,8 @@ async function addInitialForms(orgId: string, inspectionId: string, installation
       for (const f of forms) {
         await save('inspection_forms', {
           ...stripLocal(f), id: newId(), inspection_id: inspectionId, created_at: now, updated_at: null, updated_by: null,
-          data: dataForNewInspection(f.kind, f.data),
+          data: dataForNewInspection(f.kind, f.data, f.definition),
+          include_in_report: includeInReportByDefault(f.kind) && f.include_in_report !== false,
         }, now);
       }
       return forms.length;
@@ -94,7 +96,8 @@ async function addInitialForms(orgId: string, inspectionId: string, installation
   for (const t of templates) {
     await save('inspection_forms', {
       id: newId(), org_id: orgId, inspection_id: inspectionId, template_id: t.id, title: t.name, kind: t.kind,
-      definition: t.definition, data: emptyData(t.kind), sort_order: t.sort_order, created_at: now,
+      definition: t.definition, data: emptyData(t.kind, t.definition), sort_order: t.sort_order, created_at: now,
+      include_in_report: includeInReportByDefault(t.kind),
     }, now);
   }
   return templates.length;
@@ -170,6 +173,10 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
   const item = (r.checklist_item_id ? ((await db().t('checklist_items').get(r.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined)
     ?? (r.bank_item_id ? ((await db().t('checkpoint_bank').get(r.bank_item_id)) as unknown as CheckpointBankItem | undefined) : undefined);
   const id = newId();
+  const severity = opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null;
+  // Brannalarm bruker AG-skalaen: grad 1–3 fra malen lagres som AG1–AG3 (ellers vises «2 – Må utbedres»)
+  const inst = (await db().t('installations').get(insp.installation_id)) as unknown as Installation | undefined;
+  const agCode = !opts.grade && kind === 'avvik' && severity && usesAg(inst?.discipline) ? { grade_code: `AG${severity}` } : {};
   await write(async (now) => {
     if (kind === 'avvik' && !opts.keepResult) await save('inspection_results', { ...r, result: 'avvik' }, now);
     await save('deviations', {
@@ -180,8 +187,9 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
       ...(opts.cost != null ? { cost_estimate: opts.cost } : {}),
       ...(opts.planMarker ? { plan_marker: opts.planMarker } : {}),
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
-      kind, severity: opts.severity !== undefined ? opts.severity : kind === 'avvik' ? item?.default_severity ?? null : null, status: 'apen',
+      kind, severity, status: 'apen',
       location: opts.location ?? null,
+      ...agCode,
       ...(opts.grade ?? {}),
       created_by: requireUserId(), created_at: now,
     }, now);
@@ -198,6 +206,40 @@ export async function createStandaloneDeviation(installationId: string, inspecti
     severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...extra,
   }, now));
   return id;
+}
+
+/**
+ * Slett feilregistrert avvik.
+ *  - Ikke synket: fjernes helt fra telefonen (med bilder og utbedringer som heller ikke er synket),
+ *    så det aldri får nummer.
+ *  - Synket: merkes slettet (deleted_at) og sendes ved neste synk. Det forsvinner fra lister og rapport,
+ *    men kan spores i databasen.
+ */
+export async function deleteDeviation(d: Local<Deviation>) {
+  const synced = isLocked(d);
+  const actions = (await db().t('deviation_actions').where('deviation_id').equals(d.id).toArray()) as Row[];
+  const owners = new Set([d.id, ...actions.map((a) => a.id)]);
+  const photos = ((await db().t('attachments').toArray()) as AttachmentRow[])
+    .filter((a) => (a.deviation_id && owners.has(String(a.deviation_id))) || (a.deviation_action_id && owners.has(String(a.deviation_action_id))));
+  // Var dette det eneste avviket på sjekkpunktet (og kontrollen pågår), nullstilles svaret «Avvik»
+  const result = d.inspection_result_id ? (await db().t('inspection_results').get(d.inspection_result_id)) as unknown as Local<InspectionResult> | undefined : undefined;
+  const insp = d.inspection_id ? (await db().t('inspections').get(d.inspection_id)) as unknown as Inspection | undefined : undefined;
+  const others = result ? (await db().t('deviations').where('inspection_result_id').equals(result.id).toArray())
+    .filter((x) => x.id !== d.id && x.deleted_at == null && x.kind === 'avvik') : [];
+  const resetResult = !!result && result.result === 'avvik' && d.kind === 'avvik' && others.length === 0 && insp?.status !== 'fullfort';
+  await write(async (now) => {
+    if (resetResult) await save('inspection_results', { ...result!, result: null }, now);
+    if (!synced) {
+      for (const a of photos.filter((x) => !isSynced(x as unknown as Attachment))) {
+        await db().t('attachments').delete(a.id);
+        await db().files.delete(a.id);
+      }
+      for (const a of actions.filter((x) => x.updated_at == null)) await db().t('deviation_actions').delete(a.id);
+      await db().t('deviations').delete(d.id);
+      return;
+    }
+    await save('deviations', { ...d, deleted_at: now }, now);
+  });
 }
 
 function withStatusFields(d: Local<Deviation>, now: string): Local<Deviation> {
@@ -341,7 +383,7 @@ export async function addForm(inspection: Pick<Inspection, 'id' | 'org_id'>, t: 
   const existing = await db().t('inspection_forms').where('inspection_id').equals(inspection.id).toArray();
   await write((now) => save('inspection_forms', {
     id, org_id: inspection.org_id, inspection_id: inspection.id, template_id: t.id, title: t.name, kind: t.kind,
-    definition: t.definition, data: emptyData(t.kind), sort_order: Math.max(0, ...existing.map((f) => Number(f.sort_order ?? 0))) + 10, created_at: now,
+    definition: t.definition, data: emptyData(t.kind, t.definition), include_in_report: includeInReportByDefault(t.kind), sort_order: Math.max(0, ...existing.map((f) => Number(f.sort_order ?? 0))) + 10, created_at: now,
   }, now));
   return id;
 }

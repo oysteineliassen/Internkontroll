@@ -177,7 +177,7 @@ export function FormTemplateDetailPage() {
                 return (
                   <Table.Tr key={i}>
                     <Table.Td><TextInput size="xs" value={f.label} disabled={ro} onChange={(e) => upd({ label: e.currentTarget.value })} /></Table.Td>
-                    <Table.Td><Select size="xs" data={FIELD_TYPES} value={f.type} disabled={ro} allowDeselect={false} onChange={(v) => upd({ type: (v ?? 'text') as FormField['type'] })} /></Table.Td>
+                    <Table.Td><Select size="xs" data={isTable ? FIELD_TYPES.filter((t) => t.value !== 'heading') : FIELD_TYPES} value={f.type} disabled={ro} allowDeselect={false} onChange={(v) => upd({ type: (v ?? 'text') as FormField['type'] })} /></Table.Td>
                     <Table.Td><TextInput size="xs" value={f.unit ?? ''} disabled={ro} onChange={(e) => upd({ unit: e.currentTarget.value || undefined })} /></Table.Td>
                     <Table.Td>
                       {f.type === 'select' && <TextInput size="xs" disabled={ro} value={(f.options ?? []).join(', ')} placeholder="F.eks. Røyk, Varme, Multi"

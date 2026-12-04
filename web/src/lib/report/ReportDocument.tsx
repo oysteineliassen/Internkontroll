@@ -2,7 +2,7 @@ import { Document, Font, Image, Link, Page, Path, StyleSheet, Svg, Text, View } 
 import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
-import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, statusLabel } from '../labels';
+import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, intervalLabel, statusLabel } from '../labels';
 import { asDetectors, displayValue, fieldsOf } from '../forms';
 import { coverage, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
@@ -15,9 +15,9 @@ import type { InspectionMeasurement } from '../types';
  *   1. Forside – forsidebilde, fag, faktapanel (kunde, adresse, dato, rapportnr, kontrollør)
  *   2. Sammendrag – resultat og konklusjon, parter, kontrollgrunnlag, tabell per sjekklisteavsnitt,
  *      avvik per kategori
- *   3. Sjekkliste – nummererte kontrollpunkter (1.1, 1.2 …) med resultat, merknad, målinger og avvikshenvisning
- *   4. Vedlegg (skjema/tabell/sjekkliste – tomme utelates; brede tabeller liggende)
- *   5. Avvikslogg og tiltaksplan – ett kort per avvik med bilder; deretter åpne avvik fra tidligere kontroller
+ *   3. Avvikslogg og tiltaksplan – ett kort per avvik med bilder; deretter åpne avvik fra tidligere kontroller
+ *   4. Sjekkliste – nummererte kontrollpunkter (1.1, 1.2 …) med resultat, merknad, målinger og avvikshenvisning
+ *   5. Vedlegg (skjema/tabell/sjekkliste – tomme utelates; brede tabeller liggende)
  *   6. Utbedret siden forrige kontroll
  *   7. Merknader og målinger
  *   8. Dokumenter (opplastede bilder). Opplastede PDF-er flettes inn bakerst (generate.ts).
@@ -204,16 +204,16 @@ function CoverPage({ data }: { data: ReportData }) {
   const fag = disciplineLabel(data.installation.discipline);
   const clean = (v: string | null | undefined) => (v ?? '').replace(/\s+,/g, ',').trim();
   const address = [clean(data.building?.address), clean(data.building?.postal)].filter(Boolean).join(', ');
-  // Unngå «Vardevegen 9, Vardevegen 9, …» når bygget heter det samme som adressen
-  const object = [clean(data.building?.name), address].filter(Boolean)
-    .filter((v, i, a) => !(i === 1 && a[0] && v.toLowerCase().startsWith(a[0].toLowerCase()))).join(', ');
-  // Hovedtittel = navnet som er satt på kontrollen; undertittel = anlegget
-  const title = k.title?.trim() || fag;
-  const sub = data.installation.name;
+  // Tittel = faget. «Type kontroll» bare når kontrollen har et annet navn enn faget,
+  // og «Anlegg» bare når navnet sier mer enn faget (f.eks. «Brannalarm, AutroSafe»).
+  const norm = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/anlegg$/, '').replace(/[^a-zæøå0-9]/g, '');
+  const sameAsFag = (v: string | null | undefined) => !v?.trim() || norm(v) === norm(fag);
   const facts: [string, string | null | undefined][] = [
+    ['KONTROLLOBJEKT', clean(data.building?.name) || address],
+    ['TYPE KONTROLL', sameAsFag(k.title) ? null : k.title],
+    ['ADRESSE', clean(data.building?.name) ? address : null],
     ['KUNDE', data.customer?.name],
-    ['KONTROLLOBJEKT', object],
-    ['ANLEGG', data.installation.name],
+    ['ANLEGG', sameAsFag(data.installation.name) ? null : data.installation.name],
     ['KONTROLLDATO', reportDate(data)],
     ['RAPPORTNUMMER', reportNo(data)],
     ['KONTROLLØR', personText(k.performedBy)],
@@ -226,9 +226,8 @@ function CoverPage({ data }: { data: ReportData }) {
         <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 185, height: 185, right: -22, top: -18 }}>
           <Path d={Q_MARK_PATH} fill="#3C3E53" />
         </Svg>
-        <Text style={s.coverKicker}>KONTROLLRAPPORT · {fag.toUpperCase()}{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
-        <Text style={s.coverTitle}>{title}</Text>
-        <Text style={s.coverSub}>{[sub, data.customer?.name].filter(Boolean).join('  ·  ')}</Text>
+        <Text style={s.coverKicker}>KONTROLLRAPPORT{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
+        <Text style={s.coverTitle}>{fag}</Text>
       </View>
       <View style={s.coverFacts}>
         {facts.filter(([, v]) => v).map(([label, v]) => (
@@ -259,8 +258,11 @@ const CAT_COLS = [
   { value: 'annet', label: 'Annet', cats: ['annet', 'observasjon', 'anbefaling'] },
 ];
 
+/** Avsnitt som vises enkeltvis i sammendraget: har avvik, ikke kontrollerte eller ubesvarte punkter. */
+const needsAttention = (sec: NumberedSection) => sec.items.some((r) => !r.result || r.result === 'avvik' || r.result === 'ik');
+
 function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedSection[] }) {
-  const { customer: c, building: b, installation: i, inspection: k } = data;
+  const { customer: c, building: b, inspection: k } = data;
   // Åpent ved rapportdato = status «åpen». «Utbedret» er et funn ved kontrollen, men ikke lenger åpent.
   const isOpen = (x: ReportDeviation) => x.status === 'apen';
   const fixedNow = [...data.deviations, ...data.previousOpen].filter((x) => x.kind === 'avvik' && x.status === 'utbedret').length;
@@ -318,7 +320,8 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
     <ContentPage data={data}>
       <Text style={s.h1}>Sammendrag</Text>
       <View style={s.card} wrap={false}>
-        <StatusLine label="DENNE KONTROLLEN" title={ctrl[0]} text={[ctrl[1], ctrlParts].filter(Boolean).join(' ')} color={ctrl[2]} />
+        {/* Når alle punkter er besvart, trengs ikke linjen («Gjennomført») */}
+        {(allItems.length === 0 || tally.none > 0) && <StatusLine label="DENNE KONTROLLEN" title={ctrl[0]} text={[ctrl[1], ctrlParts].filter(Boolean).join(' ')} color={ctrl[2]} />}
         <StatusLine label="ÅPNE AVVIK" title={devTitle} text={devText} color={devColor} />
         {data.carryover && data.carryover.total > 0 && (() => {
           const co = data.carryover;
@@ -366,14 +369,14 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
         <InfoCard style={{ flex: 1 }} title="Oppdragsgiver og kontrollobjekt" rows={[
           ['Kunde', c?.name], ['Kontakt', [c?.contactName, c?.contactPhone].filter(Boolean).join(', ')], ['E-post', c?.contactEmail],
           ['Bygg', b?.name], ['Adresse', [b?.address, b?.postal].filter(Boolean).join(', ')], ['Gnr./bnr.', b?.gnrBnr],
-          ['Anlegg', [i.name, [i.manufacturer, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')],
-          ['Installert', i.installedYear], ['Plassering', i.location],
         ]} />
         <InfoCard style={{ flex: 1 }} title="Kontrollgrunnlag" rows={[
-          ['Kontroll', disciplineLabel(i.discipline)], ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)],
+          ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)],
           ['Forskrift/norm', k.regulationLevel], ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
           ['Kontrollør', personText(k.performedBy)], ['Kontakt', [k.performedBy?.phone, k.performedBy?.email].filter(Boolean).join(' · ')],
           ['Observatør', k.observer?.name],
+          ['Intervall', k.intervalMonths ? intervalLabel(k.intervalMonths)!.replace(/^./, (x) => x.toUpperCase()) : null],
+          ['Neste kontroll', k.nextPlanned ? `Planlagt ${k.nextPlanned}` : null],
         ]} />
       </View>
 
@@ -383,7 +386,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
           <Text style={{ width: 26, paddingLeft: 4 }}>Nr.</Text><Text style={{ flex: 1 }}>Avsnitt</Text>
           <Text style={s.num}>Punkter</Text><Text style={s.num}>OK</Text><Text style={s.num}>Avvik</Text><Text style={[s.num, { width: 50 }]}>Ikke aktuelt</Text><Text style={[s.num, { width: 56 }]}>Ikke kontrollert</Text><Text style={[s.num, { width: 50 }]}>Ikke besvart</Text>
         </View>
-        {sections.map((sec) => (
+        {sections.filter(needsAttention).map((sec) => (
           <View key={sec.no} style={s.tr} wrap={false}>
             <Text style={{ width: 26, paddingLeft: 4 }}>{sec.no}</Text><Text style={{ flex: 1 }}>{sec.title}</Text>
             <Text style={s.num}>{sec.items.length}</Text>
@@ -394,6 +397,24 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
             <Text style={[s.num, { width: 50, color: C.dim }]}>{resCount(sec.items, null) || ''}</Text>
           </View>
         ))}
+        {(() => {
+          // Avsnitt der alt er OK eller ikke aktuelt samles i én linje
+          const rest = sections.filter((sec) => !needsAttention(sec));
+          if (!rest.length) return null;
+          const items = rest.flatMap((sec) => sec.items);
+          const label = rest.length === sections.length ? `Alle ${rest.length} avsnitt` : `Øvrige ${rest.length} avsnitt`;
+          return (
+            <View style={s.tr} wrap={false}>
+              <Text style={{ width: 26, paddingLeft: 4 }} />
+              <Text style={{ flex: 1 }}>{label} <Text style={{ color: C.dim }}>– uten avvik</Text></Text>
+              <Text style={s.num}>{items.length}</Text>
+              <Text style={[s.num, { color: C.ok }]}>{resCount(items, 'ok') || ''}</Text>
+              <Text style={s.num} />
+              <Text style={[s.num, { width: 50 }]}>{resCount(items, 'ia') || ''}</Text>
+              <Text style={[s.num, { width: 56 }]} /><Text style={[s.num, { width: 50 }]} />
+            </View>
+          );
+        })()}
       </>}
 
     </ContentPage>
@@ -505,12 +526,22 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
     );
   }
   if (form.kind === 'fields') {
+    // Mellomoverskrifter deler skjemaet i egne kort (f.eks. «Anlegget kontrolleres iht.»); tomme deler utelates
+    const groups: { heading: string | null; fields: typeof fields }[] = [{ heading: null, fields: [] }];
+    for (const f of fields) {
+      if (f.type === 'heading') groups.push({ heading: f.label, fields: [] });
+      else groups[groups.length - 1].fields.push(f);
+    }
+    const filled = groups.filter((g) => g.fields.some((f) => String(form.data.values?.[f.key] ?? '').trim() !== ''));
     return (
       <Frame>
         {title}
-        <View style={s.card}>
-          {fields.map((f) => <KV key={f.key} k={f.label} v={displayValue(f, form.data.values?.[f.key])} w={170} />)}
-        </View>
+        {filled.map((g, i) => (
+          <View key={i} style={[s.card, i > 0 ? { marginTop: 6 } : {}]} wrap={false}>
+            {g.heading && <Text style={{ fontWeight: 'bold', color: C.navy, marginBottom: 5 }}>{g.heading}</Text>}
+            {g.fields.map((f) => <KV key={f.key} k={f.label} v={displayValue(f, form.data.values?.[f.key])} w={170} />)}
+          </View>
+        ))}
       </Frame>
     );
   }
@@ -629,16 +660,21 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
         <Text style={{ fontWeight: 'bold', color: C.dim }}>{kind} nr. {nr(dev.number)}</Text>
         <Text style={[s.badge, { backgroundColor: color }]}>{cat.label}</Text>
       </View>
-      {/* 2. Funn og plassering */}
-      <Text style={{ fontSize: 10.5, fontWeight: 'bold' }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
-      {dev.location && <Text style={{ color: C.dim }}>Plassering: {dev.location}</Text>}
-      {finding && <View style={{ marginTop: 3 }}><Lines text={finding} /></View>}
-      {dev.formRow && dev.formRow.values.length > 0 && (
-        <Text style={[s.small, { marginTop: 2 }]}>{dev.formRow.formTitle}: {dev.formRow.values.map(([k, v]) => `${k}: ${v}`).join(' · ')}</Text>
-      )}
+      {/* 2. Funn og plassering, med egen etikett på samme måte som «Tiltak» */}
+      <View style={{ flexDirection: 'row' }}>
+        <Text style={{ fontWeight: 'bold', width: 64, paddingTop: 1.5 }}>{kind}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 10.5, fontWeight: 'bold' }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
+          {dev.location && <Text style={{ color: C.dim }}>Plassering: {dev.location}</Text>}
+          {finding && <View style={{ marginTop: 3 }}><Lines text={finding} /></View>}
+          {dev.formRow && dev.formRow.values.length > 0 && (
+            <Text style={[s.small, { marginTop: 2 }]}>{dev.formRow.formTitle}: {dev.formRow.values.map(([k, v]) => `${k}: ${v}`).join(' · ')}</Text>
+          )}
+        </View>
+      </View>
       {/* 3. Tiltak */}
       <View style={{ marginTop: 5, flexDirection: 'row' }}>
-        <Text style={{ fontWeight: 'bold', width: 48 }}>Tiltak</Text>
+        <Text style={{ fontWeight: 'bold', width: 64 }}>Tiltak</Text>
         <View style={{ flex: 1 }}>{dev.action_text ? <Lines text={dev.action_text} /> : <Text style={{ color: C.dim }}>{notSet}</Text>}</View>
       </View>
       {/* 4. Ansvarlig, frist og status */}
@@ -647,7 +683,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
         <Field k="Utbedres innen" v={d(dev.due_date)} warn={dev.kind === 'avvik' && dev.status !== 'lukket'} />
         <Field k="Status" v={statusLabel(dev.status) + (dev.closed_at ? ` ${d(dev.closed_at)}` : '')} />
         <Field k="Registrert" v={d(dev.created_at)} />
-        {dev.cost_estimate != null && <Field k="Kostnadsestimat" v={fmtMoney(dev.cost_estimate)} />}
+        {dev.cost_estimate != null && <Field k="Prisoverslag" v={fmtMoney(dev.cost_estimate)} />}
       </View>
       {lastAction && (
         <Text style={[s.small, { marginTop: 2 }]}>Siste utbedring {d(lastAction.performedAt)} ({lastAction.by}){lastAction.comment ? `: ${lastAction.comment.replace(/\n/g, ' ')}` : ''}</Text>
@@ -787,8 +823,8 @@ export function ReportDocument({ data }: { data: ReportData }) {
     <Document title={`Kontrollrapport ${reportNo(data)} – ${data.installation.name}`} author={data.org.name} creator="Internkontroll" language="nb">
       <CoverPage data={data} />
       <SummaryPage data={data} sections={sections} />
-      <ChecklistPage data={data} sections={sections} />
       <DeviationLogPage data={data} codeOf={codeOf} />
+      <ChecklistPage data={data} sections={sections} />
       {/* Dokumentasjon: korte deler deler side; brede tabeller får egen liggende side */}
       {hasDocumentation(data, sections) && (
         <ContentPage data={data}>
