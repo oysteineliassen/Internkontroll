@@ -223,7 +223,7 @@ function CoverPage({ data }: { data: ReportData }) {
       {data.cover ? <Image src={data.cover} style={s.coverPhoto} /> : <View style={s.coverNoPhoto} />}
       <View style={s.coverBand}>
         {/* Svak Q fra logoen i høyre del, som i profilens bannere */}
-        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 132, height: 132, right: 4, top: -6 }}>
+        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 160, height: 160, right: -8, top: -12 }}>
           <Path d={Q_MARK_PATH} fill="#3C3E53" />
         </Svg>
         <Text style={s.coverKicker}>KONTROLLRAPPORT{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
