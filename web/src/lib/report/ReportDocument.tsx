@@ -57,7 +57,7 @@ const s = StyleSheet.create({
   coverPage: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, padding: 0 },
   coverPhoto: { width: '100%', height: 400, objectFit: 'cover' },
   coverNoPhoto: { width: '100%', height: 400, backgroundColor: C.soft },
-  coverBand: { position: 'relative', overflow: 'hidden', backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 22, paddingBottom: 24, borderTopWidth: 5, borderTopColor: C.accent },
+  coverBand: { position: 'relative', overflow: 'hidden', backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 28, paddingBottom: 30, borderTopWidth: 5, borderTopColor: C.accent },
   coverKicker: { fontSize: 9.5, color: '#F4708C', letterSpacing: 2 },
   coverTitle: { fontSize: 26, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
   coverSub: { fontSize: 12, color: '#c9c9cf', marginTop: 4 },
@@ -223,7 +223,7 @@ function CoverPage({ data }: { data: ReportData }) {
       {data.cover ? <Image src={data.cover} style={s.coverPhoto} /> : <View style={s.coverNoPhoto} />}
       <View style={s.coverBand}>
         {/* Svak Q fra logoen i høyre del, som i profilens bannere */}
-        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 185, height: 185, right: -22, top: -18 }}>
+        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 132, height: 132, right: 4, top: -6 }}>
           <Path d={Q_MARK_PATH} fill="#3C3E53" />
         </Svg>
         <Text style={s.coverKicker}>KONTROLLRAPPORT{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
