@@ -17,14 +17,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  // Hvilken bruker profilen er hentet for. Rett etter innlogging finnes sesjonen før profilen;
+  // da skal vi vise lasting, ikke «Ingen tilgang».
+  const [profileUid, setProfileUid] = useState<string | null>(null);
 
   async function loadProfile(s: Session | null) {
     if (!s) {
       setProfile(null);
+      setProfileUid(null);
       return;
     }
     const { data } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
     setProfile((data as Profile) ?? null);
+    setProfileUid(s.user.id);
   }
 
   useEffect(() => {
@@ -46,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     session,
     profile,
-    loading,
+    loading: loading || (!!session && profileUid !== session.user.id),
     isAdmin: profile?.role === 'admin',
     refreshProfile: () => loadProfile(session),
   };
