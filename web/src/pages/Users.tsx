@@ -1,7 +1,6 @@
-import { Alert, Badge, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
+import { Alert, Badge, Box, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconCopy, IconMail, IconPlus } from '@tabler/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
@@ -10,6 +9,8 @@ import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, USER_TYPES, roleLabel } from '../lib/labels';
 import { AccessModal, RolesHelp, accessSummary, useUserAccess } from '../components/UserAccess';
 import { sendPasswordEmail, siteUrl } from '../lib/passwordEmail';
+import { infoMailHtml } from '../lib/infoMail';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
@@ -65,27 +66,41 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
   const [mode, setMode] = useState<'lenke' | 'passord'>('lenke');
   const [password, setPassword] = useState('');
   const [text, setText] = useState('');
+  const [html, setHtml] = useState('');
+  const [format, setFormat] = useState<'epost' | 'tekst'>('epost');
   const [busy, setBusy] = useState(false);
-  const close = () => { setText(''); setPassword(''); setMode('lenke'); onClose(); };
+  const org = useQuery({ queryKey: ['org-name'], queryFn: async () => (await supabase.from('organizations').select('name').limit(1).single()).data?.name as string | undefined });
+  const close = () => { setText(''); setHtml(''); setPassword(''); setMode('lenke'); onClose(); };
   async function make() {
     setBusy(true);
     try {
+      const how: { link?: string; password?: string } = {};
       if (mode === 'lenke') {
         const r = await adminUsers({ action: 'link', user_id: user!.id, redirect_to: siteUrl() }) as { link: string };
-        setText(infoText(user!, { link: r.link }));
+        how.link = r.link;
       } else {
         if (password.length < 8) throw new Error('Passordet må ha minst 8 tegn');
         await adminUsers({ action: 'set_password', user_id: user!.id, password });
-        setText(infoText(user!, { password }));
+        how.password = password;
       }
+      setText(infoText(user!, how));
+      setHtml(infoMailHtml({ email: user!.email ?? '', name: user!.full_name, firm: org.data ?? 'oss', site: siteUrl(), ...how }));
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(text); notifyOk('Teksten er kopiert – lim den inn i SMS, Teams eller e-post'); }
-    catch { notifyError(new Error('Kunne ikke kopiere automatisk – merk teksten og kopier med Ctrl+C')); }
+    try {
+      if (format === 'epost' && typeof ClipboardItem !== 'undefined') {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+        notifyOk('Kopiert med formatering og logo – lim inn i en ny e-post i Outlook');
+      } else {
+        await navigator.clipboard.writeText(text);
+        notifyOk('Teksten er kopiert – lim den inn i SMS, Teams eller e-post');
+      }
+    } catch { notifyError(new Error('Kunne ikke kopiere automatisk – merk innholdet og kopier med Ctrl+C')); }
   }
   return (
-    <Modal opened={user != null} onClose={close} size="lg" title={`Info-tekst til ${user?.full_name ?? user?.email ?? ''}`}>
+    <Modal opened={user != null} onClose={close} size={text ? 720 : 'lg'} title={`Info-tekst til ${user?.full_name ?? user?.email ?? ''}`}>
       <Stack>
         {!text ? (<>
           <Text size="sm">Lag en tekst med innloggingsinformasjon som du kopierer og sender selv.</Text>
@@ -96,8 +111,16 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
             : <PasswordInput label="Midlertidig passord" description="Minst 8 tegn. Erstatter brukerens nåværende passord." value={password} onChange={(e) => setPassword(e.currentTarget.value)} />}
           <Group justify="flex-end"><Button variant="default" onClick={close}>Avbryt</Button><Button loading={busy} onClick={make}>Lag tekst</Button></Group>
         </>) : (<>
-          <Textarea value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={12} styles={{ input: { fontSize: 13 } }} />
-          <Group justify="flex-end"><Button variant="default" onClick={close}>Lukk</Button><Button leftSection={<IconCopy size={16} />} onClick={copy}>Kopier</Button></Group>
+          <SegmentedControl value={format} onChange={(v) => setFormat(v as 'epost' | 'tekst')} data={[
+            { value: 'epost', label: 'E-post med logo (Outlook)' }, { value: 'tekst', label: 'Ren tekst (SMS/Teams)' }]} />
+          {format === 'epost'
+            ? <Box style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8, maxHeight: '60vh', overflow: 'auto', background: '#fff' }}
+                dangerouslySetInnerHTML={{ __html: html }} />
+            : <Textarea value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={12} styles={{ input: { fontSize: 13 } }} />}
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">{format === 'epost' ? 'Lim inn i en ny e-post – emne f.eks. «Internkontroll – velg passord».' : 'Teksten kan rettes før du kopierer.'}</Text>
+            <Group><Button variant="default" onClick={close}>Lukk</Button><Button leftSection={<IconCopy size={16} />} onClick={copy}>Kopier</Button></Group>
+          </Group>
         </>)}
       </Stack>
     </Modal>
