@@ -29,7 +29,9 @@ Deno.serve(async (req) => {
 
   // Hvem kaller?
   const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
-  const { data: userData } = await caller.auth.getUser();
+  // Token sendes eksplisitt – uten lagret sesjon gir getUser() ellers «Auth session missing»
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+  const { data: userData } = token ? await caller.auth.getUser(token) : { data: { user: null } };
   if (!userData?.user) return json({ error: 'Ikke innlogget' }, 401);
 
   const admin = createClient(url, service, { auth: { persistSession: false } });
