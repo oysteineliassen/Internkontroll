@@ -13,3 +13,7 @@
 
 **Ikke kjørt:** e-post (ikke lesbar herfra), backup-gjenoppretting (Supabase-dashbordet), Safari/Firefox,
 ekte Storage, dobbelttrykk på touch-skjerm. Eier: Øystein – sjekk manuelt ved neste test på telefon.
+
+## Status 2026-12-06
+
+F1, F2 og F3 er rettet med regresjonstester (migrasjon 30, `web/src/lib/csv.ts`). Probene kjørt på nytt: 34 PASS, 0 FAIL. H1–H3 står i backlog.

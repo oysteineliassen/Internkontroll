@@ -805,3 +805,38 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok: forvalter kan ikke opprette kontroller';
 end $$;
 reset role;
+
+
+-- ============================================================================
+-- Migrasjon 30: funn fra revisjonen (F1, F3)
+-- ============================================================================
+select pg_temp.login(null);
+update public.profiles set user_type = 'ekstern' where id = 'aaaaaaaa-0000-4000-8000-0000000000e2';
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000f1');
+do $$ begin
+  insert into public.work_orders (org_id, building_id, title)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'Ordre på fremmed bygg');
+  raise exception 'TEST FEILET: forvalter laget ordre på bygg utenfor tilgang';
+exception when insufficient_privilege then raise notice 'ok: F1 forvalter kan ikke lage ordre på bygg utenfor tilgang';
+end $$;
+select pg_temp.assert((select count(*) from public.profiles where user_type = 'ekstern' and id <> auth.uid()) = 0, 'F3: forvalter ser ingen eksterne brukere');
+select pg_temp.assert((select count(*) from public.profiles where role = 'forvalter' and id <> auth.uid()) = 0, 'F3: forvalter ser ikke andre forvaltere');
+select pg_temp.assert((select count(*) from public.profiles where id = 'aaaaaaaa-0000-4000-8000-0000000000ad') = 1, 'F3: forvalter ser interne brukere');
+select pg_temp.assert((select count(*) from public.profiles where id = auth.uid()) = 1, 'F3: forvalter ser seg selv');
+select pg_temp.login(null);
+reset role;
+update public.profiles set user_type = 'intern' where id = 'aaaaaaaa-0000-4000-8000-0000000000e2';
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+do $$ begin
+  insert into public.work_orders (org_id, building_id, title, assignee_id)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'Snik', auth.uid());
+  raise exception 'TEST FEILET: tekniker laget ordre på bygg utenfor tilgang';
+exception when insufficient_privilege then raise notice 'ok: F1 tekniker kan ikke lage ordre på bygg utenfor tilgang';
+end $$;
+insert into public.work_orders (org_id, building_id, title)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000b0b28', 'Ordre innenfor tilgang');
+select pg_temp.assert(true, 'F1: tekniker kan lage ordre innenfor tilgang');
+select pg_temp.login(null);
+reset role;

@@ -151,7 +151,7 @@ export function RolesHelp({ small }: { small?: boolean } = {}) {
         <Stack gap={4} mt="sm">
           <Text size="sm" fw={600}>Tilgang</Text>
           <Text size="sm">Alle unntatt admin starter uten tilgang. Under «Tilgang» krysser du av «Tilgang til alle kunder», eller legger til kunder én og én – med alle kundens bygg eller bare utvalgte bygg.</Text>
-          <Text size="sm">Intern/ekstern er bare til oversikt og styrer ingenting foreløpig.</Text>
+          <Text size="sm">Intern/ekstern: forvaltere ser bare interne brukere (f.eks. hvem som er teknikere), aldri eksterne brukere eller andre forvaltere.</Text>
         </Stack>
       </Modal>
     </>

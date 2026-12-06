@@ -5,6 +5,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useMe } from '../lib/auth';
+import { csvCell } from '../lib/csv';
 import { insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
 import { categoryInfo, devNumber, fmtDate, statusLabel } from '../lib/labels';
 import { placeLabel } from '../lib/queries';
@@ -20,8 +21,7 @@ const HEAD = ['Nr', 'Avvik', 'Grad', 'Status', 'Sted', 'Lokasjon', 'Beskrivelse'
 
 /** Excel: semikolon-separert CSV med BOM (åpnes riktig i norsk Excel). */
 function exportExcel(rows: DeviationWithPlace[]) {
-  const esc = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const csv = '﻿' + [HEAD, ...rows.map(columns)].map((r) => r.map(esc).join(';')).join('\r\n');
+  const csv = '﻿' + [HEAD, ...rows.map(columns)].map((r) => r.map(csvCell).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = `avvik-${new Date().toISOString().slice(0, 10)}.csv`;

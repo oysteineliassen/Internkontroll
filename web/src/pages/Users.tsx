@@ -142,7 +142,7 @@ const createFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
   { key: 'email', label: 'E-post', type: 'text', required: true },
   { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true, help: <RolesHelp small /> },
-  { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Kun til oversikt' },
+  { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Forvaltere ser bare interne brukere' },
   { key: 'send_info', label: 'Send info-e-post nå (brukeren velger passord selv)', type: 'checkbox' },
   { key: 'password', label: 'Startpassord (valgfritt)', type: 'text', description: 'Kun hvis du ikke sender info-e-post. Minst 8 tegn.' },
 ];
@@ -151,7 +151,7 @@ const editFields: Field[] = [
   { key: 'phone', label: 'Telefon', type: 'text' },
   { key: 'certificate_no', label: 'Sertifikat / godkjenning', type: 'text', placeholder: 'F.eks. NEMKO-sertifikat nr 804.15-6564', description: 'Vises i kontrollrapporten' },
   { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true, help: <RolesHelp small /> },
-  { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Kun til oversikt' },
+  { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Forvaltere ser bare interne brukere' },
   { key: 'active', label: 'Aktiv (kan logge inn og se data)', type: 'checkbox' },
 ];
 const passwordFields: Field[] = [{ key: 'password', label: 'Nytt passord', type: 'text', required: true, description: 'Minst 8 tegn' }];
