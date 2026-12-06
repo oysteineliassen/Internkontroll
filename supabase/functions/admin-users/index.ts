@@ -1,3 +1,4 @@
+// Versjon 3 (token verifiseres med service role)
 // Supabase Edge Function: brukeradministrasjon for admin på nettsiden.
 //
 // Handlinger (POST JSON):
@@ -31,8 +32,10 @@ Deno.serve(async (req) => {
   const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   // Token sendes eksplisitt – uten lagret sesjon gir getUser() ellers «Auth session missing»
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const { data: userData } = token ? await caller.auth.getUser(token) : { data: { user: null } };
-  if (!userData?.user) return json({ error: 'Ikke innlogget' }, 401);
+  if (!token) return json({ error: 'Ikke innlogget (mangler token)' }, 401);
+  const verifier = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: userData, error: authErr } = await verifier.auth.getUser(token);
+  if (!userData?.user) return json({ error: `Ikke innlogget (${authErr?.message ?? 'ukjent'})` }, 401);
 
   const admin = createClient(url, service, { auth: { persistSession: false } });
   const { data: me } = await admin.from('profiles').select('org_id, role, active').eq('id', userData.user.id).single();
