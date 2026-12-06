@@ -71,7 +71,7 @@ export function MediaOrMap({ media, points, mediaLabel, w = 260, h = 150, dark }
       {canMap && (
         <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as 'media' | 'map')}
           data={[{ value: 'media', label: mediaLabel }, { value: 'map', label: 'Kart' }]}
-          styles={dark ? { root: { background: 'rgba(255,255,255,0.12)' }, label: { color: '#fff' } } : undefined} />
+          className={dark ? 'ik-seg-dark' : undefined} />
       )}
     </Stack>
   );
@@ -90,13 +90,35 @@ export function useLogoUrl(path: string | null | undefined) {
 
 const initials = (name: string) => name.split(/\s+/).filter((w) => /^[\p{L}\d]/u.test(w) && !/^(AS|ASA|SA|BRL)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
+/**
+ * Kantfargen i et bilde (snitt av hjørnene). Brukes som bakgrunn rundt logoen, slik at en logo
+ * med egen bakgrunnsfarge ser ut til å fylle hele feltet uten å bli beskåret.
+ * Gir null for gjennomsiktige/ujevne hjørner eller hvis bildet ikke kan leses (CORS).
+ */
+export function edgeColor(img: HTMLImageElement): string | null {
+  try {
+    const c = document.createElement('canvas'); const n = 24;
+    c.width = n; c.height = n;
+    const ctx = c.getContext('2d', { willReadFrequently: true }); if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, n, n);
+    const px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data);
+    if (px.some((p) => p[3] < 250)) return null;
+    const avg = [0, 1, 2].map((i) => Math.round(px.reduce((s, p) => s + p[i], 0) / 4));
+    if (px.some((p) => [0, 1, 2].some((i) => Math.abs(p[i] - avg[i]) > 24))) return null;
+    return `rgb(${avg.join(',')})`;
+  } catch { return null; }
+}
+
 /** Kundelogo, eller initialer når logo mangler. */
 export function CustomerLogo({ customer, w = 260, h = 150 }: { customer: Customer; w?: number; h?: number }) {
   const url = useLogoUrl(customer.logo_path);
+  const [bg, setBg] = useState<string | null>(null);
+  useEffect(() => setBg(null), [url.data]);
   return (
-    <Paper w={w} h={h} radius="md" bg="white" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+    <Paper w={w} h={h} radius="md" style={{ background: bg ?? '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', transition: 'background .2s' }}>
       {url.data
-        ? <Image src={url.data} alt={`Logo ${customer.name}`} fit="contain" w={w - 32} h={h - 32} />
+        ? <Image src={url.data} crossOrigin="anonymous" alt={`Logo ${customer.name}`} fit="contain"
+            w={bg ? w : w - 32} h={bg ? h : h - 32} onLoad={(e) => setBg(edgeColor(e.currentTarget))} />
         : <Text fw={700} fz={42} c="gray.5">{initials(customer.name) || '?'}</Text>}
     </Paper>
   );

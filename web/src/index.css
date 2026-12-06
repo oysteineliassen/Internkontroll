@@ -33,3 +33,12 @@
 /* Fanevalg i appens mørke toppfelt: hvit tekst, valgt fane mørk på hvit */
 .ik-seg-label { color: #fff; font-weight: 600; }
 .ik-seg-label[data-active] { color: #2B2D42; }
+/* Avvik-tallet i Kontroller: hele cellen er klikkbar */
+.ik-devcell { cursor: pointer; }
+.ik-devcell:hover { background: var(--mantine-color-blue-light); }
+.ik-devcell:hover span { text-decoration: underline; }
+/* Bilde/Kart-valget på mørk bakgrunn: valgt etikett mørk på hvit markør */
+.ik-seg-dark { background: rgba(255,255,255,0.12); }
+.ik-seg-dark .mantine-SegmentedControl-label { color: #fff; }
+.ik-seg-dark .mantine-SegmentedControl-label[data-active],
+.ik-seg-dark .mantine-SegmentedControl-input:checked + .mantine-SegmentedControl-label { color: #1f2430; }
