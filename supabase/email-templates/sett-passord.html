@@ -9,42 +9,42 @@
   <tr><td align="center" style="padding: 0;">
     <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width: 560px; max-width: 560px; font-family: Arial, Helvetica, sans-serif; color: #1f2430;">
       <tr>
-        <td bgcolor="#262a3b" style="background: #262a3b; padding: 18px 24px;">
+        <td bgcolor="#262a3b" style="background: #262a3b; padding: 18px 24px; border-bottom: 4px solid #e3173e;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
             <td bgcolor="#e3173e" width="32" height="32" style="background: #e3173e; width: 32px; height: 32px;"><img src="https://oysteineliassen.github.io/Internkontroll/logo-q.png" width="32" height="32" alt="Q" style="display: block; width: 32px; height: 32px; border: 0; color: #ffffff; font-size: 18px; font-weight: bold; text-align: center;" /></td>
-            <td style="padding-left: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 22px; font-weight: bold; color: #ffffff;">Internkontroll</td>
+            <td style="padding-left: 12px; font-family: Arial, Helvetica, sans-serif; font-size: 22px; font-weight: bold; color: #ffffff;"><span style="color: #ffffff;">Internkontroll</span></td>
           </tr></table>
         </td>
       </tr>
-      <tr><td bgcolor="#e3173e" height="4" style="background: #e3173e; height: 4px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
-      <tr>
-        <td style="padding: 24px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px; color: #1f2430;">
-          <p style="margin: 0 0 14px;"><!--HILSEN-->Hei!<!--/HILSEN--></p>
-          <p style="margin: 0 0 24px;">Du er registrert som bruker av internkontrollsystemet til <b>FIRMANAVN</b>, eller du har bedt om nytt passord.</p>
-          <!--KNAPP-->
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto;"><tr>
-            <td bgcolor="#262a3b" style="background: #262a3b; border-radius: 8px; padding: 13px 30px;">
-              <a href="{{ .ConfirmationURL }}" style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; font-weight: bold; color: #ffffff; text-decoration: none;">Velg passord</a>
-            </td>
-          </tr></table>
-          <p style="margin: 10px 0 0; text-align: center; font-size: 14px; color: #6b7280;">Lenken virker én gang og utløper etter 24 timer.</p>
-          <!--/KNAPP-->
-          <p style="margin: 28px 0 10px;"><b>Brukernavn:</b> {{ .Email }}</p>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            <tr><td bgcolor="#f3f5f8" style="background: #f3f5f8; padding: 12px 14px; border-bottom: 1px solid #e3e6eb; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 22px;">
-              <b>På PC</b><br />
-              <a href="https://oysteineliassen.github.io/Internkontroll/" style="color: #1e63c4;">oysteineliassen.github.io/Internkontroll</a>
-            </td></tr>
-            <tr><td bgcolor="#f3f5f8" style="background: #f3f5f8; padding: 12px 14px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 22px;">
-              <b>På telefon (appen)</b><br />
-              <a href="https://oysteineliassen.github.io/Internkontroll/#/m" style="color: #1e63c4;">oysteineliassen.github.io/Internkontroll/#/m</a><br />
-              <span style="font-size: 14px; color: #4b5563;">Åpne lenken i Chrome (Android) eller Safari (iPhone) og velg «Installer app» / «Legg til på Hjem-skjerm». Da ligger appen på telefonen som en vanlig app.</span>
-            </td></tr>
-          </table>
-          <!--UTLOPT--><p style="margin: 18px 0 0; font-size: 14px; color: #6b7280;">Har lenken gått ut, trykker du «Glemt passord?» på innloggingssiden. Har du ikke bedt om dette, kan du se bort fra e-posten.</p><!--/UTLOPT-->
-          <p style="margin: 18px 0 0;">Mvh<br />FIRMANAVN</p>
-        </td>
-      </tr>
+      <tr><td height="24" style="height: 24px; font-size: 1px; line-height: 1px;">&nbsp;</td></tr>
+      <tr><td style="padding: 0 24px 14px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px; color: #1f2430;"><!--HILSEN-->Hei!<!--/HILSEN--></td></tr>
+      <tr><td style="padding: 0 24px 24px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px; color: #1f2430;">Du er registrert som bruker av internkontrollsystemet til <b>FIRMANAVN</b>, eller du har bedt om nytt passord.</td></tr>
+      <!--KNAPP-->
+      <tr><td align="center" style="padding: 0 24px 10px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+          <td bgcolor="#262a3b" align="center" style="background: #262a3b; border-radius: 8px; padding: 13px 30px;">
+            <a href="{{ .ConfirmationURL }}" style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; font-weight: bold; color: #ffffff; text-decoration: none;"><span style="color: #ffffff; text-decoration: none;">Velg passord</span></a>
+          </td>
+        </tr></table>
+      </td></tr>
+      <tr><td align="center" style="padding: 0 24px 24px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 20px; color: #6b7280; text-align: center;">Lenken virker én gang og utløper etter 24 timer.</td></tr>
+      <!--/KNAPP-->
+      <tr><td style="padding: 4px 24px 10px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px; color: #1f2430;"><b>Brukernavn:</b> {{ .Email }}</td></tr>
+      <tr><td style="padding: 0 24px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr><td bgcolor="#f3f5f8" style="background: #f3f5f8; padding: 12px 14px; border-bottom: 1px solid #e3e6eb; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 22px;">
+            <b>På PC</b><br />
+            <a href="https://oysteineliassen.github.io/Internkontroll/" style="color: #1e63c4;">oysteineliassen.github.io/Internkontroll</a>
+          </td></tr>
+          <tr><td bgcolor="#f3f5f8" style="background: #f3f5f8; padding: 12px 14px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 22px;">
+            <b>På telefon (appen)</b><br />
+            <a href="https://oysteineliassen.github.io/Internkontroll/#/m" style="color: #1e63c4;">oysteineliassen.github.io/Internkontroll/#/m</a><br />
+            <span style="font-size: 14px; color: #4b5563;">Åpne lenken i Chrome (Android) eller Safari (iPhone) og velg «Installer app» / «Legg til på Hjem-skjerm». Da ligger appen på telefonen som en vanlig app.</span>
+          </td></tr>
+        </table>
+      </td></tr>
+      <!--UTLOPT--><tr><td style="padding: 0 24px 16px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 20px; color: #6b7280;">Har lenken gått ut, trykker du «Glemt passord?» på innloggingssiden. Har du ikke bedt om dette, kan du se bort fra e-posten.</td></tr><!--/UTLOPT-->
+      <tr><td style="padding: 0 24px 24px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px; color: #1f2430;">Mvh<br />FIRMANAVN</td></tr>
     </table>
   </td></tr>
 </table>
