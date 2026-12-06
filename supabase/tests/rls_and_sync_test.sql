@@ -35,9 +35,11 @@ insert into public.buildings (id, org_id, customer_id, name) values
 insert into public.installations (id, org_id, building_id, discipline, name) values
   ('aaaaaaaa-0000-4000-8000-00000000a001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Brannalarm, AutroSafe');
 
-select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%') = 6, 'seed: 6 maler (idempotent)');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%') = 6, 'seed: 6 maler (idempotent)');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name like 'Årlig kontroll – talevarsling%') = 27 * (select count(*) from public.organizations), 'talevarsling: 27 sjekkpunkter');
+select pg_temp.assert((select count(*) from public.form_templates where name in ('Talevarslingssentral','Høyttalerkurser','Lydmålinger') and not auto_add) = 3 * (select count(*) from public.organizations), 'talevarsling: 3 vedleggsmaler per org');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2 * (select count(*) from public.organizations), 'FG-790-maler for hver organisasjon');
-select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%') between 30 and 60, 'seed: sjekkpunkter opprettet');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%' and t.name not like 'Årlig kontroll – talevarsling%') between 30 and 60, 'seed: sjekkpunkter opprettet');
 select pg_temp.assert((select role from public.profiles where email = 'admin@a.no') = 'admin', 'profil opprettet fra app_metadata');
 select pg_temp.assert((select org_id from public.profiles where email = 'ny@a.no') is null, 'ny bruker uten org får ingen org');
 select pg_temp.assert((select not all_customers from public.profiles where email = 'tek@a.no'), 'ny bruker starter uten kundetilgang');
@@ -52,7 +54,7 @@ select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
 
 select pg_temp.assert((select count(*) from public.customers) = 1, 'tekniker ser kun egen orgs kunder');
 select pg_temp.assert((select count(*) from public.organizations) = 1, 'tekniker ser kun egen org');
-select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%') = 0, 'seed-maler tilhører annen org og er usynlige');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%') = 0, 'seed-maler tilhører annen org og er usynlige');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2, 'tekniker ser egen orgs FG-790-maler');
 
 insert into public.customers (id, org_id, name, client_updated_at)
