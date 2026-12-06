@@ -82,7 +82,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           </Tooltip>
           <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
             <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={26} height={26} style={{ borderRadius: 4, display: 'block' }} />
-            <Title order={4} c="white" visibleFrom="xs" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
+            <Title order={4} c="white" fz={{ base: 16, sm: 18 }} style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
           </Link>
           <ScrollArea type="never" style={{ flex: 1 }} visibleFrom="sm">
             <Group gap={2} wrap="nowrap" h={56}>
