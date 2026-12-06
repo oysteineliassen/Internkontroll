@@ -38,16 +38,35 @@ function b64(s: string): string {
  * Utkast-e-post (.eml) med mottaker, emne og HTML. «X-Unsent: 1» gjør at Outlook åpner den som ny e-post
  * som kan sendes – Outlook viser da HTML-en selv i stedet for å gå via utklippstavla (som mister formatering).
  */
-export function infoMailEml(o: { to: string; subject: string; html: string; text: string }): Blob {
-  const boundary = 'ik-' + Math.random().toString(36).slice(2);
+export function infoMailEml(o: { to: string; subject: string; html: string; text: string; logo?: string }): Blob {
+  const alt = 'ik-alt-' + Math.random().toString(36).slice(2);
+  const rel = 'ik-rel-' + Math.random().toString(36).slice(2);
   const subj = `=?UTF-8?B?${b64(o.subject).replace(/\r\n/g, '')}?=`;
-  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;">${o.html}</body></html>`;
+  // Logoen legges ved i fila (cid:) – bilder fra nettet blokkeres ofte i Outlook
+  const html = o.logo ? o.html.replace(/src="[^"]*logo-q\.png"/g, 'src="cid:logo-q"') : o.html;
+  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;">${html}</body></html>`;
+  const htmlPart = ['Content-Type: text/html; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(doc), ''];
+  const body = o.logo
+    ? [`Content-Type: multipart/related; boundary="${rel}"`, '', `--${rel}`, ...htmlPart,
+       `--${rel}`, 'Content-Type: image/png', 'Content-Transfer-Encoding: base64', 'Content-ID: <logo-q>',
+       'Content-Disposition: inline; filename="logo-q.png"', '', o.logo.replace(/.{76}/g, '$&\r\n'), '', `--${rel}--`, '']
+    : htmlPart;
   const eml = [
     `To: ${o.to}`, `Subject: ${subj}`, 'X-Unsent: 1', 'MIME-Version: 1.0',
-    `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
-    `--${boundary}`, 'Content-Type: text/plain; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(o.text), '',
-    `--${boundary}`, 'Content-Type: text/html; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(doc), '',
-    `--${boundary}--`, '',
+    `Content-Type: multipart/alternative; boundary="${alt}"`, '',
+    `--${alt}`, 'Content-Type: text/plain; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(o.text), '',
+    `--${alt}`, ...body,
+    `--${alt}--`, '',
   ].join('\r\n');
   return new Blob([eml], { type: 'message/rfc822' });
+}
+
+/** Logoen som base64 (for vedlegg i .eml). */
+export async function logoBase64(site: string): Promise<string | undefined> {
+  try {
+    const buf = new Uint8Array(await (await fetch(`${site}logo-q.png`)).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch { return undefined; }
 }

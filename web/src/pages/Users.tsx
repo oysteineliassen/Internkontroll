@@ -9,7 +9,7 @@ import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, USER_TYPES, roleLabel } from '../lib/labels';
 import { AccessModal, RolesHelp, accessSummary, useUserAccess } from '../components/UserAccess';
 import { sendPasswordEmail, siteUrl } from '../lib/passwordEmail';
-import { infoMailEml, infoMailHtml } from '../lib/infoMail';
+import { infoMailEml, infoMailHtml, logoBase64 } from '../lib/infoMail';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -99,8 +99,8 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
       }
     } catch { notifyError(new Error('Kunne ikke kopiere automatisk – merk innholdet og kopier med Ctrl+C')); }
   }
-  function openAsMail() {
-    const blob = infoMailEml({ to: user?.email ?? '', subject: 'Internkontroll – velg passord', html, text });
+  async function openAsMail() {
+    const blob = infoMailEml({ to: user?.email ?? '', subject: 'Internkontroll – velg passord', html, text, logo: await logoBase64(siteUrl()) });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'Internkontroll-velg-passord.eml';
