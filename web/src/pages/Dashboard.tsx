@@ -148,9 +148,9 @@ export function DashboardPage() {
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <SimpleGrid cols={2} spacing="xs">
             <Tile filled={stats.open.length > 0} color={stats.open.length ? BRAND.red : GREY} value={stats.open.length} label="Åpne avvik" sub={`Kostnad ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen')} />
-            <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen&forfalt=1')} />
+            <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke utbedret" onClick={() => toDev('status=apen&forfalt=1')} />
             <Tile color="#E65100" value={stats.sev3.length} label="Haster" sub={`Grad 3 · ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen&kat=3')} />
-            <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=utbedret')} />
+            <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Utbedret" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=utbedret')} />
           </SimpleGrid>
           <Text size="xs" c="dimmed" mt={6}>Grad 2: {stats.sev2.length} · grad 1: {stats.sev1.length} · annet: {stats.other.length}</Text>
         </Grid.Col>
