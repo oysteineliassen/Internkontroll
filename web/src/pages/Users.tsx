@@ -20,7 +20,8 @@ async function adminUsers(body: Record<string, unknown>) {
   if (error) {
     let msg = error.message;
     try { const ctx = await (error as { context?: Response }).context?.json(); if (ctx?.error) msg = ctx.error; } catch { /* ignorer */ }
-    if (/Failed to send|not found|404/i.test(msg)) msg = 'Edge Function «admin-users» er ikke installert. Se README (Brukere på nettsiden).';
+    if (/session missing|session_not_found/i.test(msg)) msg = 'Innloggingen din er utløpt på serveren. Logg ut og inn igjen, og prøv på nytt.';
+    else if (/Failed to send|not found|404/i.test(msg)) msg = 'Edge Function «admin-users» er ikke installert. Se README (Brukere på nettsiden).';
     throw new Error(msg);
   }
   return data;
