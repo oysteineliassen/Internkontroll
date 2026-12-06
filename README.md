@@ -131,6 +131,8 @@ Samme e-post sendes ved **Glemt passord?** på innloggingssiden. Supabase sender
 2. **Norsk tekst:** Gå til **Authentication → Emails → Templates → Reset Password**.
    - Sett emnet til `Internkontroll – velg passord`.
    - Lim inn `supabase/email-templates/sett-passord.html`, og bytt ut FIRMANAVN.
+Uten e-post: trykk **Info-tekst** på brukeren. Da lages en passordlenke (ingen e-post sendes) i en ferdig tekst du kopierer og sender selv. Krever at Edge Function `admin-users` er publisert.
+
 3. **Egen e-posttjeneste (SMTP) – nødvendig for vanlig bruk.** Supabase sin innebygde e-post sender bare til
    e-postadresser som er medlemmer av Supabase-organisasjonen din, og bare noen få e-poster i timen.
    - Gå til **Authentication → Emails → SMTP Settings** og legg inn SMTP fra en e-posttjeneste.

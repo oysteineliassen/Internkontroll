@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button, Checkbox, Group, Modal, NumberInput, Select, Stack, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import dayjs from 'dayjs';
@@ -9,7 +10,7 @@ import { useProfiles } from '../lib/queries';
 export type Field =
   | { key: string; label: string; type: 'text' | 'textarea'; required?: boolean; placeholder?: string; description?: string }
   | { key: string; label: string; type: 'number'; required?: boolean; min?: number; decimal?: boolean; description?: string }
-  | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; required?: boolean; clearable?: boolean; searchable?: boolean; description?: string }
+  | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; required?: boolean; clearable?: boolean; searchable?: boolean; description?: string; help?: ReactNode }
   | { key: string; label: string; type: 'date'; required?: boolean; description?: string }
   | { key: string; label: string; type: 'checkbox'; description?: string }
   /** Søk mens man skriver: firma (Brønnøysund) fyller navn/org.nr/fakturaadresse, adresse (Kartverket) fyller adresse/postnr/sted/gnr-bnr. */
@@ -80,7 +81,7 @@ export function FormModal({
                 decimalScale={f.decimal ? 4 : 0} decimalSeparator=","
                 value={(v as number | null) ?? ''} onChange={(n) => set(f.key, n === '' ? null : Number(n))} />;
             case 'select':
-              return <Select key={f.key} label={f.label} required={f.required} data={f.options} description={f.description}
+              return <Select key={f.key} label={f.help ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{f.label}{f.help}</span> : f.label} required={f.required} data={f.options} description={f.description}
                 clearable={f.clearable} searchable={f.searchable} value={(v as string | null) ?? null} onChange={(s) => set(f.key, s)} />;
             case 'date':
               return <DateInput key={f.key} label={f.label} required={f.required} valueFormat="DD.MM.YYYY" clearable description={f.description}

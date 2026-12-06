@@ -48,7 +48,10 @@ export function DeviationsPage() {
   // Filtre kan komme fra oversikten via URL (?status=apen,utbedret&alvor=3&forfalt=1)
   // Uten URL-filtre brukes brukerens sist valgte filtre (huskes i nettleseren)
   const [params, setParams] = useSearchParams();
-  const fromUrl = params.has('status') || params.has('kat') || params.has('forfalt');
+  const fromUrl = params.has('status') || params.has('kat') || params.has('forfalt') || params.has('kontroll');
+  // Fra Kontroller-lista: bare avvikene fra én kontroll (?kontroll=<id>&kt=<navn>)
+  const inspectionId = params.get('kontroll');
+  const clearInspection = () => { const n = new URLSearchParams(params); n.delete('kontroll'); n.delete('kt'); setParams(n, { replace: true }); };
   const saved = fromUrl ? null : loadFilters();
   const [search, setSearch] = useState('');
   const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? saved?.statuses ?? DEFAULT_STATUSES);
@@ -70,7 +73,7 @@ export function DeviationsPage() {
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
     const list = (data ?? []).filter((d) =>
-      inScope(scope, d.installations) &&
+      (inspectionId ? d.inspection_id === inspectionId : inScope(scope, d.installations)) &&
       (statuses.length === 0 || statuses.includes(d.status)) &&
       (category.length === 0 || category.includes(categoryOf(d))) &&
       (!discipline || d.installations?.discipline === discipline) &&
@@ -87,7 +90,7 @@ export function DeviationsPage() {
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId, myBuildings]);
+  }, [data, inspectionId, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId, myBuildings]);
 
   // Avviket åpnes i popup over lista (?vis=<id>); nettleserens tilbakeknapp lukker den
   const openId = params.get('vis');
@@ -132,6 +135,7 @@ export function DeviationsPage() {
       )}
       {(() => {
         const active: [string, () => void][] = [
+          ...(inspectionId ? [[`Kontroll: ${params.get('kt') || 'valgt kontroll'}`, clearInspection] as [string, () => void]] : []),
           ...(statuses.length && !same(statuses, DEFAULT_STATUSES) ? [[`Status: ${statuses.map(statusLabel).join(', ')}`, () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
           ...(statuses.length === 0 ? [['Alle statuser', () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
           ...(category.length ? [[`Kategori: ${category.map((c) => CATEGORIES.find((x) => x.value === c)?.label ?? c).join(', ')}`, () => setCategory([])] as [string, () => void]] : []),
@@ -148,7 +152,7 @@ export function DeviationsPage() {
               <Badge key={label} variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}
                 rightSection={<CloseButton size="xs" aria-label={`Fjern ${label}`} onClick={clear} />}>{label}</Badge>
             ))}
-            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setSearch(''); }}>Nullstill</Button>
+            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setSearch(''); if (inspectionId) clearInspection(); }}>Nullstill</Button>
           </Group>
         );
       })()}

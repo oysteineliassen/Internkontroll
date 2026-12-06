@@ -4,6 +4,7 @@
 //   { action: "create", email, password?, full_name, role } → oppretter bruker i samme org som admin.
 //        Uten passord settes et tilfeldig passord; brukeren velger eget via info-e-posten.
 //   { action: "set_password", user_id, password }           → nytt passord for bruker i samme org
+//   { action: "link", user_id, redirect_to }                → lenke for å velge passord (sender ingen e-post)
 //
 // Kalleren må være innlogget admin. Service role-nøkkelen finnes bare her på serveren
 // (settes automatisk av Supabase som SUPABASE_SERVICE_ROLE_KEY).
@@ -68,6 +69,18 @@ Deno.serve(async (req) => {
     const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
     if (error) return json({ error: error.message }, 400);
     return json({ ok: true });
+  }
+
+  if (body.action === 'link') {
+    // Lenke for å velge passord – lages uten å sende e-post (admin kopierer teksten og sender selv)
+    const { data: target } = await admin.from('profiles').select('org_id, email').eq('id', body.user_id).single();
+    if (!target || target.org_id !== me.org_id || !target.email) return json({ error: 'Brukeren finnes ikke i din organisasjon' }, 404);
+    const redirectTo = String(body.redirect_to ?? '');
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'recovery', email: target.email, options: redirectTo ? { redirectTo } : undefined,
+    });
+    if (error || !data?.properties?.action_link) return json({ error: error?.message ?? 'Kunne ikke lage lenke' }, 400);
+    return json({ link: data.properties.action_link, email: target.email });
   }
 
   return json({ error: 'Ukjent handling' }, 400);

@@ -1,6 +1,6 @@
-import { Alert, Badge, Button, Card, Checkbox, Code, Group, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconMail, IconPlus } from '@tabler/icons-react';
+import { IconCopy, IconMail, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, USER_TYPES, roleLabel } from '../lib/labels';
 import { AccessModal, RolesHelp, accessSummary, useUserAccess } from '../components/UserAccess';
-import { sendPasswordEmail } from '../lib/passwordEmail';
+import { sendPasswordEmail, siteUrl } from '../lib/passwordEmail';
 import { useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
@@ -36,10 +36,77 @@ export async function sendInfoEmails(emails: string[]): Promise<{ sent: number; 
   return { sent, failed };
 }
 
+
+/** Info-tekst til brukeren – til å kopiere og sende selv (SMS, Teams, e-post) mens e-post ikke er satt opp. */
+export function infoText(p: { full_name?: string | null; email?: string | null }, how: { link?: string; password?: string }): string {
+  const site = siteUrl();
+  const first = (p.full_name ?? '').trim().split(/\s+/)[0];
+  return [
+    `Hei${first ? ' ' + first : ''}!`,
+    '',
+    'Du har fått tilgang til Internkontroll.',
+    '',
+    `Nettside (PC): ${site}`,
+    `App (mobil): ${site}#/m`,
+    'Åpne app-lenken i Chrome (Android) eller Safari (iPhone) og velg «Installer app» / «Legg til på Hjem-skjerm».',
+    '',
+    `Brukernavn: ${p.email ?? ''}`,
+    ...(how.link
+      ? ['', 'Velg ditt eget passord her (lenken virker én gang og bare en begrenset tid):', how.link,
+         '', 'Etterpå logger du inn med e-postadressen og passordet du valgte.']
+      : ['Midlertidig passord: ' + (how.password ?? ''), '', 'Logg inn med e-postadressen og passordet over.']),
+    '',
+    'Har lenken gått ut eller du trenger hjelp, så si fra – da får du en ny.',
+  ].join('\n');
+}
+
+function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () => void }) {
+  const [mode, setMode] = useState<'lenke' | 'passord'>('lenke');
+  const [password, setPassword] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const close = () => { setText(''); setPassword(''); setMode('lenke'); onClose(); };
+  async function make() {
+    setBusy(true);
+    try {
+      if (mode === 'lenke') {
+        const r = await adminUsers({ action: 'link', user_id: user!.id, redirect_to: siteUrl() }) as { link: string };
+        setText(infoText(user!, { link: r.link }));
+      } else {
+        if (password.length < 8) throw new Error('Passordet må ha minst 8 tegn');
+        await adminUsers({ action: 'set_password', user_id: user!.id, password });
+        setText(infoText(user!, { password }));
+      }
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); notifyOk('Teksten er kopiert – lim den inn i SMS, Teams eller e-post'); }
+    catch { notifyError(new Error('Kunne ikke kopiere automatisk – merk teksten og kopier med Ctrl+C')); }
+  }
+  return (
+    <Modal opened={user != null} onClose={close} size="lg" title={`Info-tekst til ${user?.full_name ?? user?.email ?? ''}`}>
+      <Stack>
+        {!text ? (<>
+          <Text size="sm">Lag en tekst med innloggingsinformasjon som du kopierer og sender selv.</Text>
+          <SegmentedControl value={mode} onChange={(v) => setMode(v as 'lenke' | 'passord')} data={[
+            { value: 'lenke', label: 'Lenke for å velge passord (anbefalt)' }, { value: 'passord', label: 'Midlertidig passord' }]} />
+          {mode === 'lenke'
+            ? <Text size="xs" c="dimmed">Lenken virker én gang og utløper etter tiden som er satt i Supabase (standard 1 time, kan økes til 24 timer under Authentication → Providers → Email). Ingen e-post sendes.</Text>
+            : <PasswordInput label="Midlertidig passord" description="Minst 8 tegn. Erstatter brukerens nåværende passord." value={password} onChange={(e) => setPassword(e.currentTarget.value)} />}
+          <Group justify="flex-end"><Button variant="default" onClick={close}>Avbryt</Button><Button loading={busy} onClick={make}>Lag tekst</Button></Group>
+        </>) : (<>
+          <Textarea value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={12} styles={{ input: { fontSize: 13 } }} />
+          <Group justify="flex-end"><Button variant="default" onClick={close}>Lukk</Button><Button leftSection={<IconCopy size={16} />} onClick={copy}>Kopier</Button></Group>
+        </>)}
+      </Stack>
+    </Modal>
+  );
+}
+
 const createFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
   { key: 'email', label: 'E-post', type: 'text', required: true },
-  { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true },
+  { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true, help: <RolesHelp small /> },
   { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Kun til oversikt' },
   { key: 'send_info', label: 'Send info-e-post nå (brukeren velger passord selv)', type: 'checkbox' },
   { key: 'password', label: 'Startpassord (valgfritt)', type: 'text', description: 'Kun hvis du ikke sender info-e-post. Minst 8 tegn.' },
@@ -48,7 +115,7 @@ const editFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
   { key: 'phone', label: 'Telefon', type: 'text' },
   { key: 'certificate_no', label: 'Sertifikat / godkjenning', type: 'text', placeholder: 'F.eks. NEMKO-sertifikat nr 804.15-6564', description: 'Vises i kontrollrapporten' },
-  { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true },
+  { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true, help: <RolesHelp small /> },
   { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Kun til oversikt' },
   { key: 'active', label: 'Aktiv (kan logge inn og se data)', type: 'checkbox' },
 ];
@@ -61,6 +128,7 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [pw, setPw] = useState<Profile | null>(null);
+  const [infoFor, setInfoFor] = useState<Profile | null>(null);
   const [accessFor, setAccessFor] = useState<Profile | null>(null);
   const access = useUserAccess();
   const [selected, setSelected] = useState<string[]>([]);
@@ -104,7 +172,7 @@ export function UsersPage() {
           <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny bruker</Button>
         </>} />
       <Alert color="gray" mb="md">
-        Info-e-posten inneholder en lenke der brukeren velger passord selv. Den samme lenken brukes ved «Glemt passord?».
+        Info-e-posten inneholder en lenke der brukeren velger passord selv. Er e-post ikke satt opp ennå, bruker du «Info-tekst» og sender teksten selv.
         Deaktiverte brukere mister tilgang til data. Nye brukere (unntatt admin) starter uten tilgang – gi tilgang under «Tilgang».
       </Alert>
       {profiles.isLoading ? <Loading what="brukere" /> : (
@@ -130,6 +198,7 @@ export function UsersPage() {
                         <Button size="compact-xs" variant="subtle" onClick={() => setEditing(p)}>Rediger</Button>
                         <Button size="compact-xs" variant="subtle" onClick={() => setAccessFor(p)}>Tilgang</Button>
                         <Button size="compact-xs" variant="subtle" onClick={() => setPw(p)}>Sett passord</Button>
+                        <Button size="compact-xs" variant="subtle" leftSection={<IconCopy size={12} />} onClick={() => setInfoFor(p)}>Info-tekst</Button>
                       </Group>
                     </Table.Td>
                   </Table.Tr>
@@ -163,6 +232,7 @@ export function UsersPage() {
           await updateRow('profiles', editing!.id, blanksToNull(v));
           refresh();
         }} />
+      <InfoTextModal user={infoFor} onClose={() => setInfoFor(null)} />
       <AccessModal user={accessFor} onClose={() => setAccessFor(null)} />
       <FormModal opened={pw != null} onClose={() => setPw(null)} title={`Sett passord for ${pw?.full_name ?? pw?.email}`} fields={passwordFields}
         initial={{ password: '' }}

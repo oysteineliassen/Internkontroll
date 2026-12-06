@@ -130,12 +130,12 @@ const LEVELS: [string, string, string[]][] = [
 ];
 
 /** «?» ved brukernivåene: popup som forklarer roller og tilgang. Lukkes med kryss, klikk utenfor eller Esc. */
-export function RolesHelp() {
+export function RolesHelp({ small }: { small?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <ActionIcon variant="subtle" color="gray" size="lg" aria-label="Forklaring av brukernivåer" title="Forklaring av brukernivåer" onClick={() => setOpen(true)}>
-        <IconHelpCircle size={22} />
+      <ActionIcon variant="subtle" color="gray" size={small ? 'xs' : 'lg'} aria-label="Forklaring av brukernivåer" title="Forklaring av brukernivåer" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
+        <IconHelpCircle size={small ? 16 : 22} />
       </ActionIcon>
       <Modal opened={open} onClose={() => setOpen(false)} size="lg" title={<Title order={4}>Brukernivåer og tilgang</Title>}>
         <Table verticalSpacing="sm">

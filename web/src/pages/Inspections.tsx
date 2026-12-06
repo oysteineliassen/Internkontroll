@@ -93,7 +93,9 @@ export function InspectionsPage() {
                     <Table.Td><InspectionStatusBadge status={k.status} /></Table.Td>
                     <Table.Td style={{ whiteSpace: 'nowrap' }}>{plannedLabel(k)}</Table.Td>
                     <Table.Td>{fmtDate(k.completed_at)}</Table.Td>
-                    <Table.Td ta="right">{devCount[k.id] ?? '–'}</Table.Td>
+                    <Table.Td ta="right">{devCount[k.id]
+                      ? <Anchor component="button" fw={600} title="Vis avvikene fra denne kontrollen" onClick={(e) => { e.stopPropagation(); nav(`/avvik?kontroll=${k.id}&status=&kt=${encodeURIComponent(`${controlNumber(k)} ${k.title ?? 'Kontroll'}`)}`); }}>{devCount[k.id]}</Anchor>
+                      : '–'}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.performed_by)}</Table.Td>
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>
