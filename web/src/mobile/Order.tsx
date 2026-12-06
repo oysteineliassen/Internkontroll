@@ -24,12 +24,12 @@ export function OrderPage() {
   const [closeAll, setCloseAll] = useState(true);
   if (order === undefined) return null;
   if (order === null) return <Screen top={<DarkHeader title="Ordre" onBack={() => nav(-1)} />}><Empty>Fant ikke ordren</Empty></Screen>;
-  const open = devs.filter((d) => d.deviation.status !== 'lukket').length;
+  const open = devs.filter((d) => d.deviation.status === 'apen').length;
   return (
     <Screen top={<DarkHeader title={`O-${order.number ?? 'ny'} ${order.title}`} onBack={() => nav(-1)} />}
       bottom={<BottomBar onMenu={() => setMenu(true)} />}>
       <Box m={12} p={12} bg="white" style={{ borderRadius: 12 }}>
-        <Text fw={600}>{order.status === 'lukket' ? `Lukket ${fmtDateTime(order.closed_at)}` : `${open} av ${devs.length} avvik er åpne`}</Text>
+        <Text fw={600}>{order.status !== 'apen' ? `Lukket ${fmtDateTime(order.closed_at)}` : `${open} av ${devs.length} avvik er åpne`}</Text>
         {order.due_date && <Text size="sm">Frist: {fmtDate(order.due_date)}</Text>}
         {order.description && <Text size="sm" mt={6} style={{ whiteSpace: 'pre-wrap' }}>{order.description}</Text>}
         {order.closing_comment && <Text size="sm" mt={6}>Kommentar ved lukking: {order.closing_comment}</Text>}
@@ -40,7 +40,7 @@ export function OrderPage() {
       {devs.map((d) => <DeviationRow key={d.deviation.id} d={d} onClick={() => nav(`/m/avvik/${d.deviation.id}`)} />)}
       {devs.length === 0 && <Empty>Ingen avvik i ordren ennå. Synkroniser for å hente dem.</Empty>}
       <ActionMenu opened={menu} onClose={() => setMenu(false)} items={[
-        order.status === 'lukket'
+        order.status !== 'apen'
           ? { label: 'Gjenåpne ordren', icon: IconRotate, onClick: () => reopenWorkOrder(order).catch(notifyError) }
           : { label: 'Lukk ordren', icon: IconCircleCheck, onClick: () => { setComment(''); setCloseAll(true); setClosing(true); } },
         { label: 'Synkroniser', icon: IconRefresh, divider: true, onClick: () => void sync() },

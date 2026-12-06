@@ -1,3 +1,4 @@
+import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } from '../components/PlaceMedia';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -57,6 +58,8 @@ const customerFields: Field[] = [
   { key: 'contact_name', label: 'Kontaktperson', type: 'text' },
   { key: 'contact_phone', label: 'Telefon', type: 'text' },
   { key: 'contact_email', label: 'E-post', type: 'text' },
+  { key: 'account_manager_id', label: 'Kundeansvarlig (hos oss)', type: 'profile', placeholder: 'Velg prosjektleder', description: 'Kan overstyres per bygg' },
+  { key: 'website', label: 'Hjemmeside', type: 'text', placeholder: 'F.eks. www.firma.no', description: 'Brukes til å hente logo' },
   { key: 'invoice_address', label: 'Fakturaadresse', type: 'textarea' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
@@ -69,6 +72,7 @@ export const buildingFields: Field[] = [
   { key: 'contact_name', label: 'Kontaktperson for bygget', type: 'text', placeholder: 'F.eks. forvalter – tomt = kundens kontakt' },
   { key: 'contact_phone', label: 'Telefon', type: 'text' },
   { key: 'contact_email', label: 'E-post', type: 'text' },
+  { key: 'account_manager_id', label: 'Kundeansvarlig for bygget', type: 'profile', placeholder: 'Tomt = kundens ansvarlige' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const installationFields: Field[] = [
@@ -127,6 +131,8 @@ export function CustomersPage() {
         onSubmit={async (v) => {
           const c = await insertRow<Customer>('customers', orgId, blanksToNull(v));
           qc.invalidateQueries({ queryKey: ['customers'] });
+          // Logo fra hjemmesiden (fra Brønnøysund) hentes i bakgrunnen; feiler stille
+          if (c.website) void fetchLogo(c.id).then(() => qc.invalidateQueries({ queryKey: ['customer', c.id] })).catch(() => undefined);
           nav(`/kunder/${c.id}`);
         }} />
     </>
@@ -147,6 +153,8 @@ export function CustomerPage() {
   });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const points = useBuildingPoints(buildings.data);
+  const profiles = useProfiles();
   const c = customer.data;
   if (customer.isLoading) return <Loading what="kunden" />;
   if (!c) return <Text c="red">Fant ikke kunden</Text>;
@@ -161,8 +169,12 @@ export function CustomerPage() {
       <Grid>
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder>
+            <Stack gap={8} mb="sm">
+              <MediaOrMap mediaLabel="Logo" points={points.data} w={280} h={160} media={<CustomerLogo customer={c} w={280} h={160} />} />
+              <LogoActions customer={c} />
+            </Stack>
             <Stack gap={4}>
-              {[['Org.nr', c.org_no], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Notater', c.notes]]
+              {[['Org.nr', c.org_no], ['Kundeansvarlig', profileName(profiles.data, c.account_manager_id ?? null)], ['Hjemmeside', c.website], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Notater', c.notes]]
                 .map(([k, v]) => <Text key={k} size="sm"><b>{k}:</b> {v || '–'}</Text>)}
             </Stack>
           </Card>
@@ -216,6 +228,7 @@ export function BuildingPage() {
   });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const profilesB = useProfiles();
   const b = building.data;
   if (building.isLoading) return <Loading what="bygget" />;
   if (!b) return <Text c="red">Fant ikke bygget</Text>;
@@ -224,7 +237,8 @@ export function BuildingPage() {
     <>
       <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers.name, to: `/kunder/${b.customer_id}` }]}
         subtitle={[[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', '),
-          (b.contact_name || b.contact_phone) && `Kontakt for bygget: ${[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}`].filter(Boolean).join('  ·  ')}
+          (b.contact_name || b.contact_phone) && `Kontakt for bygget: ${[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}`,
+          b.account_manager_id && `Kundeansvarlig: ${profileName(profilesB.data, b.account_manager_id)}`].filter(Boolean).join('  ·  ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
           {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}
@@ -310,7 +324,7 @@ export function InstallationPage() {
   const i = inst.data;
   if (inst.isLoading) return <Loading what="anlegget" />;
   if (!i) return <Text c="red">Fant ikke anlegget</Text>;
-  const devs = (deviations.data ?? []).filter((d) => showClosed || d.status !== 'lukket');
+  const devs = (deviations.data ?? []).filter((d) => showClosed || d.status === 'apen');
 
   return (
     <>

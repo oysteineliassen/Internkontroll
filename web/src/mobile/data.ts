@@ -41,7 +41,7 @@ async function card(i: Local<Inspection>): Promise<InspectionCard> {
   const devs = alive((await db().t('deviations').where('inspection_id').equals(i.id).toArray()) as unknown as Deviation[]);
   return {
     ...place, inspection: i, total: results.length, answered: results.filter((r) => r.result != null).length,
-    openDeviations: devs.filter((d) => d.status !== 'lukket').length, coverId: await coverFor(place.building?.id),
+    openDeviations: devs.filter((d) => d.status === 'apen').length, coverId: await coverFor(place.building?.id),
   };
 }
 
@@ -109,7 +109,7 @@ export const useMyOrders = (userId: string | null) =>
       const devs = alive((await db().t('deviations').where('work_order_id').equals(o.id).toArray()) as unknown as Deviation[]);
       const building = o.building_id ? ((await db().t('buildings').get(o.building_id)) as unknown as Building | undefined) : undefined;
       const customer = building ? ((await db().t('customers').get(building.customer_id)) as unknown as Customer | undefined) : undefined;
-      out.push({ order: o, building, customer, total: devs.length, open: devs.filter((d) => d.status !== 'lukket').length });
+      out.push({ order: o, building, customer, total: devs.length, open: devs.filter((d) => d.status === 'apen').length });
     }
     return out.sort((a, b) => (a.order.status === 'apen' ? 0 : 1) - (b.order.status === 'apen' ? 0 : 1)
       || (a.order.due_date ?? '9999').localeCompare(b.order.due_date ?? '9999'));
@@ -122,7 +122,7 @@ export const useMyOpenDeviations = (userId: string | null) =>
     const myOrders = new Set(alive((await db().t('work_orders').where('assignee_id').equals(userId).toArray()) as unknown as WorkOrder[])
       .filter((o) => o.status === 'apen').map((o) => o.id));
     const devs = alive(await all<Local<Deviation>>('deviations'))
-      .filter((d) => d.status !== 'lukket' && (d.created_by === userId || (d.work_order_id != null && myOrders.has(d.work_order_id))));
+      .filter((d) => d.status === 'apen' && (d.created_by === userId || (d.work_order_id != null && myOrders.has(d.work_order_id))));
     const cards = await Promise.all(devs.map(devCard));
     const rank = (d: Deviation) => (d.kind === 'avvik' ? 10 : 0) + (d.severity ?? 0);
     return cards.sort((a, b) => (a.customer?.name ?? '').localeCompare(b.customer?.name ?? '', 'nb')
@@ -133,7 +133,7 @@ export const useOrderDeviations = (orderId: string) =>
   useLiveQuery(async () => {
     const devs = alive((await db().t('deviations').where('work_order_id').equals(orderId).toArray()) as unknown as Local<Deviation>[]);
     const cards = await Promise.all(devs.map(devCard));
-    return cards.sort((a, b) => (a.deviation.status === 'lukket' ? 1 : 0) - (b.deviation.status === 'lukket' ? 1 : 0) || (a.deviation.number ?? 0) - (b.deviation.number ?? 0));
+    return cards.sort((a, b) => (a.deviation.status !== 'apen' ? 1 : 0) - (b.deviation.status !== 'apen' ? 1 : 0) || (a.deviation.number ?? 0) - (b.deviation.number ?? 0));
   }, [orderId]);
 
 /** Rader etter indeks (ikke slettede). */

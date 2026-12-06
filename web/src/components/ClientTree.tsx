@@ -1,5 +1,5 @@
-import { ActionIcon, Badge, Box, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconChevronDown, IconChevronRight, IconExternalLink, IconSearch, IconStar, IconStarFilled, IconX } from '@tabler/icons-react';
+import { ActionIcon, Box, Group, ScrollArea, SegmentedControl, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
+import { IconChevronDown, IconChevronRight, IconSearch, IconStar, IconStarFilled, IconX } from '@tabler/icons-react';
 import { useMe } from '../lib/auth';
 
 function readList(key: string): Scope[] { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as Scope[]) : []; } catch { return []; } }
@@ -11,8 +11,7 @@ import { disciplineLabel } from '../lib/labels';
 import { q, useCustomers, useInstallationsWithPlace } from '../lib/queries';
 import { SCOPED_PATHS, scopeLink, useScope, type Scope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
-import type { Building } from '../lib/types';
-import { useDeviations } from '../pages/Deviations';
+import type { Building, Customer } from '../lib/types';
 
 const useAllBuildings = () =>
   useQuery({
@@ -20,9 +19,9 @@ const useAllBuildings = () =>
     queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')),
   });
 
-function Row({ depth, label, sub, selected, expanded, hasChildren, count, onToggle, onSelect, onOpen, fav, onFav }: {
-  depth: number; label: ReactNode; sub?: string; selected: boolean; expanded?: boolean; hasChildren?: boolean; count?: number;
-  onToggle?: () => void; onSelect: () => void; onOpen?: () => void; fav?: boolean; onFav?: () => void;
+function Row({ depth, label, sub, selected, expanded, hasChildren, onToggle, onSelect, fav, onFav }: {
+  depth: number; label: ReactNode; sub?: string; selected: boolean; expanded?: boolean; hasChildren?: boolean;
+  onToggle?: () => void; onSelect: () => void; fav?: boolean; onFav?: () => void;
 }) {
   return (
     <Group gap={2} wrap="nowrap" pl={depth * 14} pr={4}
@@ -33,12 +32,10 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
         {expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
       </ActionIcon>
       <UnstyledButton onClick={onSelect} py={5} style={{ flex: 1, minWidth: 0 }}>
-        <Text size="sm" truncate fw={selected ? 600 : 400}>{label}</Text>
-        {sub && <Text size="xs" c={selected ? 'gray.4' : 'dimmed'} truncate>{sub}</Text>}
+        {/* Lange navn brytes over flere linjer (ingen sidelengs rulling) */}
+        <Text size="sm" fw={selected ? 600 : 400} style={{ overflowWrap: 'anywhere', lineHeight: 1.3 }}>{label}</Text>
+        {sub && <Text size="xs" c={selected ? 'gray.4' : 'dimmed'} style={{ overflowWrap: 'anywhere' }}>{sub}</Text>}
       </UnstyledButton>
-      {count != null && count > 0 && (
-        <Tooltip label={`${count} åpne avvik`}><Badge size="xs" variant={selected ? 'filled' : 'light'} color="red">{count}</Badge></Tooltip>
-      )}
       {onFav && (
         <Tooltip label={fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
           <ActionIcon variant="subtle" size="sm" color={fav ? 'yellow' : selected ? 'gray.3' : 'gray'} className={fav ? undefined : 'ik-tree-open'} onClick={onFav}
@@ -46,9 +43,6 @@ function Row({ depth, label, sub, selected, expanded, hasChildren, count, onTogg
             {fav ? <IconStarFilled size={14} /> : <IconStar size={14} />}
           </ActionIcon>
         </Tooltip>
-      )}
-      {onOpen && (
-        <Tooltip label="Gå til siden"><ActionIcon variant="subtle" size="sm" color={selected ? 'gray.3' : undefined} className="ik-tree-open" onClick={onOpen} aria-label="Gå til siden"><IconExternalLink size={14} /></ActionIcon></Tooltip>
       )}
     </Group>
   );
@@ -62,20 +56,12 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
   const customers = useCustomers();
   const buildings = useAllBuildings();
   const installations = useInstallationsWithPlace();
-  const deviations = useDeviations();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
-
-  const openCount = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const d of deviations.data ?? []) {
-      if (d.status === 'lukket' || !d.installations) continue;
-      const i = d.installations;
-      for (const k of [i.id, i.buildings?.id, i.buildings?.customer_id]) if (k) m[k] = (m[k] ?? 0) + 1;
-    }
-    return m;
-  }, [deviations.data]);
-
+  const { userId } = useMe();
+  // «Mine kunder»: der jeg er kundeansvarlig (på kunden eller et av byggene)
+  const [mine, setMineState] = useState<boolean>(() => { try { return localStorage.getItem(`ik.tree.mine.${userId}`) === '1'; } catch { return false; } });
+  const setMine = (v: boolean) => { setMineState(v); try { localStorage.setItem(`ik.tree.mine.${userId}`, v ? '1' : '0'); } catch { /* privat modus */ } };
   const s = search.trim().toLowerCase();
   const tree = useMemo(() => {
     const bByC: Record<string, Building[]> = {};
@@ -83,17 +69,18 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
     const iByB: Record<string, NonNullable<typeof installations.data>> = {};
     for (const i of installations.data ?? []) (iByB[i.building_id] ??= []).push(i);
     const hit = (...xs: (string | null | undefined)[]) => !s || xs.some((x) => x?.toLowerCase().includes(s));
-    return (customers.data ?? []).map((c) => {
-      const bs = (bByC[c.id] ?? []).map((b) => {
+    const mineIds = new Set<string>();
+    for (const c of customers.data ?? []) if (c.account_manager_id === userId) mineIds.add(c.id);
+    for (const b of buildings.data ?? []) if (b.account_manager_id === userId) mineIds.add(b.customer_id);
+    return (customers.data ?? []).filter((c) => !mine || mineIds.has(c.id)).map((c) => {
+      const bs = (bByC[c.id] ?? []).filter((b) => !mine || c.account_manager_id === userId || b.account_manager_id === userId).map((b) => {
         const is = (iByB[b.id] ?? []).filter((i) => hit(c.name, b.name, b.address, i.name, i.manufacturer, i.model, disciplineLabel(i.discipline)));
         return { b, is, match: hit(c.name, b.name, b.address, b.city) || is.length > 0 };
       }).filter((x) => x.match);
       return { c, bs, match: hit(c.name, c.org_no, c.contact_name) || bs.length > 0 };
     }).filter((x) => x.match);
-  }, [customers.data, buildings.data, installations.data, s]);
-
+  }, [customers.data, buildings.data, installations.data, s, mine, userId]);
   // Favoritter og nylig valgte (per bruker, i nettleseren)
-  const { userId } = useMe();
   const [favs, setFavs] = useState<Scope[]>(() => readList(`ik.tree.fav.${userId}`));
   const [recent, setRecent] = useState<Scope[]>(() => readList(`ik.tree.recent.${userId}`));
   const keyOf = (sc: Scope) => (sc.kind === 'all' ? 'all' : `${sc.kind}:${sc.id}`);
@@ -112,7 +99,6 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
       setRecent(next); writeList(`ik.tree.recent.${userId}`, next);
     }
   };
-  const go = (to: string) => { nav(to); onNavigate?.(); };
   // Valgt bygg/anlegg skal synes: åpne kunden (og bygget) det ligger under, med mindre brukeren har lukket dem
   const ancestors = useMemo(() => {
     const out = new Set<string>();
@@ -125,21 +111,54 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
     }
     return out;
   }, [scope, buildings.data, installations.data]);
-  const isOpen = (id: string) => (s ? true : open[id] ?? ancestors.has(id));
+  const isOpen = (id: string) => (s ? true : open[id] ?? (id.startsWith('f:') ? false : ancestors.has(id)));
   const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !isOpen(id) }));
+  type TB = (typeof tree)[number]['bs'][number];
+  const buildingRows = (c: Customer, { b, is }: TB, pre: string, depth: number, favLabel?: string) => (
+    <>
+      <Row depth={depth} label={b.name} sub={(favLabel ? favLabel.split(' › ').slice(0, -1).join(' › ') : null) || (b.address ?? undefined)}
+        selected={scope.kind === 'building' && scope.id === b.id}
+        hasChildren={is.length > 0} expanded={isOpen(pre + b.id)} onToggle={() => toggle(pre + b.id)}
+        fav={isFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onFav={() => toggleFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })}
+        onSelect={() => select({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} />
+      {isOpen(pre + b.id) && is.map((i) => (
+        <Row key={i.id} depth={depth + 1} label={i.name} sub={disciplineLabel(i.discipline)}
+          selected={scope.kind === 'installation' && scope.id === i.id}
+          onSelect={() => select({ kind: 'installation', id: i.id, label: `${c.name} › ${b.name} › ${i.name}` })} />
+      ))}
+    </>
+  );
+  const customerRows = ({ c, bs }: (typeof tree)[number], pre: string) => (
+    <>
+      <Row depth={0} label={c.name} selected={scope.kind === 'customer' && scope.id === c.id}
+        hasChildren={bs.length > 0} expanded={isOpen(pre + c.id)} onToggle={() => toggle(pre + c.id)}
+        fav={isFav({ kind: 'customer', id: c.id, label: c.name })} onFav={() => toggleFav({ kind: 'customer', id: c.id, label: c.name })}
+        onSelect={() => select({ kind: 'customer', id: c.id, label: c.name })} />
+      {isOpen(pre + c.id) && bs.map((x) => <Box key={x.b.id}>{buildingRows(c, x, pre, 1)}</Box>)}
+    </>
+  );
 
   return (
     <Stack gap="xs" h="100%">
       <TextInput size="sm" placeholder="Søk kunde, bygg, adresse, anlegg" leftSection={<IconSearch size={16} />}
         value={search} onChange={(e) => setSearch(e.currentTarget.value)}
         rightSection={search ? <ActionIcon variant="subtle" size="sm" onClick={() => setSearch('')} aria-label="Tøm søk"><IconX size={14} /></ActionIcon> : null} />
-      <ScrollArea style={{ flex: 1 }} type="auto" offsetScrollbars>
+      <SegmentedControl size="xs" value={mine ? 'mine' : 'alle'} onChange={(v) => setMine(v === 'mine')}
+        data={[{ value: 'alle', label: 'Alle kunder' }, { value: 'mine', label: 'Mine kunder' }]} />
+      <ScrollArea style={{ flex: 1 }} type="auto" scrollbars="y" offsetScrollbars>
         {!s && favs.length > 0 && <>
           <Text size="xs" fw={700} c="dimmed" px={6} pt={2}>Favoritter</Text>
-          {favs.map((f) => f.kind !== 'all' && (
-            <Row key={`f-${keyOf(f)}`} depth={0} label={f.label.split(' › ').pop()} sub={f.label.includes(' › ') ? f.label.split(' › ').slice(0, -1).join(' › ') : undefined}
-              selected={keyOf(scope) === keyOf(f)} onSelect={() => select(f)} fav onFav={() => toggleFav(f)} />
-          ))}
+          {favs.map((f) => {
+            if (f.kind === 'all') return null;
+            const tc = f.kind === 'customer' ? tree.find((x) => x.c.id === f.id) : undefined;
+            if (tc) return <Box key={`f-${keyOf(f)}`}>{customerRows(tc, 'f:')}</Box>;
+            const tb = f.kind === 'building' ? tree.flatMap((x) => x.bs.map((y) => ({ c: x.c, y }))).find((x) => x.y.b.id === f.id) : undefined;
+            if (tb) return <Box key={`f-${keyOf(f)}`}>{buildingRows(tb.c, tb.y, 'f:', 0, f.label)}</Box>;
+            return (
+              <Row key={`f-${keyOf(f)}`} depth={0} label={f.label.split(' › ').pop()} sub={f.label.includes(' › ') ? f.label.split(' › ').slice(0, -1).join(' › ') : undefined}
+                selected={keyOf(scope) === keyOf(f)} onSelect={() => select(f)} fav onFav={() => toggleFav(f)} />
+            );
+          })}
         </>}
         {!s && recent.filter((r) => !isFav(r)).length > 0 && <>
           <Text size="xs" fw={700} c="dimmed" px={6} pt={6}>Nylig</Text>
@@ -149,30 +168,8 @@ export function ClientTree({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </>}
         {!s && (favs.length > 0 || recent.length > 0) && <Text size="xs" fw={700} c="dimmed" px={6} pt={6}>Alle</Text>}
-        <Row depth={0} label="(Alle kunder)" selected={scope.kind === 'all'} onSelect={() => select({ kind: 'all' })}
-          count={undefined} />
-        {tree.map(({ c, bs }) => (
-          <Box key={c.id}>
-            <Row depth={0} label={c.name} selected={scope.kind === 'customer' && scope.id === c.id}
-              hasChildren={bs.length > 0} expanded={isOpen(c.id)} onToggle={() => toggle(c.id)} count={openCount[c.id]}
-              fav={isFav({ kind: 'customer', id: c.id, label: c.name })} onFav={() => toggleFav({ kind: 'customer', id: c.id, label: c.name })}
-              onSelect={() => select({ kind: 'customer', id: c.id, label: c.name })} onOpen={() => go(`/kunder/${c.id}`)} />
-            {isOpen(c.id) && bs.map(({ b, is }) => (
-              <Box key={b.id}>
-                <Row depth={1} label={b.name} sub={b.address ?? undefined} selected={scope.kind === 'building' && scope.id === b.id}
-                  hasChildren={is.length > 0} expanded={isOpen(b.id)} onToggle={() => toggle(b.id)} count={openCount[b.id]}
-                  fav={isFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onFav={() => toggleFav({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })}
-                  onSelect={() => select({ kind: 'building', id: b.id, label: `${c.name} › ${b.name}` })} onOpen={() => go(`/bygg/${b.id}`)} />
-                {isOpen(b.id) && is.map((i) => (
-                  <Row key={i.id} depth={2} label={i.name} sub={disciplineLabel(i.discipline)}
-                    selected={scope.kind === 'installation' && scope.id === i.id} count={openCount[i.id]}
-                    onSelect={() => select({ kind: 'installation', id: i.id, label: `${c.name} › ${b.name} › ${i.name}` })}
-                    onOpen={() => go(`/anlegg/${i.id}`)} />
-                ))}
-              </Box>
-            ))}
-          </Box>
-        ))}
+        <Row depth={0} label="(Alle kunder)" selected={scope.kind === 'all'} onSelect={() => select({ kind: 'all' })} />
+        {tree.map((t) => <Box key={t.c.id}>{customerRows(t, '')}</Box>)}
         {customers.isSuccess && tree.length === 0 && <Text size="sm" c="dimmed" p="xs">Ingen treff</Text>}
       </ScrollArea>
       <Text size="xs" c="dimmed" ta="center">{tree.length} av {customers.data?.length ?? 0} kunder</Text>

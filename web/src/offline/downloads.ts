@@ -31,8 +31,8 @@ export async function buildDownloadFilter(db: LocalDb, userId: string | null, no
   const forms = new Set((await db.t('inspection_forms').toArray()).filter((f) => inspectionIds.has(f.inspection_id as string)).map((f) => f.id));
   const deviations = alive(await db.t('deviations').toArray()).filter((d) =>
     inspectionIds.has(d.inspection_id as string)
-    || (d.status !== 'lukket' && activeInstallations.has(d.installation_id as string))
-    || (d.created_by === userId && d.status !== 'lukket')
+    || (d.status === 'apen' && activeInstallations.has(d.installation_id as string))
+    || (d.created_by === userId && d.status === 'apen')
     || (d.work_order_id != null && orderIds.has(d.work_order_id as string)));
   const deviationIds = new Set(deviations.map((d) => d.id));
   deviations.forEach((d) => installationIds.add(d.installation_id as string));

@@ -3,7 +3,7 @@ import { IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react';
 
 const VIEW_KEY = 'ik.avvik.visning';
 const FILTER_KEY = 'ik.avvik.filtre';
-const DEFAULT_STATUSES = ['apen', 'utbedret'];
+const DEFAULT_STATUSES = ['apen'];
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 type Filters = { statuses: string[]; category: string[]; discipline: string | null; overdueOnly: boolean; mine: boolean; noOrder: boolean; sort: string };
 function loadFilters(): Filters | null { try { const v = localStorage.getItem(FILTER_KEY); return v ? JSON.parse(v) as Filters : null; } catch { return null; } }
@@ -17,15 +17,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMe } from '../lib/auth';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DeviationCards } from '../components/DeviationCards';
+import { DeviationBulkMenu } from '../components/DeviationBulk';
+import { DeviationModal } from '../components/DeviationModal';
 import { inScope, useScope } from '../lib/scope';
 import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace, Loading } from '../components/Ui';
 import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue, statusLabel } from '../lib/labels';
-import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
+import { PLACE_SELECT, placeLabel, profileName, q, useMyBuildingIds, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { DeviationWithPlace } from '../lib/types';
 import { CreateOrderModal, useOrders } from './Orders';
 import { orderNumber } from '../lib/labels';
-import { IconTool } from '@tabler/icons-react';
 
 export const DEVIATION_SELECT = `*, installations(${PLACE_SELECT})`;
 
@@ -46,7 +47,7 @@ export function DeviationsPage() {
   const { scope } = useScope();
   // Filtre kan komme fra oversikten via URL (?status=apen,utbedret&alvor=3&forfalt=1)
   // Uten URL-filtre brukes brukerens sist valgte filtre (huskes i nettleseren)
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const fromUrl = params.has('status') || params.has('kat') || params.has('forfalt');
   const saved = fromUrl ? null : loadFilters();
   const [search, setSearch] = useState('');
@@ -59,6 +60,7 @@ export function DeviationsPage() {
   const [sort, setSort] = useState<string>(saved?.sort ?? 'severity');
   const [more, setMore] = useState(false);
   const { userId } = useMe();
+  const myBuildings = useMyBuildingIds(userId);
   useEffect(() => { saveFilters({ statuses, category, discipline, overdueOnly, mine, noOrder, sort }); }, [statuses, category, discipline, overdueOnly, mine, noOrder, sort]);
   const [selected, setSelected] = useState<string[]>([]);
   const [ordering, setOrdering] = useState(false);
@@ -73,7 +75,7 @@ export function DeviationsPage() {
       (category.length === 0 || category.includes(categoryOf(d))) &&
       (!discipline || d.installations?.discipline === discipline) &&
       (!overdueOnly || isOverdue(d)) &&
-      (!mine || d.created_by === userId || d.responsible_profile_id === userId) &&
+      (!mine || d.created_by === userId || d.responsible_profile_id === userId || myBuildings.has(d.installations?.buildings?.id ?? '')) &&
       (!noOrder || !d.work_order_id) &&
       (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text]
         .filter(Boolean).some((x) => x!.toLowerCase().includes(s))),
@@ -85,12 +87,23 @@ export function DeviationsPage() {
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId]);
+  }, [data, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId, myBuildings]);
+
+  // Avviket åpnes i popup over lista (?vis=<id>); nettleserens tilbakeknapp lukker den
+  const openId = params.get('vis');
+  const openDev = (id: string) => { const n = new URLSearchParams(params); n.set('vis', id); setParams(n); };
+  const closeDev = () => {
+    if (window.history.state?.idx > 0) nav(-1);
+    else { const n = new URLSearchParams(params); n.delete('vis'); setParams(n, { replace: true }); }
+  };
+  const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const selectedRows = rows.filter((d) => selected.includes(d.id));
 
   return (
     <>
+      <DeviationModal id={openId} onClose={closeDev} />
       <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} actions={<>
-        {selected.length > 0 && <Button size="xs" leftSection={<IconTool size={14} />} onClick={() => setOrdering(true)}>Opprett ordre ({selected.length})</Button>}
+        <DeviationBulkMenu selected={selectedRows} all={rows} setSelected={setSelected} onOrder={() => setOrdering(true)} onOpen={openDev} />
         <SegmentedControl size="xs" value={view} onChange={(v) => { setView(v as 'kort' | 'liste'); try { localStorage.setItem(VIEW_KEY, v); } catch { /* privat modus */ } }}
           data={[{ value: 'kort', label: <Group gap={4} wrap="nowrap"><IconLayoutGrid size={14} />Kort</Group> }, { value: 'liste', label: <Group gap={4} wrap="nowrap"><IconList size={14} />Liste</Group> }]} />
       </>} />
@@ -128,7 +141,7 @@ export function DeviationsPage() {
           ...(noOrder ? [['Uten ordre', () => setNoOrder(false)] as [string, () => void]] : []),
           ...(search.trim() ? [[`Søk: «${search.trim()}»`, () => setSearch('')] as [string, () => void]] : []),
         ];
-        if (!active.length) return <Text size="xs" c="dimmed" mb="md">Viser åpne og utbedrede avvik</Text>;
+        if (!active.length) return <Text size="xs" c="dimmed" mb="md">Viser åpne avvik</Text>;
         return (
           <Group gap={6} mb="md">
             {active.map(([label, clear]) => (
@@ -139,7 +152,7 @@ export function DeviationsPage() {
           </Group>
         );
       })()}
-      {isLoading ? <Loading what="avvik" /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} /> : (
+      {isLoading ? <Loading what="avvik" /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} selected={selected} onToggle={toggleSel} onOpen={openDev} /> : (
         <Paper withBorder>
           <Table.ScrollContainer minWidth={860}>
             <Table highlightOnHover striped>
@@ -157,7 +170,8 @@ export function DeviationsPage() {
               </Table.Thead>
               <Table.Tbody>
                 {rows.map((d) => (
-                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/avvik/${d.id}`)}>
+                  <Table.Tr key={d.id} style={{ cursor: 'pointer', userSelect: 'none' }} bg={selected.includes(d.id) ? 'var(--mantine-color-blue-0)' : undefined}
+                    title="Klikk for å velge · dobbeltklikk for å åpne" onClick={() => toggleSel(d.id)} onDoubleClick={() => openDev(d.id)}>
                     <Table.Td onClick={(e) => e.stopPropagation()}>
                       <Checkbox aria-label="Merk" checked={selected.includes(d.id)}
                         onChange={(e) => { const on = e.currentTarget.checked; setSelected((s) => on ? [...s, d.id] : s.filter((x) => x !== d.id)); }} />

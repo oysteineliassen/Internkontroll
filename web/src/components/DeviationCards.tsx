@@ -1,8 +1,7 @@
 import { Badge, Box, Button, Group, Image, Paper, SimpleGrid, Text, UnstyledButton } from '@mantine/core';
-import { IconMapPin, IconPhotoOff } from '@tabler/icons-react';
+import { IconCheck, IconMapPin, IconPhotoOff } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { categoryInfo, devNumber, fmtDate, isOverdue } from '../lib/labels';
 import { useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -34,8 +33,10 @@ function useFirstPhotos(rows: DeviationWithPlace[]) {
 }
 
 /** Avvik som bildekort (grad, nummer, tittel, sted og frist). */
-export function DeviationCards({ rows }: { rows: DeviationWithPlace[] }) {
-  const nav = useNavigate();
+/** Ett klikk velger kortet, dobbeltklikk åpner avviket. */
+export function DeviationCards({ rows, selected, onToggle, onOpen }: {
+  rows: DeviationWithPlace[]; selected: string[]; onToggle: (id: string) => void; onOpen: (id: string) => void;
+}) {
   const [count, setCount] = useState(PAGE);
   const shown = rows.slice(0, count);
   const photos = useFirstPhotos(shown);
@@ -51,8 +52,12 @@ export function DeviationCards({ rows }: { rows: DeviationWithPlace[] }) {
           const overdue = isOverdue(d);
           const place = [d.installations?.buildings?.name, d.location].filter(Boolean).join(' · ') || d.installations?.name;
           return (
-            <UnstyledButton key={d.id} onClick={() => nav(`/avvik/${d.id}`)}>
-              <Paper withBorder radius="md" style={{ overflow: 'hidden', height: '100%' }}>
+            <UnstyledButton key={d.id} onClick={() => onToggle(d.id)} onDoubleClick={() => onOpen(d.id)} title="Klikk for å velge · dobbeltklikk for å åpne"
+              aria-pressed={selected.includes(d.id)} style={{ userSelect: 'none' }}>
+              <Paper withBorder radius="md" style={{ overflow: 'hidden', height: '100%', position: 'relative',
+                outline: selected.includes(d.id) ? '3px solid var(--mantine-color-blue-6)' : undefined, outlineOffset: -1,
+                background: selected.includes(d.id) ? 'var(--mantine-color-blue-0)' : undefined }}>
+                {selected.includes(d.id) && <Box pos="absolute" top={8} right={8} style={{ zIndex: 1, background: 'var(--mantine-color-blue-6)', borderRadius: 12, width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconCheck size={16} color="white" /></Box>}
                 {url
                   ? <Image src={url} h={140} fit="cover" alt={d.title} />
                   : <Box h={140} bg="gray.1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -66,7 +71,7 @@ export function DeviationCards({ rows }: { rows: DeviationWithPlace[] }) {
                   <Text fw={600} size="sm" mt={6} lineClamp={2}>{devNumber(d)} {d.title}</Text>
                   {place && <Group gap={3} wrap="nowrap" mt={2}><IconMapPin size={13} color="#868E96" /><Text size="xs" c="dimmed" truncate>{place}</Text></Group>}
                   <Text size="xs" mt={2} c={overdue ? 'red.7' : 'dimmed'} fw={overdue ? 600 : 400}>
-                    {d.status === 'utbedret' ? 'Utbedret, ikke lukket' : d.status === 'lukket' ? `Lukket ${fmtDate(d.closed_at)}` : d.due_date ? `Frist ${fmtDate(d.due_date)}${overdue ? ' – passert' : ''}` : 'Ingen frist'}
+                    {d.status !== 'apen' ? `Utbedret ${fmtDate(d.closed_at)}` : d.due_date ? `Frist ${fmtDate(d.due_date)}${overdue ? ' – passert' : ''}` : 'Ingen frist'}
                   </Text>
                 </Box>
               </Paper>

@@ -10,7 +10,7 @@ export interface Common {
   deleted_at: string | null;
 }
 
-export type Role = 'admin' | 'tekniker' | 'utbedrer' | 'kunde';
+export type Role = 'admin' | 'tekniker' | 'utbedrer' | 'forvalter';
 export type Discipline = 'elektro' | 'brannalarm' | 'nodlys' | 'innbrudd' | 'adgang' | 'termografi'
   | 'elbillading' | 'solcelle' | 'reservekraft' | 'dorautomatikk' | 'kamera' | 'porttelefon' | 'automasjon' | 'nettverk';
 /** Fag i sjekkpunktbanken: fagene på anlegg + felles punkter og organisatorisk internkontroll. */
@@ -59,6 +59,15 @@ export interface Profile extends Omit<Common, 'org_id'> {
   active: boolean;
   /** Sertifikat/godkjenning, vises i kontrollrapporten. */
   certificate_no: string | null;
+  /** Intern/ekstern – kun til oversikt. */
+  user_type?: 'intern' | 'ekstern';
+  /** Tilgang til alle kunder (admin ser alltid alt). */
+  all_customers?: boolean;
+}
+
+/** Tilgang til en kunde (building_id null = alle kundens bygg). */
+export interface UserAccess {
+  id: string; org_id: string; user_id: string; customer_id: string; building_id: string | null;
 }
 
 export interface Organization extends Omit<Common, 'org_id'> {
@@ -79,6 +88,11 @@ export interface Customer extends Common {
   invoice_address: string | null;
   notes: string | null;
   external_ref: string | null;
+  /** Kundeansvarlig (intern prosjektleder). */
+  account_manager_id?: string | null;
+  website?: string | null;
+  /** Sti i storage (bucket attachments, mappe {org}/logos/). */
+  logo_path?: string | null;
 }
 
 export interface Building extends Common {
@@ -94,6 +108,11 @@ export interface Building extends Common {
   contact_name?: string | null;
   contact_phone?: string | null;
   contact_email?: string | null;
+  /** Kundeansvarlig for bygget; tomt = kundens. */
+  account_manager_id?: string | null;
+  /** Koordinater fra Kartverkets adressesøk (WGS84). */
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface Installation extends Common {

@@ -38,7 +38,7 @@ export function QuickSearch() {
     { group: 'Anlegg', actions: (installations.data ?? []).map((i) => ({ id: `i-${i.id}`, label: i.name, description: [disciplineLabel(i.discipline), placeLabel(i), i.serial_no && `Serienr. ${i.serial_no}`, [i.manufacturer, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), onClick: () => nav(`/anlegg/${i.id}`), leftSection: <IconBuilding size={18} /> })) },
     { group: 'Avvik', actions: (deviations.data ?? []).map((d) => ({ id: `d-${d.id}`, label: `${devNumber(d)} ${d.title}`, description: placeLabel(d.installations), onClick: () => nav(`/avvik/${d.id}`), leftSection: <IconAlertTriangle size={18} /> })) },
     { group: 'Kontroller', actions: (inspections.data ?? []).map((k) => ({ id: `k-${k.id}`, label: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, description: `Id ${k.number ?? 'ny'} · ${placeLabel(k.installations)}`, onClick: () => nav(`/kontroller/${k.id}`), leftSection: <IconClipboardCheck size={18} /> })) },
-    { group: 'Ordre', actions: (orders.data ?? []).map((o) => ({ id: `o-${o.id}`, label: `${orderNumber(o)} ${o.title}`, description: [o.status === 'lukket' ? 'Lukket' : 'Åpen', profileName(profiles.data, o.assignee_id)].filter(Boolean).join(' · '), onClick: () => nav(`/ordre/${o.id}`), leftSection: <IconTool size={18} /> })) },
+    { group: 'Ordre', actions: (orders.data ?? []).map((o) => ({ id: `o-${o.id}`, label: `${orderNumber(o)} ${o.title}`, description: [o.status !== 'apen' ? 'Lukket' : 'Åpen', profileName(profiles.data, o.assignee_id)].filter(Boolean).join(' · '), onClick: () => nav(`/ordre/${o.id}`), leftSection: <IconTool size={18} /> })) },
     { group: 'Sjekkpunktbank', actions: (bank.data ?? []).filter((b) => b.status !== 'utgatt').map((b) => ({ id: `s-${b.id}`, label: `${b.code ?? 'Forslag'} ${b.text}`, description: [bankFagLabel(b.fag), b.area, b.keywords].filter(Boolean).join(' · '), onClick: () => nav(`/bank?q=${encodeURIComponent(b.code ?? b.text)}`), leftSection: <IconDatabase size={18} /> })) },
   ], [customers.data, buildings.data, installations.data, deviations.data, inspections.data, orders.data, bank.data, profiles.data, nav]);
 
@@ -65,14 +65,17 @@ export function NewMenu() {
   const nav = useNavigate();
   const [plan, setPlan] = useState(false);
   const [dev, setDev] = useState(false);
+  const { profile } = useAuth();
+  const forvalter = profile?.role === 'forvalter';
   return (
     <>
       <Menu position="bottom-end" withinPortal>
         <Menu.Target><Button color="white" c="#2B2D42" leftSection={<IconPlus size={16} />}>Ny</Button></Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item leftSection={<IconClipboardCheck size={16} />} onClick={() => setPlan(true)}>Ny kontroll</Menu.Item>
-          <Menu.Item leftSection={<IconAlertTriangle size={16} />} onClick={() => setDev(true)}>Nytt avvik</Menu.Item>
-          <Menu.Item leftSection={<IconBuildingFactory2 size={16} />} onClick={() => nav('/kunder?ny=1')}>Ny kunde</Menu.Item>
+          {!forvalter && <Menu.Item leftSection={<IconClipboardCheck size={16} />} onClick={() => setPlan(true)}>Ny kontroll</Menu.Item>}
+          {!forvalter && <Menu.Item leftSection={<IconAlertTriangle size={16} />} onClick={() => setDev(true)}>Nytt avvik</Menu.Item>}
+          {!forvalter && <Menu.Item leftSection={<IconBuildingFactory2 size={16} />} onClick={() => nav('/kunder?ny=1')}>Ny kunde</Menu.Item>}
+          {forvalter && <Menu.Item disabled>Forvalter kan lage ordre fra Avvik-fanen</Menu.Item>}
         </Menu.Dropdown>
       </Menu>
       <PlanInspectionModal opened={plan} onClose={() => setPlan(false)} />

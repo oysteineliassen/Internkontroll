@@ -176,7 +176,7 @@ export function InstallationPage() {
   const nav = useNavigate();
   const inst = useRow<Installation>('installations', id);
   const inspections = useRows<Inspection>('inspections', 'installation_id', id, (a, b) => String(b.started_at ?? b.created_at ?? '').localeCompare(String(a.started_at ?? a.created_at ?? ''))) ?? [];
-  const deviations = (useRows<Deviation>('deviations', 'installation_id', id) ?? []).filter((d) => d.status !== 'lukket');
+  const deviations = (useRows<Deviation>('deviations', 'installation_id', id) ?? []).filter((d) => d.status === 'apen');
   const allTemplates = (useTable<ChecklistTemplate>('checklist_templates') ?? []).filter((t) => t.is_active);
   const templates = allTemplates.filter((t) => t.discipline === inst?.discipline);
   const otherTemplates = allTemplates.filter((t) => t.discipline !== inst?.discipline)

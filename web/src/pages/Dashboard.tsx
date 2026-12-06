@@ -1,3 +1,4 @@
+import { MediaOrMap, useBuildingPoints, CustomerLogo } from '../components/PlaceMedia';
 import { Anchor, Badge, Button, Card, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { IconPlus } from '@tabler/icons-react';
@@ -12,13 +13,13 @@ import { useOrders } from './Orders';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../components/Nav';
 import { QMark } from '../components/QMark';
-import { InspectionStatusBadge, Loading, notifyOk } from '../components/Ui';
+import { InspectionStatusBadge, Loading, inspectionEdge, inspectionRowBg, notifyOk } from '../components/Ui';
 import { useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
 import { categoryOf, plannedLabel, controlNumber, devNumber, disciplineLabel, fmtDate, orderNumber, fmtMoney, isOverdue } from '../lib/labels';
-import { placeLabel, profileName, q, useInstallationsWithPlace, useProfiles } from '../lib/queries';
+import { placeLabel, profileName, q, useCustomers, useInstallationsWithPlace, useProfiles } from '../lib/queries';
 import { inScope, scopeLink, useScope } from '../lib/scope';
 import { supabase } from '../lib/supabase';
 import type { Attachment, Building, Customer, DeviationWithPlace, Inspection } from '../lib/types';
@@ -65,7 +66,7 @@ export function DashboardPage() {
   const tasks = useMemo(() => (schedule.data ?? []).filter((t) => t.active && inScope(scope, t.installations)), [schedule.data, scope]);
 
   const stats = useMemo(() => {
-    const open = devs.filter((d) => d.status !== 'lukket');
+    const open = devs.filter((d) => d.status === 'apen');
     const sum = (l: typeof open) => l.reduce((s, d) => s + (d.cost_estimate ?? 0), 0);
     const byCat = (...c: string[]) => open.filter((d) => c.includes(categoryOf(d)));
     const closed = devs.length - open.length;
@@ -113,11 +114,11 @@ export function DashboardPage() {
   return (
     <>
       {scope.kind === 'building' ? <BuildingHero id={scope.id} />
+        : scope.kind === 'customer' ? <CustomerHero id={scope.id} onAddBuilding={() => setAddingBuilding(true)} />
         : <PageHeader title={scope.kind === 'all' ? 'Oversikt' : scope.label.split(' › ').pop()}
-          subtitle={scope.kind === 'all' ? 'Alle kunder – velg en kunde eller et bygg til venstre for å se bare det' : scope.label}
+          subtitle={scope.kind === 'all' ? undefined : scope.label}
           actions={scope.kind !== 'all' && (
             <Group gap="sm">
-              {scope.kind === 'customer' && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAddingBuilding(true)}>Nytt bygg</Button>}
               <Anchor component={Link} to={scopeLink(scope)} size="sm">Åpne siden</Anchor>
             </Group>
           )} />}
@@ -146,10 +147,10 @@ export function DashboardPage() {
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <SimpleGrid cols={2} spacing="xs">
-            <Tile filled={stats.open.length > 0} color={stats.open.length ? BRAND.red : GREY} value={stats.open.length} label="Åpne avvik" sub={`Kostnad ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen,utbedret')} />
-            <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen,utbedret&forfalt=1')} />
-            <Tile color="#E65100" value={stats.sev3.length} label="Haster" sub={`Grad 3 · ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen,utbedret&kat=3')} />
-            <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=lukket')} />
+            <Tile filled={stats.open.length > 0} color={stats.open.length ? BRAND.red : GREY} value={stats.open.length} label="Åpne avvik" sub={`Kostnad ${fmtMoney(stats.openSum)}`} onClick={() => toDev('status=apen')} />
+            <Tile color={stats.overdue.length ? '#C62828' : GREY} value={stats.overdue.length} label="Passert frist" sub="Ikke lukket" onClick={() => toDev('status=apen&forfalt=1')} />
+            <Tile color="#E65100" value={stats.sev3.length} label="Haster" sub={`Grad 3 · ${fmtMoney(stats.sum(stats.sev3))}`} onClick={() => toDev('status=apen&kat=3')} />
+            <Tile color="#2E7D32" value={`${stats.closedPct} %`} label="Lukket" sub={`${stats.closed} av ${stats.total}`} onClick={() => toDev('status=utbedret')} />
           </SimpleGrid>
           <Text size="xs" c="dimmed" mt={6}>Grad 2: {stats.sev2.length} · grad 1: {stats.sev1.length} · annet: {stats.other.length}</Text>
         </Grid.Col>
@@ -171,6 +172,42 @@ export function DashboardPage() {
 }
 
 /** Bygg valgt i treet: forsidebilde, adresse, kontakt, anlegg og neste/siste kontroll. */
+/** Infofelt for valgt kunde: logo/kart, kontakt og kundeansvarlig. Trykk åpner kunden. */
+function CustomerHero({ id, onAddBuilding }: { id: string; onAddBuilding: () => void }) {
+  const nav = useNavigate();
+  const customer = useQuery({ queryKey: ['customer', id], queryFn: () => q<Customer>(supabase.from('customers').select('*').eq('id', id).single()) });
+  const buildings = useQuery({ queryKey: ['buildings', 'customer-geo', id], queryFn: () => q<Building[]>(supabase.from('buildings').select('*').eq('customer_id', id).is('deleted_at', null)) });
+  const points = useBuildingPoints(buildings.data);
+  const profiles = useProfiles();
+  const c = customer.data;
+  if (!c) return <Loader size="sm" mb="md" />;
+  const am = (profiles.data ?? []).find((x) => x.id === c.account_manager_id);
+  const light = { c: '#C4CADB' } as const;
+  return (
+    <Group align="stretch" gap="lg" mb="lg" wrap="wrap" p="md" bg={BRAND.navy} style={{ borderRadius: 12, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
+      title="Åpne kunden"
+      onClick={(e) => {
+        const t = e.target as HTMLElement;
+        if (!e.currentTarget.contains(t) || t.closest('button, a, input, [role="button"], [role="menuitem"], .mantine-Badge-root, .leaflet-container, .mantine-SegmentedControl-root')) return;
+        nav(`/kunder/${id}`);
+      }}>
+      <QMark style={{ width: 300, height: 300, right: -30, top: -50 }} />
+      <MediaOrMap mediaLabel="Logo" points={points.data} dark media={<CustomerLogo customer={c} />} />
+      <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
+        <Title order={2} c="white">{c.name}</Title>
+        {c.org_no && <Text size="sm" {...light}>Org.nr {c.org_no}</Text>}
+        {c.invoice_address && <Text size="sm" {...light} style={{ whiteSpace: 'pre-line' }}>{c.invoice_address}</Text>}
+        {(c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone, c.contact_email].filter(Boolean).join(' · ')}</Text>}
+        {am && <Text size="sm" {...light}>Kundeansvarlig: {am.full_name ?? am.email}</Text>}
+        <Text size="sm" fw={600} c="white" mt={8}>{buildings.data?.length ?? 0} bygg</Text>
+        <Group gap="xs" mt={6}>
+          <Button size="xs" variant="white" color="dark" leftSection={<IconPlus size={14} />} onClick={onAddBuilding}>Nytt bygg</Button>
+        </Group>
+      </Stack>
+    </Group>
+  );
+}
+
 function BuildingHero({ id }: { id: string }) {
   const nav = useNavigate();
   const { setScope } = useScope();
@@ -184,6 +221,8 @@ function BuildingHero({ id }: { id: string }) {
     queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', id).eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false })),
   });
   const urls = useSignedUrls(covers.data?.slice(0, 1));
+  const points = useBuildingPoints(building.data ? [building.data] : undefined);
+  const profiles = useProfiles();
   const installations = useInstallationsWithPlace();
   const deviations = useDeviations();
   const schedule = useSchedule();
@@ -191,7 +230,7 @@ function BuildingHero({ id }: { id: string }) {
   const b = building.data;
   if (!b) return <Loader size="sm" mb="md" />;
   const insts = (installations.data ?? []).filter((i) => i.building_id === id);
-  const openDevs = (instId: string) => (deviations.data ?? []).filter((d) => d.installation_id === instId && d.status !== 'lukket' && d.kind !== 'observasjon' && d.kind !== 'anbefaling');
+  const openDevs = (instId: string) => (deviations.data ?? []).filter((d) => d.installation_id === instId && d.status === 'apen' && d.kind !== 'observasjon' && d.kind !== 'anbefaling');
   // Anlegg med åpne avvik først (mest alvorlige øverst); resten bak «Alle anlegg»
   const RANK: Record<string, number> = { '3': 0, '2': 1, '1': 2, annet: 3 };
   const withDevs = insts.map((i) => {
@@ -226,13 +265,13 @@ function BuildingHero({ id }: { id: string }) {
       onClick={(e) => {
         // Trykk i feltet åpner bygget; knapper/merker (anlegg, menyer) og nedtrekksmenyer (portal) har egne handlinger
         const t = e.target as HTMLElement;
-        if (!e.currentTarget.contains(t) || t.closest('button, a, input, [role="button"], [role="menuitem"], .mantine-Badge-root')) return;
+        if (!e.currentTarget.contains(t) || t.closest('button, a, input, [role="button"], [role="menuitem"], .mantine-Badge-root, .leaflet-container, .mantine-SegmentedControl-root')) return;
         nav(`/bygg/${id}`);
       }}>
       <QMark style={{ width: 300, height: 300, right: -30, top: -50 }} />
-      {cover
+      <MediaOrMap mediaLabel="Bilde" points={points.data} dark media={cover
         ? <Image src={cover} w={260} h={150} radius="md" fit="cover" alt="Bygget" />
-        : <Paper withBorder w={260} h={150} radius="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Text size="sm" c="dimmed">Ingen forsidebilde</Text></Paper>}
+        : <Paper withBorder w={260} h={150} radius="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Text size="sm" c="dimmed">Ingen forsidebilde</Text></Paper>} />
       <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
         <Title order={2} c="white">{b.name}</Title>
         <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>
@@ -240,6 +279,8 @@ function BuildingHero({ id }: { id: string }) {
         {(b.contact_name || b.contact_phone)
           ? <Text size="sm" {...light}>Kontakt: {[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}</Text>
           : c && (c.contact_name || c.contact_phone) && <Text size="sm" {...light}>Kontakt: {[c.contact_name, c.contact_phone].filter(Boolean).join(' · ')}</Text>}
+        {(() => { const am = b.account_manager_id ?? c?.account_manager_id; const p = (profiles.data ?? []).find((x) => x.id === am);
+          return p ? <Text size="sm" {...light}>Kundeansvarlig: {p.full_name ?? p.email}</Text> : null; })()}
         <Text size="sm" fw={600} c="white" mt={8}>
           {insts.length} anlegg{withDevs.length ? ` · ${withDevs.length} med åpne avvik` : ' · ingen åpne avvik'}
         </Text>
@@ -301,8 +342,8 @@ function RecentInspections() {
           <Table.Thead><Table.Tr><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th><Table.Th>Dato</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Utført av</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {rows.map((k) => (
-              <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                <Table.Td style={{ borderLeft: `4px solid ${k.status === 'fullfort' ? '#2E7D32' : BRAND.red}` }}>
+              <Table.Tr key={k.id} style={{ cursor: 'pointer', background: inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                <Table.Td style={{ borderLeft: inspectionEdge(k.status) }}>
                   <Text size="sm" fw={600} span>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
                   <Text size="sm" c="dimmed" span> · {k.installations?.name}</Text>
                 </Table.Td>
@@ -340,12 +381,21 @@ function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullab
   const profiles = useProfiles();
   const [mine, setMine] = useState(() => { try { return localStorage.getItem('ik.vaart.mine') !== 'alle'; } catch { return true; } });
   const setMineSaved = (v: boolean) => { setMine(v); try { localStorage.setItem('ik.vaart.mine', v ? 'mine' : 'alle'); } catch { /* privat modus */ } };
+  const { setScope } = useScope();
+  const customers = useCustomers();
+  const bAm = useQuery({ queryKey: ['buildings', 'am'], queryFn: () => q<Pick<Building, 'id' | 'name' | 'customer_id' | 'account_manager_id'>[]>(supabase.from('buildings').select('id, name, customer_id, account_manager_id').is('deleted_at', null)) });
+  // Bygg der jeg er kundeansvarlig (byggets ansvarlige, ellers kundens)
+  const myBuildings = useMemo(() => {
+    const cAm = new Map((customers.data ?? []).map((c) => [c.id, c.account_manager_id ?? null]));
+    return new Set((bAm.data ?? []).filter((b) => (b.account_manager_id ?? cAm.get(b.customer_id)) === userId).map((b) => b.id));
+  }, [customers.data, bAm.data, userId]);
+  const onMine = (inst: { building_id?: string; buildings?: { id: string } | null } | null | undefined) => !!inst && myBuildings.has(inst.buildings?.id ?? inst.building_id ?? '');
   const today = dayjs().format('YYYY-MM-DD');
   const horizon = dayjs().add(30, 'day').format('YYYY-MM-DD');
 
   // Kontroller: pågående + planlagte til og med 30 dager frem (også forfalte), og årshjulsforfall som ikke er planlagt ennå
   const insp = (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status !== 'fullfort'
-    && (!mine || k.performed_by === userId || k.responsible_id === userId)
+    && (!mine || k.performed_by === userId || k.responsible_id === userId || onMine(k.installations))
     && (k.status === 'utkast' || (plannedDay(k) ?? '9') <= horizon));
   const planned = new Set((inspections.data ?? []).filter((k) => k.status === 'planlagt' && k.schedule_task_id).map((k) => k.schedule_task_id));
   const taskLines = tasks.filter((t) => t.next_due && t.next_due <= horizon && !planned.has(t.id) && (!mine || t.assigned_to === userId));
@@ -362,7 +412,7 @@ function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullab
   ].sort((a, b) => (a.when ?? '0').localeCompare(b.when ?? '0'));
 
   // Ordre: åpne, med frist
-  const ord = (orders.data ?? []).filter((o) => o.status === 'apen' && orderIn(o) && (!mine || o.assignee_id === userId));
+  const ord = (orders.data ?? []).filter((o) => o.status === 'apen' && orderIn(o) && (!mine || o.assignee_id === userId || (o.building_id != null && myBuildings.has(o.building_id))));
   const orderLines: Line[] = ord.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).map((o) => {
     const inOrder = devs.filter((d) => d.work_order_id === o.id);
     return { key: o.id, title: `${orderNumber(o)} ${o.title}`, sub: `${profileName(profiles.data, o.assignee_id)} · ${inOrder.length} åpne avvik`,
@@ -371,34 +421,68 @@ function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullab
 
   // Avvik tildelt oss: en av våre brukere er ansvarlig, eller avviket ligger i en ordre
   const myOrders = new Set((orders.data ?? []).filter((o) => o.assignee_id === userId).map((o) => o.id));
-  const assigned = devs.filter((d) => d.status !== 'lukket' && (d.responsible_profile_id || d.work_order_id)
-    && (!mine || d.responsible_profile_id === userId || (d.work_order_id != null && myOrders.has(d.work_order_id))));
+  const assigned = devs.filter((d) => d.status === 'apen' && (d.responsible_profile_id || d.work_order_id)
+    && (!mine || d.responsible_profile_id === userId || (d.work_order_id != null && myOrders.has(d.work_order_id)) || onMine(d.installations)));
   const devLines: Line[] = assigned.sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9')).map((d) => ({
     key: d.id, title: `${devNumber(d)} ${d.title}`, sub: placeLabel(d.installations), when: d.due_date, late: isOverdue(d),
-    right: <SeverityBadge d={d} />, onClick: () => nav(`/avvik/${d.id}`),
+    right: <SeverityBadge d={d} />, onClick: () => nav(`/avvik?vis=${d.id}`),
   }));
 
+  // «Alle»: ingen lange lister – bare byggene som trenger oppmerksomhet (haster eller passert frist)
+  const attention = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; customer: string; urgent: number; overdue: number }>();
+    for (const d of devs) {
+      if (d.status !== 'apen') continue;
+      const b = d.installations?.buildings; if (!b) continue;
+      const urgent = categoryOf(d) === '3', late = isOverdue(d);
+      if (!urgent && !late) continue;
+      const e = m.get(b.id) ?? { id: b.id, name: b.name, customer: b.customers?.name ?? '', urgent: 0, overdue: 0 };
+      if (urgent) e.urgent++; if (late) e.overdue++;
+      m.set(b.id, e);
+    }
+    return [...m.values()].sort((a, b) => b.urgent - a.urgent || b.overdue - a.overdue).slice(0, 5);
+  }, [devs]);
+
   const groups = [
-    { title: 'Kontroller – forfalte og neste 30 dager', lines: controls, empty: mine ? 'Ingen kontroller på deg de neste 30 dagene' : 'Ingen kontroller de neste 30 dagene', all: '/kontroller' },
-    { title: 'Åpne ordre', lines: orderLines, empty: 'Ingen åpne ordre', all: '/ordre' },
-    { title: 'Avvik tildelt oss', lines: devLines, empty: mine ? 'Ingen avvik er tildelt deg' : 'Ingen avvik er tildelt en av oss', all: null },
+    { title: 'Mine kontroller – forfalte og neste 30 dager', lines: controls, empty: 'Ingen kontroller på deg de neste 30 dagene', all: '/kontroller' },
+    { title: 'Mine ordre', lines: orderLines, empty: 'Ingen åpne ordre', all: '/ordre' },
+    { title: 'Avvik å følge opp', lines: devLines, empty: 'Ingen avvik tildelt deg eller på dine kunder', all: '/avvik' },
   ];
+  const SHOW = 5;
   return (
     <Card withBorder p="md">
       <Group justify="space-between" mb="sm">
-        <Title order={3}>Vårt arbeid</Title>
+        <Title order={3}>{mine ? 'Mitt arbeid' : 'Hele firmaet'}</Title>
         <SegmentedControl size="xs" value={mine ? 'mine' : 'alle'} onChange={(v) => setMineSaved(v === 'mine')}
           data={[{ value: 'mine', label: 'Mine' }, { value: 'alle', label: 'Alle' }]} />
       </Group>
-      <Stack gap="md">
+      {!mine ? (
+        <Stack gap={4}>
+          <Text fw={700} size="sm">Trenger oppmerksomhet</Text>
+          <Text size="xs" c="dimmed" mb={4}>Byggene med flest avvik som haster eller har passert frist. Tallene til høyre viser hele bildet.</Text>
+          {attention.length === 0 && <Text size="sm" c="dimmed">Ingen bygg med avvik som haster eller har passert frist 👍</Text>}
+          {attention.map((a) => (
+            <UnstyledButton key={a.id} w="100%" py={6} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}
+              onClick={() => setScope({ kind: 'building', id: a.id, label: `${a.customer} › ${a.name}` })}>
+              <Group justify="space-between" wrap="nowrap">
+                <div style={{ minWidth: 0 }}><Text size="sm" fw={500} truncate>{a.name}</Text><Text size="xs" c="dimmed" truncate>{a.customer}</Text></div>
+                <Group gap={6} wrap="nowrap">
+                  {a.urgent > 0 && <Badge color="red" variant="light">{a.urgent} haster</Badge>}
+                  {a.overdue > 0 && <Badge color="orange" variant="light">{a.overdue} passert frist</Badge>}
+                </Group>
+              </Group>
+            </UnstyledButton>
+          ))}
+        </Stack>
+      ) : <Stack gap="md">
         {groups.map((g) => (
           <div key={g.title}>
             <Group justify="space-between" mb={2}>
               <Text fw={700} size="sm">{g.title} · {g.lines.length}{g.lines.some((l) => l.late) && <Text span c="red.7" fw={700}> ({g.lines.filter((l) => l.late).length} forfalt)</Text>}</Text>
-              {g.lines.length > 6 && g.all && <Anchor size="sm" component={Link} to={g.all}>Vis alle →</Anchor>}
+              {g.lines.length > SHOW && g.all && <Anchor size="sm" component={Link} to={g.all}>Se alle →</Anchor>}
             </Group>
             {g.lines.length === 0 && <Text size="sm" c="dimmed">{g.empty}</Text>}
-            {g.lines.slice(0, 6).map((l) => (
+            {g.lines.slice(0, SHOW).map((l) => (
               <UnstyledButton key={l.key} onClick={l.onClick} w="100%" py={6} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
                 <Group justify="space-between" wrap="nowrap" gap="sm">
                   <div style={{ minWidth: 0 }}>
@@ -412,10 +496,9 @@ function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullab
                 </Group>
               </UnstyledButton>
             ))}
-            {g.lines.length > 6 && !g.all && <Text size="xs" c="dimmed" mt={4}>… og {g.lines.length - 6} til</Text>}
           </div>
         ))}
-      </Stack>
+      </Stack>}
     </Card>
   );
 }

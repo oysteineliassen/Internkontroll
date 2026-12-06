@@ -1,5 +1,5 @@
 import {
-  Alert, Anchor, Button, Card, FileButton, Grid, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
+  Alert, Anchor, Box, Button, Card, Image, FileButton, Grid, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconCamera, IconDeviceFloppy, IconTool } from '@tabler/icons-react';
@@ -11,7 +11,7 @@ import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notif
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
 import { STATUSES, choiceGroups, choiceOf, choicePatch, devNumber, fmtDateTime, isOverdue, statusLabel, type GradeChoice } from '../lib/labels';
-import { uploadPhoto } from '../lib/photos';
+import { uploadPhoto, useSignedUrls } from '../lib/photos';
 import { profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Attachment, Deviation, DeviationAction, DeviationStatus, DeviationWithPlace, InspectionForm } from '../lib/types';
@@ -32,6 +32,25 @@ const toForm = (d: Deviation): Form => ({
 
 export function DeviationDetailPage() {
   const { id = '' } = useParams();
+  return <DeviationDetail id={id} />;
+}
+
+/** Stort bilde øverst, så det er lett å se hva avviket gjelder. */
+function BigPhoto({ photo }: { photo: Attachment | undefined }) {
+  const urls = useSignedUrls(photo ? [photo] : undefined);
+  const url = photo ? urls.data?.[photo.storage_path] : undefined;
+  if (!photo) return null;
+  return (
+    <Box mb="md" style={{ background: '#1d1f2b', borderRadius: 10, overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+      {url
+        ? <a href={url} target="_blank" rel="noreferrer" title="Åpne bildet i full størrelse"><Image src={url} mah="52vh" fit="contain" alt="Bilde av avviket" /></a>
+        : <Box h={300} />}
+    </Box>
+  );
+}
+
+/** Avviket i detalj – som egen side eller i popup over avvikslisten ([onClose]). */
+export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => void }) {
   const { orgId, userId, isAdmin } = useMe();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -66,6 +85,7 @@ export function DeviationDetailPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => { if (dev.data) setForm(toForm(dev.data)); }, [dev.data]);
 
@@ -93,7 +113,7 @@ export function DeviationDetailPage() {
     } catch (e) { notifyError(e); } finally { setSaving(false); }
   }
 
-  const staff = (profiles.data ?? []).filter((p) => p.role !== 'kunde' && p.active).map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const staff = (profiles.data ?? []).filter((p) => p.role !== 'forvalter' && p.active).map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
 
   return (
     <>
@@ -108,12 +128,13 @@ export function DeviationDetailPage() {
         actions={<>
           <StatusBadge status={d.status} /> <SeverityBadge d={d} />
           {d.work_order_id && <OrderLink id={d.work_order_id} />}
-          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); nav('/avvik'); })}>Slett</Button>}
+          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); if (onClose) onClose(); else nav('/avvik'); })}>Slett</Button>}
         </>}
       />
       {isOverdue(d) && <Alert color="red" mb="md">Fristen ({dayjs(d.due_date).format('DD.MM.YYYY')}) er passert.</Alert>}
       <Grid>
         <Grid.Col span={{ base: 12, md: 7 }}>
+          <BigPhoto photo={photos.data?.before[0]} />
           <Card withBorder>
             <Stack gap="sm">
               <TextInput label="Tittel" required value={form.title ?? ''} onChange={(e) => set('title', e.currentTarget.value)} />
@@ -162,7 +183,10 @@ export function DeviationDetailPage() {
           <Card withBorder>
             <Group justify="space-between" mb="sm">
               <Title order={4}>Status og utbedring</Title>
-              <Button size="xs" leftSection={<IconTool size={14} />} onClick={() => setActionOpen(true)}>Registrer utbedring</Button>
+              <Group gap="xs">
+                {d.status === 'apen' && <Button size="xs" color="green" onClick={() => { setClosing(true); setActionOpen(true); }}>Lukk avvik</Button>}
+                <Button size="xs" variant="light" leftSection={<IconTool size={14} />} onClick={() => { setClosing(false); setActionOpen(true); }}>Registrer utbedring</Button>
+              </Group>
             </Group>
             <Text size="sm">Status: <StatusBadge status={d.status} /></Text>
             {d.closed_at && <Text size="sm" c="dimmed">Lukket {fmtDateTime(d.closed_at)} av {profileName(profiles.data, d.closed_by)}</Text>}
@@ -198,7 +222,7 @@ export function DeviationDetailPage() {
         </Grid.Col>
       </Grid>
 
-      <ActionModal opened={actionOpen} onClose={() => setActionOpen(false)} current={d.status}
+      <ActionModal opened={actionOpen} onClose={() => setActionOpen(false)} current={d.status} preset={closing ? 'utbedret' : undefined}
         onSubmit={async (comment, newStatus, files) => {
           const action = await insertRow<DeviationAction>('deviation_actions', orgId, {
             deviation_id: id, performed_by: userId, performed_at: new Date().toISOString(),
@@ -213,21 +237,21 @@ export function DeviationDetailPage() {
   );
 }
 
-function ActionModal({ opened, onClose, current, onSubmit }: {
-  opened: boolean; onClose: () => void; current: DeviationStatus;
+function ActionModal({ opened, onClose, current, preset, onSubmit }: {
+  opened: boolean; onClose: () => void; current: DeviationStatus; preset?: DeviationStatus;
   onSubmit: (comment: string, status: DeviationStatus, files: File[]) => Promise<void>;
 }) {
   const [comment, setComment] = useState('');
   const [status, setStatus] = useState<DeviationStatus>(current);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (opened) { setComment(''); setStatus(current); setFiles([]); } }, [opened, current]);
+  useEffect(() => { if (opened) { setComment(''); setStatus(preset ?? current); setFiles([]); } }, [opened, current, preset]);
   return (
-    <Modal opened={opened} onClose={onClose} title="Registrer utbedring">
+    <Modal opened={opened} onClose={onClose} title={preset === 'utbedret' ? 'Lukk avvik' : 'Registrer utbedring'}>
       <Stack>
         <Textarea label="Hva er gjort?" autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" data={STATUSES} value={status} allowDeselect={false} onChange={(v) => setStatus((v as DeviationStatus) ?? current)} />
-        {status === 'lukket' && current !== 'lukket' && <Text size="sm" c="dimmed">Avviket lukkes når du lagrer. Kommentaren er valgfri, men gjør historikken tydeligere.</Text>}
+        {status !== 'apen' && current === 'apen' && <Text size="sm" c="dimmed">Avviket lukkes når du lagrer. Kommentaren er valgfri, men gjør historikken tydeligere.</Text>}
         <Group>
           <FileButton multiple accept="image/*" onChange={setFiles}>
             {(props) => <Button {...props} variant="light" leftSection={<IconCamera size={16} />}>Velg bilder (etter)</Button>}

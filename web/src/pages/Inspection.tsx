@@ -85,7 +85,7 @@ export function InspectionPage() {
     try { await updateRow('inspections', id, blanksToNull({ ...info })); notifyOk('Opplysningene er lagret'); qc.invalidateQueries({ queryKey: ['inspection', id] }); }
     catch (e) { notifyError(e); } finally { setSavingInfo(false); }
   }
-  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const planFields: Field[] = [
     { key: 'title', label: 'Tittel', type: 'text', required: true },
     { key: 'planned_month', label: 'Kontrollmåned', type: 'select', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) },

@@ -40,6 +40,9 @@ select pg_temp.assert((select count(*) from public.checklist_templates where nam
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%') between 30 and 60, 'seed: sjekkpunkter opprettet');
 select pg_temp.assert((select role from public.profiles where email = 'admin@a.no') = 'admin', 'profil opprettet fra app_metadata');
 select pg_temp.assert((select org_id from public.profiles where email = 'ny@a.no') is null, 'ny bruker uten org får ingen org');
+select pg_temp.assert((select not all_customers from public.profiles where email = 'tek@a.no'), 'ny bruker starter uten kundetilgang');
+-- Eksisterende tester forutsetter at teknikerne ser hele egen org
+update public.profiles set all_customers = true where role = 'tekniker';
 
 -- ============================================================================
 -- Tekniker org A
@@ -148,7 +151,7 @@ select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-
 -- tekniker kan lukke avvik
 update public.deviations set status = 'lukket', closed_at = now(), client_updated_at = now()
  where id = 'aaaaaaaa-0000-4000-8000-00000000d002';
-select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d002') = 'lukket', 'tekniker kan lukke avvik');
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d002') = 'utbedret', 'tekniker kan lukke avvik (lukket → utbedret)');
 
 -- ============================================================================
 -- Låst avvik: fra appen kan bare status endres
@@ -378,7 +381,7 @@ exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke l
 end $$;
 update public.deviations set status = 'lukket', title = 'Forsøk på endring', client_updated_at = now() + interval '5 hours'
  where id = 'aaaaaaaa-0000-4000-8000-00000000d101';
-select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') = 'lukket', 'utbedrer kan lukke avvik');
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') = 'utbedret', 'utbedrer kan lukke avvik (→ utbedret)');
 select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') = 'Til ordre', 'utbedrer kan ikke endre avvikstekst');
 update public.deviations set status = 'lukket', client_updated_at = now() + interval '5 hours'
  where id = 'aaaaaaaa-0000-4000-8000-00000000d102';
@@ -728,3 +731,75 @@ select pg_temp.assert(not exists (select 1 from public.inspection_forms f join p
 reset role;
 update public.buildings set contact_name = 'Forvalter Fredrik', contact_phone = '900 00 000' where id = 'aaaaaaaa-0000-4000-8000-00000000b001';
 select pg_temp.assert((select contact_name = 'Forvalter Fredrik' from public.buildings where id = 'aaaaaaaa-0000-4000-8000-00000000b001'), 'bygg: kontaktperson lagres');
+
+-- ============================================================================
+-- Migrasjon 28: tilgang per bruker, forvalter, statussammenslåing
+-- ============================================================================
+reset role;
+insert into public.customers (id, org_id, name) values
+  ('aaaaaaaa-0000-4000-8000-0000000c0c28', 'aaaaaaaa-0000-4000-8000-000000000000', 'Kunde A2');
+insert into public.buildings (id, org_id, customer_id, name) values
+  ('aaaaaaaa-0000-4000-8000-0000000b0b28', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0c28', 'Bygg A2a'),
+  ('aaaaaaaa-0000-4000-8000-0000000b0b29', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0c28', 'Bygg A2b');
+insert into public.installations (id, org_id, building_id, discipline, name) values
+  ('aaaaaaaa-0000-4000-8000-0000000a0a28', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000b0b29', 'brannalarm', 'BA A2b');
+insert into public.deviations (id, org_id, installation_id, title) values
+  ('aaaaaaaa-0000-4000-8000-0000000d0d28', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000a0a28', 'Avvik på A2b');
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('aaaaaaaa-0000-4000-8000-0000000000e2', 'tek2@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"tekniker"}'),
+  ('aaaaaaaa-0000-4000-8000-0000000000f1', 'forv@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"forvalter"}');
+select pg_temp.assert((select role from public.profiles where email = 'forv@a.no') = 'forvalter', 'forvalter: ny rolle');
+select pg_temp.assert(not exists (select 1 from public.profiles where role = 'kunde'), 'rollen kunde er omdøpt');
+select pg_temp.assert(not exists (select 1 from public.deviations where status = 'lukket'), 'ingen avvik har status lukket');
+
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+select pg_temp.assert((select count(*) from public.customers) = 0, 'tilgang: ny tekniker uten tilgang ser ingen kunder');
+select pg_temp.assert((select count(*) from public.deviations) = 0, 'tilgang: ny tekniker ser ingen avvik');
+do $$ begin
+  update public.profiles set all_customers = true where id = auth.uid();
+  raise exception 'TEST FEILET: tekniker ga seg selv tilgang';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke gi seg selv tilgang';
+end $$;
+
+reset role;
+insert into public.user_access (org_id, user_id, customer_id, building_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000000e2', 'aaaaaaaa-0000-4000-8000-0000000c0c28', 'aaaaaaaa-0000-4000-8000-0000000b0b28');
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+select pg_temp.assert((select count(*) from public.customers) = 1, 'tilgang: enkeltbygg gir kunden');
+select pg_temp.assert((select count(*) from public.buildings) = 1, 'tilgang: bare valgt bygg');
+select pg_temp.assert((select count(*) from public.deviations) = 0, 'tilgang: ikke avvik på andre bygg');
+do $$ begin
+  insert into public.installations (org_id, building_id, discipline, name)
+  values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000b0b29', 'nodlys', 'Snik');
+  raise exception 'TEST FEILET: tekniker skrev til bygg uten tilgang';
+exception when insufficient_privilege then raise notice 'ok: tekniker kan ikke skrive til bygg uten tilgang';
+end $$;
+
+reset role;
+insert into public.user_access (org_id, user_id, customer_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000000e2', 'aaaaaaaa-0000-4000-8000-0000000c0c28'),
+  ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000000f1', 'aaaaaaaa-0000-4000-8000-0000000c0c28');
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+select pg_temp.assert((select count(*) from public.buildings) = 2, 'tilgang: hele kunden gir alle bygg');
+select pg_temp.assert((select count(*) from public.deviations) = 1, 'tilgang: avvik på kundens bygg');
+
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000f1');
+select pg_temp.assert((select count(*) from public.customers) = 1, 'forvalter: ser bare tildelt kunde');
+select pg_temp.assert((select count(*) from public.deviations) = 1, 'forvalter: ser avvik på kunden');
+update public.deviations set status = 'lukket', client_updated_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28';
+select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28') = 'utbedret', 'forvalter: kan lukke avvik (→ utbedret)');
+insert into public.deviation_actions (org_id, deviation_id, comment)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000d0d28', 'Kommentar fra forvalter');
+select pg_temp.assert(true, 'forvalter: kan kommentere');
+insert into public.work_orders (org_id, building_id, title)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000b0b29', 'Ordre fra forvalter');
+select pg_temp.assert(true, 'forvalter: kan lage ordre');
+do $$ begin
+  insert into public.inspections (org_id, installation_id) values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000a0a28');
+  raise exception 'TEST FEILET: forvalter opprettet kontroll';
+exception when insufficient_privilege then raise notice 'ok: forvalter kan ikke opprette kontroller';
+end $$;
+reset role;

@@ -24,7 +24,7 @@ export const useOrders = () =>
 /** Brukere som kan være utførende (admin, tekniker, utbedrer). */
 function useAssignees() {
   const profiles = useProfiles();
-  return (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde')
+  return (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter')
     .map((p) => ({ value: p.id, label: `${p.full_name || p.email}${p.role === 'utbedrer' ? ' (utbedrer)' : ''}` }));
 }
 
@@ -111,7 +111,7 @@ export function OrdersPage() {
   }, [orders.data, status, search, profiles.data, orderIn]);
   const count = (id: string) => {
     const list = (devs.data ?? []).filter((d) => d.work_order_id === id);
-    return `${list.filter((d) => d.status === 'lukket').length} / ${list.length}`;
+    return `${list.filter((d) => d.status !== 'apen').length} / ${list.length}`;
   };
 
   return (
@@ -191,7 +191,7 @@ export function OrderDetailPage() {
   const o = order.data;
   if (!o) return <Text c="red">Fant ikke ordren</Text>;
   const list = devs.data ?? [];
-  const open = list.filter((d) => d.status !== 'lukket');
+  const open = list.filter((d) => d.status === 'apen');
 
   async function closeOrder() {
     try {
@@ -231,7 +231,7 @@ export function OrderDetailPage() {
         <Group gap="xl">
           <div><Text size="xs" c="dimmed">Frist</Text><Text>{fmtDate(o.due_date)}</Text></div>
           <div><Text size="xs" c="dimmed">Lukkede avvik</Text><Text>{list.length - open.length} / {list.length}</Text></div>
-          {o.status === 'lukket' && <div><Text size="xs" c="dimmed">Lukket</Text><Text>{fmtDateTime(o.closed_at)} av {profileName(profiles.data, o.closed_by)}</Text></div>}
+          {o.status !== 'apen' && <div><Text size="xs" c="dimmed">Lukket</Text><Text>{fmtDateTime(o.closed_at)} av {profileName(profiles.data, o.closed_by)}</Text></div>}
         </Group>
         {o.description && <Text mt="sm" style={{ whiteSpace: 'pre-wrap' }}>{o.description}</Text>}
         {o.closing_comment && <Alert mt="sm" color="green" title="Kommentar ved lukking">{o.closing_comment}</Alert>}

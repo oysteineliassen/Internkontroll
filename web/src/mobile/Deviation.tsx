@@ -32,7 +32,7 @@ export function DeviationPage({ userId }: { userId: string }) {
   const locked = isLocked(stored) || utbedrer;
   const d = locked ? stored : draft;
   const set = (patch: Partial<Deviation>) => setDraft({ ...draft, ...patch });
-  const staff = profiles.filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const staff = profiles.filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const changed = JSON.stringify(draft) !== JSON.stringify(stored);
   const kindName = d.kind === 'anbefaling' ? 'Anbefaling' : d.kind === 'observasjon' ? 'Observasjon' : 'Avvik';
 
@@ -49,7 +49,7 @@ export function DeviationPage({ userId }: { userId: string }) {
             : <Text size="xs" c="dimmed" mt={4}>Ikke synket – kan endres fritt til du synkroniserer.</Text>}
           <Group mt="sm" gap="xs" grow>
             <Button color="dark" onClick={() => setActing(stored.status)}>Registrer utbedring</Button>
-            {stored.status !== 'lukket' && <Button color="green" onClick={() => setActing('lukket')}>Lukk avvik</Button>}
+            {stored.status === 'apen' && <Button color="green" onClick={() => setActing('utbedret')}>Lukk avvik</Button>}
           </Group>
         </Box>
         <Textarea label="Tittel" required autosize minRows={2} disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
@@ -106,7 +106,7 @@ export function DeviationPage({ userId }: { userId: string }) {
         </Group>
       </Modal>
       <ActionModal opened={acting != null} onClose={() => setActing(null)} status={stored.status} initial={acting ?? stored.status}
-        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(null); notifyOk(status === 'lukket' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
+        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(null); notifyOk(status === 'utbedret' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
     </Screen>
   );
 }
@@ -134,15 +134,15 @@ function ActionModal({ opened, onClose, status, initial, onSave }: {
   useEffect(() => { if (opened) { setComment(''); setNewStatus(initial); setPhotos([]); } }, [opened, initial]);
   const can = comment.trim() !== '' || newStatus !== status || photos.length > 0;
   return (
-    <Modal opened={opened} onClose={onClose} title={newStatus === 'lukket' && status !== 'lukket' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
+    <Modal opened={opened} onClose={onClose} title={newStatus !== 'apen' && status === 'apen' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
       {input}
       <Stack>
-        <Textarea label={newStatus === 'lukket' ? 'Kommentar ved lukking (valgfritt)' : 'Hva er gjort?'} placeholder="F.eks. byttet detektor, testet OK" data-autofocus
+        <Textarea label={newStatus !== 'apen' ? 'Kommentar ved lukking (valgfritt)' : 'Hva er gjort?'} placeholder="F.eks. byttet detektor, testet OK" data-autofocus
           autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" allowDeselect={false} value={newStatus} data={STATUSES.map((s) => ({ value: s.value, label: s.label }))}
           onChange={(v) => v && setNewStatus(v as DeviationStatus)} comboboxProps={{ withinPortal: true }} />
         <Group><Button variant="default" leftSection={<IconCamera size={16} />} onClick={open}>Ta bilde (etter)</Button><Text size="sm">{photos.length} bilde(r)</Text></Group>
-        {newStatus === 'lukket' && <Alert color="green" p="xs">Avviket lukkes når du lagrer.</Alert>}
+        {newStatus !== 'apen' && <Alert color="green" p="xs">Avviket lukkes når du lagrer.</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Avbryt</Button>
           <Button color="dark" disabled={!can} onClick={() => onSave(comment, newStatus !== status ? newStatus : null, photos)}>Lagre</Button>

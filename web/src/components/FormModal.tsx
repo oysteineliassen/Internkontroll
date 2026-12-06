@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { addressPatch, companyPatch } from '../lib/lookup';
 import { LookupInput } from './LookupInput';
+import { useProfiles } from '../lib/queries';
 
 export type Field =
   | { key: string; label: string; type: 'text' | 'textarea'; required?: boolean; placeholder?: string; description?: string }
@@ -12,6 +13,7 @@ export type Field =
   | { key: string; label: string; type: 'date'; required?: boolean; description?: string }
   | { key: string; label: string; type: 'checkbox'; description?: string }
   /** Søk mens man skriver: firma (Brønnøysund) fyller navn/org.nr/fakturaadresse, adresse (Kartverket) fyller adresse/postnr/sted/gnr-bnr. */
+  | { key: string; label: string; type: 'profile'; description?: string; placeholder?: string }
   | { key: string; label: string; type: 'lookup'; lookup: 'company' | 'address'; required?: boolean; description?: string; placeholder?: string };
 
 type Values = Record<string, unknown>;
@@ -29,6 +31,9 @@ export function FormModal({
   submitLabel?: string;
 }) {
   const [values, setValues] = useState<Values>(initial);
+  const profiles = useProfiles();
+  const internal = (profiles.data ?? []).filter((p) => p.active && p.role !== 'utbedrer' && p.user_type !== 'ekstern')
+    .map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,7 +91,10 @@ export function FormModal({
                 ? <LookupInput key={f.key} kind="company" label={f.label} required={f.required} description={f.description} placeholder={f.placeholder}
                     value={(v as string) ?? ''} onChange={(x) => set(f.key, x)} onPick={(c) => setValues((s) => ({ ...s, ...companyPatch(c) }))} />
                 : <LookupInput key={f.key} kind="address" label={f.label} required={f.required} description={f.description} placeholder={f.placeholder}
-                    value={(v as string) ?? ''} onChange={(x) => set(f.key, x)} onPick={(a) => setValues((s) => ({ ...s, ...addressPatch(a, s) }))} />;
+                    value={(v as string) ?? ''} onChange={(x) => setValues((s) => ({ ...s, [f.key]: x, lat: null, lng: null }))} onPick={(a) => setValues((s) => ({ ...s, ...addressPatch(a, s) }))} />;
+            case 'profile':
+              return <Select key={f.key} label={f.label} data={internal} description={f.description} placeholder={f.placeholder}
+                clearable searchable value={(v as string | null) ?? null} onChange={(s) => set(f.key, s)} />;
             case 'checkbox':
               return <Checkbox key={f.key} label={f.label} description={f.description}
                 checked={Boolean(v)} onChange={(e) => set(f.key, e.currentTarget.checked)} />;

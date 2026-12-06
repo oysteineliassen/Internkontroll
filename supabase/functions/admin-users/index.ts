@@ -40,7 +40,8 @@ Deno.serve(async (req) => {
 
   if (body.action === 'create') {
     const email = String(body.email ?? '').trim().toLowerCase();
-    const role = ['admin', 'utbedrer'].includes(body.role) ? body.role : 'tekniker';
+    const role = ['admin', 'utbedrer', 'forvalter'].includes(body.role) ? body.role : 'tekniker';
+    const userType = body.user_type === 'ekstern' ? 'ekstern' : 'intern';
     if (!email.includes('@')) return json({ error: 'Ugyldig e-post' }, 400);
     const password = body.password ? String(body.password) : crypto.randomUUID() + crypto.randomUUID();
     if (password.length < 8) return json({ error: 'Passordet må ha minst 8 tegn' }, 400);
@@ -55,7 +56,7 @@ Deno.serve(async (req) => {
     if (error) return json({ error: error.message.includes('already') ? 'E-posten er allerede registrert' : error.message }, 400);
     // Sørg for profil selv om triggeren skulle mangle
     await admin.from('profiles').upsert({
-      id: data.user.id, email, full_name: body.full_name ?? email, org_id: me.org_id, role, active: true,
+      id: data.user.id, email, full_name: body.full_name ?? email, org_id: me.org_id, role, active: true, user_type: userType,
     });
     return json({ id: data.user.id });
   }

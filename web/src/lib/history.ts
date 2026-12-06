@@ -43,22 +43,22 @@ export function buildHistory({ inspections, deviations, actions, orders }: {
   for (const a of alive(actions)) {
     const d = devById.get(a.deviation_id);
     if (!d) continue;
-    if (a.new_status === 'lukket') closedByAction.add(d.id);
-    const what = a.new_status === 'lukket' ? 'lukket' : a.new_status === 'utbedret' ? 'utbedret' : a.new_status === 'apen' ? 'gjenåpnet' : 'utbedring registrert';
+    if (a.new_status === 'lukket' || a.new_status === 'utbedret') closedByAction.add(d.id);
+    const what = a.new_status === 'lukket' || a.new_status === 'utbedret' ? 'lukket' : a.new_status === 'apen' ? 'gjenåpnet' : 'utbedring registrert';
     ev.push({
-      at: a.performed_at, tone: a.new_status === 'lukket' ? 'lukket' : a.new_status === 'utbedret' ? 'utbedret' : 'merknad',
+      at: a.performed_at, tone: a.new_status === 'lukket' || a.new_status === 'utbedret' ? 'lukket' : 'merknad',
       title: `Avvik ${devNumber(d)} ${what}`, sub: a.comment || d.title, link: { kind: 'deviation', id: d.id },
     });
   }
   // Lukket uten egen utbedringsrad (f.eks. eldre data): bruk closed_at
   for (const d of devById.values()) {
-    if (d.status === 'lukket' && d.closed_at && !closedByAction.has(d.id)) {
+    if (d.status !== 'apen' && d.closed_at && !closedByAction.has(d.id)) {
       ev.push({ at: d.closed_at, tone: 'lukket', title: `Avvik ${devNumber(d)} lukket`, sub: d.title, link: { kind: 'deviation', id: d.id } });
     }
   }
   for (const o of alive(orders)) {
     if (o.created_at) ev.push({ at: o.created_at, tone: 'ordre', title: `Ordre ${orderNumber(o)} opprettet`, sub: o.title, link: { kind: 'order', id: o.id } });
-    if (o.status === 'lukket' && o.closed_at) ev.push({ at: o.closed_at, tone: 'lukket', title: `Ordre ${orderNumber(o)} lukket`, sub: o.closing_comment || o.title, link: { kind: 'order', id: o.id } });
+    if (o.status !== 'apen' && o.closed_at) ev.push({ at: o.closed_at, tone: 'lukket', title: `Ordre ${orderNumber(o)} lukket`, sub: o.closing_comment || o.title, link: { kind: 'order', id: o.id } });
   }
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }

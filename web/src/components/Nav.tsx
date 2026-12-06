@@ -43,7 +43,7 @@ export function useNavCounts() {
   const orderIn = useOrderInScope();
   return useMemo(() => ({
     kontroller: inspections.data?.filter((k) => k.status !== 'fullfort' && inScope(scope, k.installations)).length,
-    avvik: deviations.data?.filter((d) => d.status !== 'lukket' && inScope(scope, d.installations)).length,
+    avvik: deviations.data?.filter((d) => d.status === 'apen' && inScope(scope, d.installations)).length,
     ordre: orders.data?.filter((o) => o.status === 'apen' && orderIn(o)).length,
   }), [inspections.data, deviations.data, orders.data, scope, orderIn]);
 }

@@ -53,10 +53,11 @@ export function statusPatch(
   userId: string,
   now = nowIso(),
 ): Pick<Deviation, 'status' | 'closed_at' | 'closed_by'> {
-  if (newStatus === 'lukket') {
-    return current.status === 'lukket' && current.closed_at
-      ? { status: 'lukket', closed_at: current.closed_at, closed_by: current.closed_by }
-      : { status: 'lukket', closed_at: now, closed_by: userId };
+  // «Lukket» og «Utbedret» er samme status: lukk avvik → utbedret
+  if (newStatus !== 'apen') {
+    return current.status !== 'apen' && current.closed_at
+      ? { status: 'utbedret', closed_at: current.closed_at, closed_by: current.closed_by }
+      : { status: 'utbedret', closed_at: now, closed_by: userId };
   }
   return { status: newStatus, closed_at: null, closed_by: null };
 }

@@ -243,8 +243,8 @@ export async function deleteDeviation(d: Local<Deviation>) {
 }
 
 function withStatusFields(d: Local<Deviation>, now: string): Local<Deviation> {
-  if (d.status === 'lukket' && !d.closed_at) return { ...d, closed_at: now, closed_by: requireUserId() };
-  if (d.status !== 'lukket' && d.closed_at) return { ...d, closed_at: null, closed_by: null };
+  if (d.status !== 'apen' && !d.closed_at) return { ...d, closed_at: now, closed_by: requireUserId() };
+  if (d.status === 'apen' && d.closed_at) return { ...d, closed_at: null, closed_by: null };
   return d;
 }
 
@@ -429,15 +429,15 @@ export async function createDeviationFromRow(formId: string, rowId: string): Pro
 export async function closeWorkOrder(order: Local<WorkOrder>, comment: string, closeDeviations: boolean) {
   const userId = requireUserId();
   const devs = ((await db().t('deviations').where('work_order_id').equals(order.id).toArray()) as unknown as Local<Deviation>[])
-    .filter((d) => d.deleted_at == null && d.status !== 'lukket');
+    .filter((d) => d.deleted_at == null && d.status === 'apen');
   await write(async (now) => {
     if (closeDeviations) {
       for (const d of devs) {
         await save('deviation_actions', {
           id: newId(), org_id: d.org_id, deviation_id: d.id, performed_by: userId, performed_at: now,
-          comment: comment.trim() || `Lukket med ordre O-${order.number ?? ''}`, new_status: 'lukket', created_at: now,
+          comment: comment.trim() || `Lukket med ordre O-${order.number ?? ''}`, new_status: 'utbedret', created_at: now,
         }, now);
-        await save('deviations', { ...d, status: 'lukket', closed_at: now, closed_by: userId }, now);
+        await save('deviations', { ...d, status: 'utbedret', closed_at: now, closed_by: userId }, now);
       }
     }
     await save('work_orders', { ...order, status: 'lukket', closing_comment: comment.trim() || null, closed_at: now, closed_by: userId }, now);

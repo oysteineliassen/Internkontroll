@@ -7,11 +7,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IntervalInput } from '../components/IntervalInput';
 import { NewInstallationCard } from '../components/NewInstallation';
-import { InspectionStatusBadge, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
+import { InspectionStatusBadge, inspectionEdge, inspectionRowBg, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useDeviations } from './Deviations';
 
 /** Fargestripe per status: grå = planlagt, rød = pågår, grønn = fullført. */
-const STRIPE: Record<string, string> = { planlagt: '#8D99AE', utkast: '#EB1846', fullfort: '#2E7D32' };
 import { useMe } from '../lib/auth';
 import { createPlannedInspection } from '../lib/inspections';
 import { addInitialForms } from '../lib/forms';
@@ -85,8 +84,8 @@ export function InspectionsPage() {
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (
-                  <Table.Tr key={k.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td style={{ borderLeft: `4px solid ${STRIPE[k.status] ?? '#8D99AE'}`, maxWidth: 300 }}>
+                  <Table.Tr key={k.id} style={{ cursor: 'pointer', background: inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                    <Table.Td style={{ borderLeft: inspectionEdge(k.status), maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
                       <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}{k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : ''}</Text>
                     </Table.Td>
@@ -151,7 +150,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
   const tplData = inst && otherTpl.length
     ? [...(tplOptions.length ? [{ group: `Maler for ${disciplineLabel(inst.discipline).toLowerCase()}`, items: tplOptions }] : []), { group: 'Andre maler', items: otherTpl }]
     : tplOptions;
-  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const tasks = (schedule.data ?? []).filter((t) => t.installation_id === v.installation_id && t.active)
     .map((t) => ({ value: t.id, label: `${t.title} (forfall ${fmtDate(t.next_due)})` }));
 

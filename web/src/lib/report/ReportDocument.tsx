@@ -681,7 +681,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
       {/* 4. Ansvarlig, frist og status */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6, paddingTop: 5, borderTopWidth: 0.5, borderTopColor: C.line }}>
         <Field k="Ansvarlig" v={dev.responsibleName ?? dev.responsible_text} />
-        <Field k="Utbedres innen" v={d(dev.due_date)} warn={dev.kind === 'avvik' && dev.status !== 'lukket'} />
+        <Field k="Utbedres innen" v={d(dev.due_date)} warn={dev.kind === 'avvik' && dev.status === 'apen'} />
         <Field k="Status" v={statusLabel(dev.status) + (dev.closed_at ? ` ${d(dev.closed_at)}` : '')} />
         <Field k="Registrert" v={d(dev.created_at)} />
         {dev.cost_estimate != null && <Field k="Prisoverslag" v={fmtMoney(dev.cost_estimate)} />}

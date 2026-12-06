@@ -22,8 +22,8 @@ describe('oppslag (Brønnøysund og Kartverket)', () => {
 
   it('adresse: gnr/bnr og navn på bygg når det mangler', () => {
     const a = mapAddress({ adressetekst: 'Vardevegen Syd 9', postnummer: '4700', poststed: 'VENNESLA', kommunenavn: 'VENNESLA', gardsnummer: 6, bruksnummer: 745 });
-    expect(a).toEqual({ address: 'Vardevegen Syd 9', postalCode: '4700', city: 'Vennesla', municipality: 'Vennesla', gnrBnr: '6/745' });
-    expect(addressPatch(a, { name: '' })).toEqual({ address: 'Vardevegen Syd 9', postal_code: '4700', city: 'Vennesla', gnr_bnr: '6/745', name: 'Vardevegen Syd 9' });
+    expect(a).toEqual({ address: 'Vardevegen Syd 9', postalCode: '4700', city: 'Vennesla', municipality: 'Vennesla', gnrBnr: '6/745', lat: null, lng: null });
+    expect(addressPatch(a, { name: '' })).toEqual({ address: 'Vardevegen Syd 9', postal_code: '4700', city: 'Vennesla', gnr_bnr: '6/745', name: 'Vardevegen Syd 9', lat: null, lng: null });
     expect(addressPatch(a, { name: 'Blokk A' })).not.toHaveProperty('name');
   });
 

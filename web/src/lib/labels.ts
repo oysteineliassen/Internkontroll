@@ -33,11 +33,13 @@ export const disciplineLabel = (d: string) => DISCIPLINES.find((x) => x.value ==
 
 export const STATUSES: { value: DeviationStatus; label: string; color: string }[] = [
   { value: 'apen', label: 'Åpen', color: 'red' },
-  { value: 'utbedret', label: 'Utbedret', color: 'yellow' },
-  { value: 'lukket', label: 'Lukket', color: 'green' },
+  { value: 'utbedret', label: 'Utbedret', color: 'green' },
 ];
-export const statusLabel = (s: string) => STATUSES.find((x) => x.value === s)?.label ?? s;
-export const statusColor = (s: string) => STATUSES.find((x) => x.value === s)?.color ?? 'gray';
+/** «Lukket» (eldre data) vises som Utbedret – samme status. */
+const normStatus = (s: string) => (s === 'lukket' ? 'utbedret' : s);
+export const statusLabel = (s: string) => STATUSES.find((x) => x.value === normStatus(s))?.label ?? s;
+export const statusColor = (s: string) => STATUSES.find((x) => x.value === normStatus(s))?.color ?? 'gray';
+export const isClosedDev = (d: { status: string }) => d.status !== 'apen';
 
 /** Grad for avvik: 3 = haster (mest alvorlig) … 1 = bør utbedres. null = «Annet» (ikke gradert). */
 export const SEVERITIES = [
@@ -172,9 +174,11 @@ export const RESULTS: Record<ResultValue, { label: string; color: string }> = {
 export const ROLES: { value: Role; label: string }[] = [
   { value: 'admin', label: 'Admin' },
   { value: 'tekniker', label: 'Tekniker' },
-  { value: 'utbedrer', label: 'Utbedrer (bare egne ordre, i appen)' },
+  { value: 'utbedrer', label: 'Utbedrer (egne ordre, i appen)' },
+  { value: 'forvalter', label: 'Forvalter (følge opp avvik og ordre)' },
 ];
-export const roleLabel = (r: string) => ({ admin: 'Admin', tekniker: 'Tekniker', utbedrer: 'Utbedrer', kunde: 'Kunde' } as Record<string, string>)[r] ?? r;
+export const roleLabel = (r: string) => ({ admin: 'Admin', tekniker: 'Tekniker', utbedrer: 'Utbedrer', forvalter: 'Forvalter', kunde: 'Forvalter' } as Record<string, string>)[r] ?? r;
+export const USER_TYPES = [{ value: 'intern', label: 'Intern' }, { value: 'ekstern', label: 'Ekstern' }];
 
 export const MEASUREMENT_TYPES = [
   { value: 'none', label: 'Ingen måling' },
@@ -189,7 +193,7 @@ export const fmtMoney = (n: number | null | undefined) =>
 
 /** Avvik med frist passert og ikke lukket. */
 export function isOverdue(d: Pick<Deviation, 'due_date' | 'status'>, today = dayjs().format('YYYY-MM-DD')): boolean {
-  return d.status !== 'lukket' && d.due_date != null && d.due_date < today;
+  return d.status === 'apen' && d.due_date != null && d.due_date < today;
 }
 
 /** Forfallsstatus for årshjul. */

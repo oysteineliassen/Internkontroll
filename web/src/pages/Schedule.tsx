@@ -49,7 +49,7 @@ export function ScheduleTaskModal({ task, fixedInstallation, onClose }: {
     { key: 'next_due', label: 'Neste forfall', type: 'date', required: true,
       description: 'Når en kontroll knyttet til oppgaven fullføres, skrives forfallet fram med ett intervall.' },
     { key: 'assigned_to', label: 'Ansvarlig', type: 'select', clearable: true,
-      options: (profiles.data ?? []).filter((p) => p.active && p.role !== 'kunde').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id })) },
+      options: (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id })) },
     { key: 'active', label: 'Aktiv', type: 'checkbox' },
   ];
 

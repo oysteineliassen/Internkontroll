@@ -231,7 +231,7 @@ function MeasuresList({ orders, deviations, empty, onOrder, onDeviation }: {
               {(o.customer || o.building) && <Text size="sm" c="dimmed" truncate>{[o.customer?.name, o.building?.name].filter(Boolean).join(' · ')}</Text>}
               <Group gap={6} mt={6}>
                 <Pill>O-{o.order.number ?? 'ny'}</Pill>
-                {o.order.status === 'lukket' ? <Pill>Lukket</Pill> : <Pill color={C.avvik} bg="#FDECEC">{o.open} av {o.total} åpne</Pill>}
+                {o.order.status !== 'apen' ? <Pill>Lukket</Pill> : <Pill color={C.avvik} bg="#FDECEC">{o.open} av {o.total} åpne</Pill>}
                 {o.order.due_date && <Pill>Frist {fmtDate(o.order.due_date)}</Pill>}
               </Group>
             </Box>

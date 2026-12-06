@@ -6,7 +6,7 @@ import { controlNumber, dueState, isOverdue } from '../labels';
 describe('statusPatch', () => {
   const open = { status: 'apen' as const, closed_at: null, closed_by: null };
   it('lukking setter closed_at og closed_by', () => {
-    expect(statusPatch(open, 'lukket', 'u1', '2026-11-29T10:00:00Z')).toEqual({ status: 'lukket', closed_at: '2026-11-29T10:00:00Z', closed_by: 'u1' });
+    expect(statusPatch(open, 'lukket', 'u1', '2026-11-29T10:00:00Z')).toEqual({ status: 'utbedret', closed_at: '2026-11-29T10:00:00Z', closed_by: 'u1' });
   });
   it('gjenåpning fjerner closed_at', () => {
     const closed = { status: 'lukket' as const, closed_at: '2026-01-01T00:00:00Z', closed_by: 'u0' };

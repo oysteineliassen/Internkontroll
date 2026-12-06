@@ -39,7 +39,7 @@ export function App() {
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!session) return <LoginPage />;
 
-  if (!profile || !profile.org_id || !['admin', 'tekniker'].includes(profile.role) || !profile.active) {
+  if (!profile || !profile.org_id || !['admin', 'tekniker', 'forvalter'].includes(profile.role) || !profile.active) {
     return (
       <Center h="100vh" p="md">
         <Alert color="orange" title="Ingen tilgang" maw={480}>

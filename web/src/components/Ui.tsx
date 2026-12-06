@@ -80,9 +80,19 @@ export function PhotoGrid({ photos, empty = 'Ingen bilder' }: { photos: Attachme
   );
 }
 
+/** Fylt statusmerke – lett å se om kontrollen er ferdig. */
 export const InspectionStatusBadge = ({ status }: { status: string }) => (
-  <Badge color={INSPECTION_STATUS[status]?.color ?? 'gray'} variant="light" styles={NO_TRUNCATE}>{INSPECTION_STATUS[status]?.label ?? status}</Badge>
+  <Badge color={INSPECTION_STATUS[status]?.color ?? 'gray'} variant="filled" styles={NO_TRUNCATE}>{INSPECTION_STATUS[status]?.label ?? status}</Badge>
 );
+
+/** Farger per kontrollstatus: tydelig kant + svak tone over hele raden. */
+const ROW_TONE: Record<string, { edge: string; bg: string }> = {
+  fullfort: { edge: '#2E7D32', bg: 'rgba(46, 125, 50, 0.07)' },
+  utkast: { edge: '#EF6C00', bg: 'rgba(239, 108, 0, 0.06)' },
+  planlagt: { edge: '#1E63C4', bg: 'rgba(30, 99, 196, 0.05)' },
+};
+export const inspectionRowBg = (status: string) => ROW_TONE[status]?.bg;
+export const inspectionEdge = (status: string) => `6px solid ${ROW_TONE[status]?.edge ?? '#8D99AE'}`;
 
 /** Kunde på første linje, «bygg › anlegg» dempet under – brekker pent i smale kolonner. */
 export function PlaceText({ place, withInstallation = true }: { place: InstallationWithPlace | null | undefined; withInstallation?: boolean }) {

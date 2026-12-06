@@ -45,3 +45,15 @@ export const profileName = (profiles: Profile[] | undefined, id: string | null |
   const p = profiles?.find((x) => x.id === id);
   return p?.full_name || p?.email || 'Ukjent';
 };
+
+/** Bygg der innlogget bruker er kundeansvarlig (byggets ansvarlige, ellers kundens). */
+export function useMyBuildingIds(userId: string) {
+  const customers = useCustomers();
+  const bs = useQuery({
+    queryKey: ['buildings', 'am'],
+    queryFn: () => q<{ id: string; name: string; customer_id: string; account_manager_id: string | null }[]>(
+      supabase.from('buildings').select('id, name, customer_id, account_manager_id').is('deleted_at', null)),
+  });
+  const cAm = new Map((customers.data ?? []).map((c) => [c.id, c.account_manager_id ?? null]));
+  return new Set((bs.data ?? []).filter((b) => (b.account_manager_id ?? cAm.get(b.customer_id)) === userId).map((b) => b.id));
+}

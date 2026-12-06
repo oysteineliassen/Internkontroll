@@ -118,11 +118,11 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
   const duringThis = (x: Deviation) => x.inspection_id === inspectionId
     || (x.inspection_id == null && begin !== '' && (x.created_at ?? '') >= begin && (x.created_at ?? '') <= end);
   const thisDevs = devs.filter(duringThis);
-  const previous = devs.filter((x) => !duringThis(x) && x.status !== 'lukket'
+  const previous = devs.filter((x) => !duringThis(x) && x.status === 'apen'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));
   // Utbedret siden forrige kontroll: lukket etter at forrige fullførte kontroll på anlegget ble avsluttet
   const prevDone = await src.lastCompleted(inst.id, inspectionId);
-  const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status === 'lukket' && x.closed_at
+  const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status !== 'apen' && x.closed_at
     && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
   const reportDevs = [...thisDevs, ...previous, ...closedSince];
   // «Ikke kontrollert» ved forrige kontroll
