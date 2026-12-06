@@ -53,7 +53,7 @@ export function infoText(p: { full_name?: string | null; email?: string | null }
     '',
     `Brukernavn: ${p.email ?? ''}`,
     ...(how.link
-      ? ['', 'Velg ditt eget passord her (lenken virker én gang og bare en begrenset tid):', how.link,
+      ? ['', 'Velg ditt eget passord her (lenken virker én gang og utløper etter 24 timer):', how.link,
          '', 'Etterpå logger du inn med e-postadressen og passordet du valgte.']
       : ['Midlertidig passord: ' + (how.password ?? ''), '', 'Logg inn med e-postadressen og passordet over.']),
     '',
@@ -92,7 +92,7 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
           <SegmentedControl value={mode} onChange={(v) => setMode(v as 'lenke' | 'passord')} data={[
             { value: 'lenke', label: 'Lenke for å velge passord (anbefalt)' }, { value: 'passord', label: 'Midlertidig passord' }]} />
           {mode === 'lenke'
-            ? <Text size="xs" c="dimmed">Lenken virker én gang og utløper etter tiden som er satt i Supabase (standard 1 time, kan økes til 24 timer under Authentication → Providers → Email). Ingen e-post sendes.</Text>
+            ? <Text size="xs" c="dimmed">Lenken virker én gang og utløper etter 24 timer. Ingen e-post sendes.</Text>
             : <PasswordInput label="Midlertidig passord" description="Minst 8 tegn. Erstatter brukerens nåværende passord." value={password} onChange={(e) => setPassword(e.currentTarget.value)} />}
           <Group justify="flex-end"><Button variant="default" onClick={close}>Avbryt</Button><Button loading={busy} onClick={make}>Lag tekst</Button></Group>
         </>) : (<>
