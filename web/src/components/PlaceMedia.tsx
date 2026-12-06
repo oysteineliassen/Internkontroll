@@ -66,7 +66,7 @@ export function MediaOrMap({ media, points, mediaLabel, w = 260, h = 150, dark }
   const [mode, setMode] = useState<'media' | 'map'>('media');
   const canMap = (points?.length ?? 0) > 0;
   return (
-    <Stack gap={6} w={w} onClick={(e) => { if ((e.target as HTMLElement).closest('.mantine-SegmentedControl-root')) e.stopPropagation(); }}>
+    <Stack gap={6} w={w} maw="100%" style={{ position: 'relative' }} onClick={(e) => { if ((e.target as HTMLElement).closest('.mantine-SegmentedControl-root')) e.stopPropagation(); }}>
       {mode === 'map' && canMap ? <MapView points={points!} w={w} h={h} /> : media}
       {canMap && (
         <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as 'media' | 'map')}

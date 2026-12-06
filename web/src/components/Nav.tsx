@@ -76,11 +76,11 @@ export function AdminMenu({ isAdmin }: { isAdmin: boolean }) {
 }
 
 /** Fane i toppmenyen med antall. */
-export function NavTab({ to, label, count, active }: { to: string; label: string; count?: number; active: boolean }) {
+export function NavTab({ to, label, count, active, h = 56 }: { to: string; label: string; count?: number; active: boolean; h?: number }) {
   return (
     <UnstyledButton component={Link} to={to} px={12}
       style={{
-        height: 56, display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 14,
+        height: h, display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', fontSize: 14,
         color: active ? 'white' : BRAND.dim, fontWeight: active ? 600 : 500, borderBottom: `3px solid ${active ? 'white' : 'transparent'}`, boxSizing: 'border-box',
       }}>
       {label}

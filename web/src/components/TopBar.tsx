@@ -1,5 +1,5 @@
 import {
-  Avatar, Button, Group, Kbd, Menu, Modal, Select, Stack, Text, TextInput, UnstyledButton,
+  ActionIcon, Avatar, Box, Button, Group, Kbd, Menu, Modal, Select, Stack, Text, TextInput, UnstyledButton,
 } from '@mantine/core';
 import { Spotlight, spotlight, type SpotlightActionGroupData } from '@mantine/spotlight';
 import {
@@ -70,7 +70,12 @@ export function NewMenu() {
   return (
     <>
       <Menu position="bottom-end" withinPortal>
-        <Menu.Target><Button color="white" c="#2B2D42" leftSection={<IconPlus size={16} />}>Ny</Button></Menu.Target>
+        <Menu.Target>
+          <Box>
+            <Button color="white" c="#2B2D42" leftSection={<IconPlus size={16} />} visibleFrom="sm">Ny</Button>
+            <ActionIcon color="white" c="#2B2D42" variant="filled" size="lg" hiddenFrom="sm" aria-label="Ny"><IconPlus size={18} /></ActionIcon>
+          </Box>
+        </Menu.Target>
         <Menu.Dropdown>
           {!forvalter && <Menu.Item leftSection={<IconClipboardCheck size={16} />} onClick={() => setPlan(true)}>Ny kontroll</Menu.Item>}
           {!forvalter && <Menu.Item leftSection={<IconAlertTriangle size={16} />} onClick={() => setDev(true)}>Nytt avvik</Menu.Item>}

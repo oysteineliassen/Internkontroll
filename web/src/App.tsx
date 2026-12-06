@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, AppShell, Burger, Button, Center, Group, Loader, ScrollArea, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, AppShell, Box, Burger, Button, Center, Group, Loader, ScrollArea, Title, Tooltip } from '@mantine/core';
 import { spotlight } from '@mantine/spotlight';
 import { NewMenu, QuickSearch, SearchButton, UserMenu } from './components/TopBar';
 import { useDisclosure } from '@mantine/hooks';
@@ -66,14 +66,14 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
   const isActive = (to: string, exact?: boolean) => (exact ? location.pathname === to : location.pathname.startsWith(to));
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened, desktop: treeHidden } }} padding="lg"
+    <AppShell header={{ height: { base: 100, sm: 56 } }} navbar={{ width: 270, breakpoint: 'sm', collapsed: { mobile: !opened, desktop: treeHidden } }} padding="lg"
       styles={{
         main: { background: 'var(--ik-page)' },
         header: { background: BRAND.navy, borderBottom: 'none' },
         navbar: { background: 'var(--mantine-color-body)' },
       }}>
       <AppShell.Header>
-        <Group h="100%" px="md" gap="lg" wrap="nowrap">
+        <Group h={56} px={{ base: 'xs', sm: 'md' }} gap="sm" wrap="nowrap">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="white" aria-label="Vis kundeliste" />
           <Tooltip label={treeHidden ? 'Vis kundetreet' : 'Skjul kundetreet'}>
             <ActionIcon variant="subtle" color="gray" size="lg" visibleFrom="sm" onClick={toggleTree} aria-label={treeHidden ? 'Vis kundetreet' : 'Skjul kundetreet'}>
@@ -82,9 +82,9 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           </Tooltip>
           <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
             <img src={`${import.meta.env.BASE_URL}logo-q.png`} alt="" width={26} height={26} style={{ borderRadius: 4, display: 'block' }} />
-            <Title order={4} c="white" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
+            <Title order={4} c="white" visibleFrom="xs" style={{ whiteSpace: 'nowrap', letterSpacing: -0.3 }}>Internkontroll</Title>
           </Link>
-          <ScrollArea type="never" style={{ flex: 1 }}>
+          <ScrollArea type="never" style={{ flex: 1 }} visibleFrom="sm">
             <Group gap={2} wrap="nowrap" h={56}>
               {NAV.map((n) => (
                 <NavTab key={n.to} to={n.to} label={n.label} active={isActive(n.to, 'exact' in n ? n.exact : false)}
@@ -92,7 +92,8 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
               ))}
             </Group>
           </ScrollArea>
-          <Group gap="sm" wrap="nowrap">
+          <Box hiddenFrom="sm" style={{ flex: 1 }} />
+          <Group gap={6} wrap="nowrap">
             <SearchButton />
             <ActionIcon variant="subtle" color="gray" hiddenFrom="sm" onClick={() => spotlight.open()} aria-label="Søk">
               <IconSearch size={18} color="white" />
@@ -102,6 +103,14 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
             <UserMenu />
           </Group>
         </Group>
+        <ScrollArea type="never" hiddenFrom="sm" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          <Group gap={0} wrap="nowrap" h={44} px="xs">
+              {NAV.map((n) => (
+                <NavTab key={n.to} to={n.to} label={n.label} active={isActive(n.to, 'exact' in n ? n.exact : false)}
+                  count={n.count ? counts[n.count] : undefined} h={44} />
+              ))}
+          </Group>
+        </ScrollArea>
       </AppShell.Header>
       <QuickSearch />
       <DesktopUpdateBanner />
