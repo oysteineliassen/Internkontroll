@@ -3,6 +3,7 @@ import { IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
+import { LookupInput } from '../components/LookupInput';
 import { useMe } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { q } from '../lib/queries';
@@ -49,7 +50,9 @@ export function CompanyPage() {
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Card withBorder>
             <Stack gap="sm">
-              <TextInput label="Firmanavn" required value={form.name ?? ''} onChange={(e) => set('name', e.currentTarget.value)} />
+              <LookupInput kind="company" label="Firmanavn" required value={form.name ?? ''} onChange={(v) => set('name', v)}
+                description="Skriv navn eller org.nr for å hente fra Brønnøysundregistrene"
+                onPick={(c) => setForm((f) => f && ({ ...f, name: c.name, org_no: c.orgNo, address: [c.address, [c.postalCode, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') }))} />
               <TextInput label="Org.nr" value={form.org_no ?? ''} onChange={(e) => set('org_no', e.currentTarget.value)} />
               <TextInput label="Adresse" value={form.address ?? ''} onChange={(e) => set('address', e.currentTarget.value)} />
               <Group grow>

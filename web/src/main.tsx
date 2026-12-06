@@ -49,7 +49,8 @@ registerSW({
   onRegisteredSW: (_url, reg) => { if (reg) setInterval(() => { void reg.update(); }, 60 * 60 * 1000); },
 });
 
-const isMobileHash = () => window.location.hash.startsWith('#/m');
+// #/m og #/m/… er mobilappen – men ikke #/maler, #/mine osv.
+const isMobileHash = () => /^#\/m(\/|\?|$)/.test(window.location.hash);
 
 /** Mobilappen (#/m) virker uten nett og har egen innlogging; resten er nettsiden. */
 function Root({ desktop }: { desktop: React.ReactNode }) {

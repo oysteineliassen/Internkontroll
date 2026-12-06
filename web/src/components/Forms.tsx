@@ -221,7 +221,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
       )}
 
       {form.kind === 'checklist' && (
-        <Table>
+        <Table.ScrollContainer minWidth={480}><Table>
           <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={130}>Svar</Table.Th><Table.Th w={260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {(form.definition.items ?? []).map((it) => {
@@ -238,7 +238,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
               );
             })}
           </Table.Tbody>
-        </Table>
+        </Table></Table.ScrollContainer>
       )}
 
       {photoRow && (
@@ -355,7 +355,7 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
         </Group>
       </Group>
 
-      <Table highlightOnHover>
+      <Table.ScrollContainer minWidth={600}><Table highlightOnHover>
         <Table.Tbody>
           {(forms.data ?? []).map((f) => (
             <Table.Tr key={f.id}>
@@ -400,7 +400,7 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
             <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen vedlegg. Bruk «Legg til vedlegg» eller «Kopier fra forrige kontroll».</Text></Table.Td></Table.Tr>
           )}
         </Table.Tbody>
-      </Table>
+      </Table></Table.ScrollContainer>
       {open && <FormEditor form={open} inspection={inspection} onClose={() => setOpen(null)} />}
     </Card>
   );

@@ -338,7 +338,7 @@ function RecentInspections() {
     <>
       <Title order={4} mb="xs">Siste kontroller</Title>
       <Paper withBorder mb="lg" style={{ overflow: 'hidden' }}>
-        <Table highlightOnHover verticalSpacing={6}>
+        <Table.ScrollContainer minWidth={600}><Table highlightOnHover verticalSpacing={6}>
           <Table.Thead><Table.Tr><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th><Table.Th>Dato</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Utført av</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {rows.map((k) => (
@@ -354,7 +354,7 @@ function RecentInspections() {
               </Table.Tr>
             ))}
           </Table.Tbody>
-        </Table>
+        </Table></Table.ScrollContainer>
       </Paper>
     </>
   );

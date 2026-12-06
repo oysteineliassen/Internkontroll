@@ -138,7 +138,7 @@ export function RolesHelp({ small }: { small?: boolean } = {}) {
         <IconHelpCircle size={small ? 16 : 22} />
       </ActionIcon>
       <Modal opened={open} onClose={() => setOpen(false)} size="lg" title={<Title order={4}>Brukernivåer og tilgang</Title>}>
-        <Table verticalSpacing="sm">
+        <Table.ScrollContainer minWidth={600}><Table verticalSpacing="sm">
           <Table.Tbody>
             {LEVELS.map(([name, who, can]) => (
               <Table.Tr key={name}>
@@ -147,7 +147,7 @@ export function RolesHelp({ small }: { small?: boolean } = {}) {
               </Table.Tr>
             ))}
           </Table.Tbody>
-        </Table>
+        </Table></Table.ScrollContainer>
         <Stack gap={4} mt="sm">
           <Text size="sm" fw={600}>Tilgang</Text>
           <Text size="sm">Alle unntatt admin starter uten tilgang. Under «Tilgang» krysser du av «Tilgang til alle kunder», eller legger til kunder én og én – med alle kundens bygg eller bare utvalgte bygg.</Text>

@@ -45,7 +45,7 @@ export function FormTemplatesTab() {
       <Alert color="yellow" mb="md">Startmalene for vedlegg er et utgangspunkt og må kvalitetssikres (felt, kolonner og valglister).</Alert>
       {templates.isLoading ? <Loading what="vedleggsmaler" /> : (
         <Card withBorder p={0}>
-          <Table highlightOnHover>
+          <Table.ScrollContainer minWidth={760}><Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Type</Table.Th><Table.Th>Fag</Table.Th><Table.Th>Automatisk</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {(templates.data ?? []).map((t) => (
@@ -70,7 +70,7 @@ export function FormTemplatesTab() {
                 </Table.Tr>
               ))}
             </Table.Tbody>
-          </Table>
+          </Table></Table.ScrollContainer>
         </Card>
       )}
       <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny vedleggsmal"
@@ -166,7 +166,7 @@ export function FormTemplateDetailPage() {
 
       {draft.kind !== 'checklist' ? (
         <Card withBorder p={0}>
-          <Table>
+          <Table.ScrollContainer minWidth={760}><Table>
             <Table.Thead><Table.Tr>
               <Table.Th>{isTable ? 'Kolonne' : 'Felt'}</Table.Th><Table.Th w={150}>Type</Table.Th><Table.Th w={110}>Enhet</Table.Th>
               <Table.Th>Valg (kommaseparert, for valgliste)</Table.Th><Table.Th w={110} />
@@ -196,14 +196,14 @@ export function FormTemplateDetailPage() {
                 );
               })}
             </Table.Tbody>
-          </Table>
+          </Table></Table.ScrollContainer>
           {!ro && <Button m="sm" size="xs" variant="light" leftSection={<IconPlus size={14} />}
             onClick={() => setFields([...fieldList, { key: '', label: '', type: 'text' }])}>{isTable ? 'Ny kolonne' : 'Nytt felt'}</Button>}
           {isTable && <Text size="xs" c="dimmed" px="sm" pb="sm">Hver rad får i tillegg «Status» (OK/Avvik/IA) og kan kobles til et avvik.</Text>}
         </Card>
       ) : (
         <Card withBorder p={0}>
-          <Table>
+          <Table.ScrollContainer minWidth={760}><Table>
             <Table.Thead><Table.Tr><Table.Th>Spørsmål (besvares med Ja/Nei + kommentar)</Table.Th><Table.Th w={110} /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {items.map((it, i) => (
@@ -221,7 +221,7 @@ export function FormTemplateDetailPage() {
                 </Table.Tr>
               ))}
             </Table.Tbody>
-          </Table>
+          </Table></Table.ScrollContainer>
           {!ro && <Button m="sm" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setItems([...items, { key: '', text: '' }])}>Nytt spørsmål</Button>}
         </Card>
       )}
