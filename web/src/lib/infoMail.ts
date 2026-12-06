@@ -25,3 +25,29 @@ export function infoMailHtml(o: { email: string; firm: string; site: string; lin
   h = h.replace(/<!--[\s\S]*?-->/g, '');
   return h;
 }
+
+/** Base64 for UTF-8-tekst, delt i linjer på 76 tegn (MIME). */
+function b64(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/.{76}/g, '$&\r\n');
+}
+
+/**
+ * Utkast-e-post (.eml) med mottaker, emne og HTML. «X-Unsent: 1» gjør at Outlook åpner den som ny e-post
+ * som kan sendes – Outlook viser da HTML-en selv i stedet for å gå via utklippstavla (som mister formatering).
+ */
+export function infoMailEml(o: { to: string; subject: string; html: string; text: string }): Blob {
+  const boundary = 'ik-' + Math.random().toString(36).slice(2);
+  const subj = `=?UTF-8?B?${b64(o.subject).replace(/\r\n/g, '')}?=`;
+  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;">${o.html}</body></html>`;
+  const eml = [
+    `To: ${o.to}`, `Subject: ${subj}`, 'X-Unsent: 1', 'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+    `--${boundary}`, 'Content-Type: text/plain; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(o.text), '',
+    `--${boundary}`, 'Content-Type: text/html; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', b64(doc), '',
+    `--${boundary}--`, '',
+  ].join('\r\n');
+  return new Blob([eml], { type: 'message/rfc822' });
+}

@@ -1,6 +1,6 @@
 import { Alert, Badge, Box, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { IconCopy, IconMail, IconPlus } from '@tabler/icons-react';
+import { IconCopy, IconMail, IconMailForward, IconPlus } from '@tabler/icons-react';
 import { useState } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
@@ -9,7 +9,7 @@ import { blanksToNull, updateRow } from '../lib/db';
 import { ROLES, USER_TYPES, roleLabel } from '../lib/labels';
 import { AccessModal, RolesHelp, accessSummary, useUserAccess } from '../components/UserAccess';
 import { sendPasswordEmail, siteUrl } from '../lib/passwordEmail';
-import { infoMailHtml } from '../lib/infoMail';
+import { infoMailEml, infoMailHtml } from '../lib/infoMail';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -99,6 +99,15 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
       }
     } catch { notifyError(new Error('Kunne ikke kopiere automatisk – merk innholdet og kopier med Ctrl+C')); }
   }
+  function openAsMail() {
+    const blob = infoMailEml({ to: user?.email ?? '', subject: 'Internkontroll – velg passord', html, text });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Internkontroll-velg-passord.eml';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    notifyOk('E-posten er lastet ned – åpne fila, så åpnes den i Outlook klar til å sendes');
+  }
   return (
     <Modal opened={user != null} onClose={close} size={text ? 720 : 'lg'} title={`Info-tekst til ${user?.full_name ?? user?.email ?? ''}`}>
       <Stack>
@@ -118,8 +127,10 @@ function InfoTextModal({ user, onClose }: { user: Profile | null; onClose: () =>
                 dangerouslySetInnerHTML={{ __html: html }} />
             : <Textarea value={text} onChange={(e) => setText(e.currentTarget.value)} autosize minRows={12} styles={{ input: { fontSize: 13 } }} />}
           <Group justify="space-between">
-            <Text size="xs" c="dimmed">{format === 'epost' ? 'Lim inn i en ny e-post – emne f.eks. «Internkontroll – velg passord».' : 'Teksten kan rettes før du kopierer.'}</Text>
-            <Group><Button variant="default" onClick={close}>Lukk</Button><Button leftSection={<IconCopy size={16} />} onClick={copy}>Kopier</Button></Group>
+            <Text size="xs" c="dimmed">{format === 'epost' ? 'Best i Outlook: «Åpne som e-post» (mottaker og emne fylles ut). «Kopier» kan miste noe formatering.' : 'Teksten kan rettes før du kopierer.'}</Text>
+            <Group gap="xs"><Button variant="default" onClick={close}>Lukk</Button>
+              {format === 'epost' && <Button variant="default" leftSection={<IconMailForward size={16} />} onClick={openAsMail}>Åpne som e-post</Button>}
+              <Button leftSection={<IconCopy size={16} />} onClick={copy}>Kopier</Button></Group>
           </Group>
         </>)}
       </Stack>
