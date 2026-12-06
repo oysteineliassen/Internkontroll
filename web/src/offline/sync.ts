@@ -4,12 +4,14 @@ import { SyncEngine, type SyncReport } from './engine';
 import { localDb, SYNC_TABLES } from './localdb';
 import { SupabaseFiles, SupabaseRemote } from './remote';
 import { buildDownloadFilter } from './downloads';
-import { currentUser } from './repo';
+import { currentUser, onAfterWrite } from './repo';
 import type { AttachmentRow } from './localdb';
 
 /*
  * Kjører synk for mobilappen og holder status for skjermene (kjører nå, utløpt innlogging).
- * Synk skjer KUN når brukeren trykker «Synkroniser».
+ * Full synk (sende + hente + rydde) skjer når brukeren trykker «Synkroniser».
+ * Lokale endringer SENDES i tillegg automatisk i bakgrunnen kort tid etter lagring og når
+ * appen åpnes – så usynkede avvik ikke blir liggende på telefonen. Henting skjer ikke automatisk.
  */
 
 interface State { running: boolean; authProblem: boolean; last: SyncReport | null }
@@ -23,11 +25,64 @@ export function useSyncState(): State {
 
 let engine: SyncEngine | null = null;
 
-export async function syncNow(): Promise<SyncReport> {
+function getEngine(): SyncEngine {
   // Bare bilder fra egne kontroller, avvik og ordre lastes ned (sparer nedlasting og plass).
   engine ??= new SyncEngine(localDb(), new SupabaseRemote(supabase), new SupabaseFiles(supabase), SYNC_TABLES, Date.now, {
     downloadFilter: () => buildDownloadFilter(localDb(), currentUser()),
   });
+  return engine;
+}
+
+/** Husk (utenfor IndexedDB) at telefonen har hatt data, så vi kan oppdage om lagringen er tømt. */
+const MARK = 'ik.local.synced';
+export function markSynced(userId: string) { try { localStorage.setItem(MARK, userId); } catch { /* privat modus */ } }
+export async function localDataLost(userId: string): Promise<boolean> {
+  try {
+    if (localStorage.getItem(MARK) !== userId) return false;
+    return (await localDb().getMeta<string>('owner')) == null;
+  } catch { return false; }
+}
+
+// ---------------------------------------------------------------- automatisk sending
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+/** Send lokale endringer om litt (samler flere lagringer til én sending). */
+export function schedulePush(delayMs = 15_000) {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { pushTimer = null; void pushNow(); }, delayMs);
+}
+
+async function pushNow() {
+  if (!navigator.onLine || state.running) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  const e = getEngine();
+  if ((await e.pendingCount()) === 0 && (await localDb().t('attachments').where('_file').anyOf(['LOCAL_PENDING', 'FAILED']).count()) === 0) return;
+  set({ running: true });
+  try {
+    const r = await e.pushOnly();
+    if (r.pushed || r.uploads || r.outcome !== 'OK') await saveRun({ ...r, message: r.message ?? 'Sendt automatisk' });
+    set({ last: r, authProblem: r.outcome === 'AUTH_ERROR' });
+  } catch { /* prøver igjen neste gang */ } finally {
+    set({ running: false });
+  }
+}
+
+let started = false;
+/** Start automatisk sending: etter lagring, når appen åpnes/kommer fram, og når nettet kommer tilbake. */
+export function startAutoPush() {
+  if (started) return;
+  started = true;
+  onAfterWrite(() => schedulePush());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedulePush(2_000); });
+  window.addEventListener('online', () => schedulePush(3_000));
+  schedulePush(3_000);
+}
+
+/** Antall endringer som ikke er sendt ennå. */
+export async function pendingCount(): Promise<number> { return getEngine().pendingCount(); }
+
+export async function syncNow(): Promise<SyncReport> {
+  getEngine();
   set({ running: true });
   try {
     if (!navigator.onLine) {
@@ -41,8 +96,12 @@ export async function syncNow(): Promise<SyncReport> {
     }
     // Forny innloggingen først (tokenet kan ha gått ut mens telefonen var uten nett).
     await supabase.auth.getSession();
-    const r = await engine.sync();
+    const r = await engine!.sync();
     await saveRun(r);
+    if (r.outcome === 'OK' || r.outcome === 'PARTIAL') {
+      const u = currentUser();
+      if (u) { markSynced(u); if ((await localDb().getMeta<string>('owner')) == null) await localDb().setMeta('owner', u); }
+    }
     set({ last: r, authProblem: r.outcome === 'AUTH_ERROR' });
     // Be nettleseren beholde dataene (ikke slette dem ved lite lagringsplass).
     void navigator.storage?.persist?.();

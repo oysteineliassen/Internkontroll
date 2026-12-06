@@ -1,3 +1,4 @@
+import { startAutoPush } from '../offline/sync';
 import { Alert, Button, Center, Group, Loader, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { QMark } from '../components/QMark';
 import { useEffect, useState } from 'react';
@@ -41,6 +42,9 @@ export function MobileApp() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // Send lokale endringer automatisk (etter lagring, ved åpning og når nettet kommer tilbake)
+  useEffect(() => { if (userId) startAutoPush(); }, [userId]);
 
   if (userId === undefined) return <Center h="100dvh"><Loader /></Center>;
   // Oppdateringsbanneret vises også på innloggingen, så en ny versjon kan tas i bruk før man logger inn

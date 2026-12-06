@@ -1,7 +1,9 @@
+import { SafetyBanners } from './SafetyBanners';
+import { setCurrentRole } from '../offline/repo';
 import { ActionIcon, Box, Button, Group, Indicator, Modal, Progress, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { QMark } from '../components/QMark';
 import { IconAlertCircle, IconBuildingFactory2, IconCloudUp, IconLogout, IconMenu2, IconRefresh, IconSearch, IconTool, IconX } from '@tabler/icons-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, statusLabel } from '../lib/labels';
 import { supabase } from '../lib/supabase';
@@ -31,6 +33,7 @@ export function HomePage({ userId }: { userId: string }) {
   const pending = usePending();
   const sync = useSyncState();
   const utbedrer = profile?.role === 'utbedrer';
+  useEffect(() => { setCurrentRole(profile?.role ?? null); }, [profile?.role]);
   const [tab, setTab] = useState<string>(() => sessionStorage.getItem('m.tab') ?? 'kontroller');
   const active = utbedrer ? 'tiltak' : tab;
   const [menu, setMenu] = useState(false);
@@ -72,6 +75,7 @@ export function HomePage({ userId }: { userId: string }) {
             )}
           </Box>
         </Box>
+        <SafetyBanners userId={userId} />
         {(pending?.overridden ?? 0) > 0 && (
           <Group px={12} py={8} gap={8} wrap="nowrap" style={{ background: '#FDECEC', borderBottom: '1px solid #f3b4b4' }}>
             <Text size="sm" c="#7a1010" style={{ flex: 1 }}><b>{pending!.overridden} {pending!.overridden === 1 ? 'endring' : 'endringer'} ble overstyrt</b> av noen andre</Text>
@@ -79,7 +83,7 @@ export function HomePage({ userId }: { userId: string }) {
           </Group>
         )}
         {(() => {
-          // Påminnelse: usendte endringer og ingen vellykket synk de siste 2 timene (synk skjer aldri automatisk)
+          // Påminnelse: usendte endringer (sendes automatisk når det er nett) og ingen vellykket synk de siste 2 timene
           const waiting = (pending?.changes ?? 0) + (pending?.uploads ?? 0);
           const last = pending?.lastOk?.finishedAt;
           if (!waiting || (last && Date.now() - Date.parse(last) < 2 * 3600_000)) return null;

@@ -29,7 +29,8 @@ export function DeviationPage({ userId }: { userId: string }) {
 
   if (stored === undefined) return null;
   if (stored === null || !draft) return <Screen top={<DarkHeader title="Avvik" onBack={() => nav(-1)} />}><Empty>Fant ikke avviket</Empty></Screen>;
-  const locked = isLocked(stored) || utbedrer;
+  // Avvik kan endres også etter synk; utbedrer kan bare registrere utbedring
+  const locked = utbedrer;
   const d = locked ? stored : draft;
   const set = (patch: Partial<Deviation>) => setDraft({ ...draft, ...patch });
   const staff = profiles.filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
@@ -45,8 +46,8 @@ export function DeviationPage({ userId }: { userId: string }) {
           {stored.closed_at && <Text size="sm">Lukket {fmtDateTime(stored.closed_at)}</Text>}
           <Text size="xs" c="dimmed">{[place?.customer?.name, place?.building?.name, place?.installation?.name].filter(Boolean).join(' › ')}</Text>
           {locked
-            ? <Group gap={4} mt={4}><IconLock size={14} /><Text size="xs">{utbedrer ? 'Du kan registrere utbedring og endre status.' : 'Synket – kan kun endres på web. Du kan registrere utbedring og endre status her.'}</Text></Group>
-            : <Text size="xs" c="dimmed" mt={4}>Ikke synket – kan endres fritt til du synkroniserer.</Text>}
+            ? <Group gap={4} mt={4}><IconLock size={14} /><Text size="xs">Du kan registrere utbedring og endre status.</Text></Group>
+            : <Text size="xs" c="dimmed" mt={4}>{isLocked(stored) ? 'Sendt til serveren – endringer sendes automatisk.' : 'Ikke sendt ennå – sendes automatisk når du har nett.'}</Text>}
           <Group mt="sm" gap="xs" grow>
             <Button color="dark" onClick={() => setActing(stored.status)}>Registrer utbedring</Button>
             {stored.status === 'apen' && <Button color="green" onClick={() => setActing('utbedret')}>Lukk avvik</Button>}

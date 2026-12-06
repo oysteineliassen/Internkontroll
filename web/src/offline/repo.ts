@@ -17,7 +17,7 @@ export const newId = () => crypto.randomUUID();
 export type Local<T> = T & { _dirty?: 0 | 1; _v?: number; _err?: string | null };
 export type LocalAttachment = Local<Attachment> & { _file?: string; _terr?: string | null };
 
-export const LOCKED_MESSAGE = 'Avviket er synket og kan kun endres på web. Du kan fortsatt registrere utbedring.';
+export const LOCKED_MESSAGE = 'Som utbedrer kan du registrere utbedring og lukke avviket, men ikke endre selve avviket.';
 /** Synket avvik kan ikke endres i mobilappen (bare status via utbedring). */
 export const isLocked = (d: Pick<Deviation, 'updated_at'>) => d.updated_at != null;
 /** Synket bilde kan ikke slettes i mobilappen. */
@@ -34,15 +34,21 @@ async function save<T extends { id: string }>(table: string, row: T, now = nowIs
 }
 
 /** Alle lokale endringer i én transaksjon. */
+let afterWrite: (() => void) | null = null;
+/** Kalles etter hver lokal lagring (brukes til automatisk sending). */
+export const onAfterWrite = (f: (() => void) | null) => { afterWrite = f; };
+
 export function write<T>(fn: (now: string) => Promise<T>): Promise<T> {
   const d = db();
-  return d.transaction('rw', d.tables, () => fn(nowIso()));
+  return d.transaction('rw', d.tables, () => fn(nowIso())).then((v) => { afterWrite?.(); return v; });
 }
 
 // ---------------------------------------------------------------- innlogget bruker
 
 let currentUserId: string | null = null;
 export const setCurrentUser = (id: string | null) => { currentUserId = id; };
+let currentRole: string | null = null;
+export const setCurrentRole = (role: string | null) => { currentRole = role; };
 export const currentUser = () => currentUserId;
 export function requireUserId(): string {
   if (!currentUserId) throw new Error('Ikke innlogget');
@@ -248,10 +254,12 @@ function withStatusFields(d: Local<Deviation>, now: string): Local<Deviation> {
   return d;
 }
 
-/** Lagre avviksfelt. Ikke tillatt etter første synk (endres da på web). */
+/**
+ * Lagre avviksfelt. Kan endres også etter synk (endringene sendes som ny versjon; endres samme
+ * avvik et annet sted samtidig, avgjøres det i konfliktvinduet). Utbedrer kan bare registrere utbedring.
+ */
 export async function saveDeviation(d: Local<Deviation>) {
-  const stored = (await db().t('deviations').get(d.id)) as unknown as Deviation | undefined;
-  if (stored && isLocked(stored)) throw new Error(LOCKED_MESSAGE);
+  if (currentRole === 'utbedrer') throw new Error(LOCKED_MESSAGE);
   await write((now) => save('deviations', withStatusFields(d, now), now));
 }
 

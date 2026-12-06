@@ -91,6 +91,36 @@ export class SyncEngine {
     return this.running;
   }
 
+  /** Bare send lokale endringer (og bilder). Henter og rydder ingenting. Brukes til automatisk sending. */
+  pushOnly(): Promise<SyncReport> {
+    this.running ??= this.runPush().finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  private async runPush(): Promise<SyncReport> {
+    const r: SyncReport = {
+      startedAt: nowIso(), finishedAt: '', outcome: 'FAILED', message: null,
+      pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, pushedBy: {}, pulledBy: {}, rowErrors: [], tableErrors: [],
+    };
+    try {
+      if (this.files) r.uploads += await this.uploadPending();
+      await this.pushAll(r, new Map());
+      r.outcome = r.rowErrors.length === 0 && r.tableErrors.length === 0 ? 'OK' : 'PARTIAL';
+    } catch (e) {
+      r.outcome = e instanceof NetworkError ? 'NETWORK_ERROR' : e instanceof AuthError ? 'AUTH_ERROR' : 'FAILED';
+      r.message = e instanceof Error ? e.message : String(e);
+    }
+    r.finishedAt = nowIso();
+    return r;
+  }
+
+  /** Antall lokale endringer som ikke er sendt (rader + bilder som venter). */
+  async pendingCount(): Promise<number> {
+    let n = 0;
+    for (const t of this.tables) if (t.push) n += await this.db.t(t.name).where('_dirty').equals(1).count();
+    return n;
+  }
+
   private async run(): Promise<SyncReport> {
     const r: SyncReport = {
       startedAt: nowIso(), finishedAt: '', outcome: 'FAILED', message: null,
@@ -250,7 +280,12 @@ export class SyncEngine {
         r.tableErrors.push({ table: spec.name, message: e.message || 'Henting feilet' });
       }
     }
-    if (scope && this.tables.filter((t) => t.scoped && t.pull !== false).every((t) => ok.has(t.name))) {
+    // Sikring: serveren svarer plutselig med ingen kontroller mens telefonen har aktive kontroller
+    // (f.eks. feil innlogging eller feil på serveren) → ikke rydd noe denne gangen.
+    const suspicious = !!scope && scope.inspections.length === 0
+      && (await this.db.t('inspections').toArray()).some((k) => k.deleted_at == null && k.status !== 'fullfort');
+    if (suspicious) r.message = 'Serveren svarte uten kontroller – ingenting ble ryddet bort på telefonen';
+    if (scope && !suspicious && this.tables.filter((t) => t.scoped && t.pull !== false).every((t) => ok.has(t.name))) {
       await this.db.setMeta('scope:last', { inspections: [...scope.inspections, ...scope.reference], deviations: scope.deviations });
       await this.prune(scope);
     }

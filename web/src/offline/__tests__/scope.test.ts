@@ -98,16 +98,25 @@ describe('Arbeidsmengde (appen)', () => {
     expect(server.onlyCalls.some((o) => o.inspections?.includes('andres'))).toBe(true);
   });
 
+  it('tomt svar fra serveren mens telefonen har aktive kontroller: ingenting ryddes', async () => {
+    await engine.sync();
+    server.scopeValue = { inspections: [], reference: [], deviations: [], orders: [], buildings: [] };
+    const r = await engine.sync();
+    expect(await ids('inspections')).toEqual(['fjor', 'mine']);
+    expect(r.message).toMatch(/ingenting ble ryddet/);
+  });
+
   it('det som faller ut ryddes bort, men aldri ulagrede endringer', async () => {
     await engine.sync();
     // Lokal, ikke sendt endring på et svar i «mine»
     const r0 = await db.t('inspection_results').get('mine-r0');
     await db.t('inspection_results').put({ ...r0!, comment: 'ulagret', _dirty: 1, _v: 2 } as Row);
     server.upsert = async () => { throw new RejectedError('nei'); }; // push avvises – raden blir liggende ulagret
-    server.scopeValue = { inspections: [], reference: [], deviations: [], orders: [], buildings: [] };
+    // «andres» er fortsatt aktiv hos brukeren (ellers stopper sperren mot tomt svar ryddingen)
+    server.scopeValue = { inspections: ['andres'], reference: [], deviations: [], orders: [], buildings: [] };
     await engine.sync();
-    expect(await ids('inspections')).toEqual(['mine']); // festet av ulagret svar
-    expect(await ids('inspection_results')).toEqual(['mine-r0', 'mine-r1', 'mine-r2']);
+    expect(await ids('inspections')).toEqual(['andres', 'mine']); // «mine» festet av ulagret svar
+    expect((await ids('inspection_results')).filter((x) => x.startsWith('mine'))).toEqual(['mine-r0', 'mine-r1', 'mine-r2']);
     expect(await ids('deviations')).toEqual([]);
     expect(await ids('attachments')).toEqual([]);
     expect(await ids('customers')).toEqual(['c1']);
