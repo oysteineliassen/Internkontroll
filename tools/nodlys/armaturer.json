@@ -6,35 +6,402 @@
       "modell": "ELORAY-AT",
       "variant": "Standard",
       "beskrivelse": "Kombiarmatur med bunnlys",
-      "lystype": ["Markeringslys", "Ledelys"],
+      "lystype": [
+        "Markeringslys",
+        "Ledelys"
+      ],
       "driftsmodus": "Maintained / non-maintained / kinomodus / bunnlys",
-      "batteri": { "type": "LiFePO4", "spenning_v": 6.4, "kapasitet_mah": 2200, "artnr": "BA-6-2000-1" },
-      "driftstemperatur_c": [0, 40],
+      "batteri": {
+        "type": "LiFePO4",
+        "spenning_v": 6.4,
+        "kapasitet_mah": 2200,
+        "artnr": "BA-6-2000-1"
+      },
+      "driftstemperatur_c": [
+        0,
+        40
+      ],
       "noddrift_t": 1,
-      "effekt_w": { "non_maintained": 2.5, "maintained": 7.5 },
-      "ip": "IP65", "ik": "IK10",
+      "effekt_w": {
+        "non_maintained": 2.5,
+        "maintained": 7.5
+      },
+      "ip": "IP65",
+      "ik": "IK10",
       "leseavstand_m": 26,
       "merknad": "Innendørs. Batteriet tåler ikke kulde (under 0 °C) – bruk variant C ute og i kalde rom.",
-      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)"
+      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)",
+      "signaldioder": {
+        "kilde": "Tekst i installasjonsmanualen",
+        "normal": "Grønn lyser fast",
+        "slukket_gronn": "Strømforsyning borte, intern lader virker ikke, eller enheten er i testmodus",
+        "rod_blinkkoder": {
+          "1 blink, 4 s pause": "Batteri frakoblet",
+          "2 blink, 4 s pause": "Lav spenning på batteri",
+          "3 blink, 4 s pause": "Feil på lader",
+          "4 blink, 4 s pause": "Feil på AC/DC-omformer",
+          "5 blink, 4 s pause": "Feil på lyskilde"
+        },
+        "nullstill": "Etter utbedring: hold testknappen 2 s til lampen lyser fast grønt",
+        "manuell_test": "1 trykk = 30 s, 2 trykk = 3 min, 3 trykk = 30 min, 4 trykk = 1 t (trykkene innen 2 s)"
+      }
     },
     {
       "produsent": "Elotec",
       "modell": "ELORAY-AT",
       "variant": "C (kald)",
       "beskrivelse": "Kombiarmatur med bunnlys, for utendørs og kalde rom",
-      "lystype": ["Markeringslys", "Ledelys"],
+      "lystype": [
+        "Markeringslys",
+        "Ledelys"
+      ],
       "driftsmodus": "Maintained / non-maintained / kinomodus / bunnlys",
-      "batteri": { "type": "Litium-titanat (LTO)", "spenning_v": 7.2, "kapasitet_mah": 1500, "artnr": "BA-7-1500-1" },
-      "driftstemperatur_c": [-30, 40],
+      "batteri": {
+        "type": "Litium-titanat (LTO)",
+        "spenning_v": 7.2,
+        "kapasitet_mah": 1500,
+        "artnr": "BA-7-1500-1"
+      },
+      "driftstemperatur_c": [
+        -30,
+        40
+      ],
       "noddrift_t": 1,
-      "effekt_w": { "non_maintained": 2.5, "maintained": 7.5 },
-      "ip": "IP65", "ik": "IK10",
+      "effekt_w": {
+        "non_maintained": 2.5,
+        "maintained": 7.5
+      },
+      "ip": "IP65",
+      "ik": "IK10",
       "leseavstand_m": 26,
       "merknad": "For utendørs montering og kalde steder.",
-      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)"
+      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)",
+      "signaldioder": {
+        "kilde": "Tekst i installasjonsmanualen",
+        "normal": "Grønn lyser fast",
+        "slukket_gronn": "Strømforsyning borte, intern lader virker ikke, eller enheten er i testmodus",
+        "rod_blinkkoder": {
+          "1 blink, 4 s pause": "Batteri frakoblet",
+          "2 blink, 4 s pause": "Lav spenning på batteri",
+          "3 blink, 4 s pause": "Feil på lader",
+          "4 blink, 4 s pause": "Feil på AC/DC-omformer",
+          "5 blink, 4 s pause": "Feil på lyskilde"
+        },
+        "nullstill": "Etter utbedring: hold testknappen 2 s til lampen lyser fast grønt",
+        "manuell_test": "1 trykk = 30 s, 2 trykk = 3 min, 3 trykk = 30 min, 4 trykk = 1 t (trykkene innen 2 s)"
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "ExiLED22",
+      "variant": "Standard",
+      "artnr": "290087",
+      "beskrivelse": "Utenpåliggende markeringslys, valgfri drift (kontinuerlig eller kun nøddrift, jumper M/NM)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 16,
+      "maks_effekt": "3,3 W / 3,6 VA",
+      "ip": "IP40",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_ExiLED_-_For_22__34_og_44_meters_skilt.pdf (51065E-02)",
+      "leseavstand_m": 22,
+      "lumen_normal_nod": "140/175 lm",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "ExiLED34",
+      "variant": "Standard",
+      "artnr": "290126",
+      "beskrivelse": "Utenpåliggende markeringslys, valgfri drift (kontinuerlig eller kun nøddrift, jumper M/NM)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 16,
+      "maks_effekt": "3,6 W / 3,9 VA",
+      "ip": "IP40",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_ExiLED_-_For_22__34_og_44_meters_skilt.pdf (51065E-02)",
+      "leseavstand_m": 34,
+      "lumen_normal_nod": "170/205 lm",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "ExiLED44",
+      "variant": "Standard",
+      "artnr": "290131",
+      "beskrivelse": "Utenpåliggende markeringslys, valgfri drift (kontinuerlig eller kun nøddrift, jumper M/NM)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 16,
+      "maks_effekt": "3,9 W / 4,2 VA",
+      "ip": "IP40",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_ExiLED_-_For_22__34_og_44_meters_skilt.pdf (51065E-02)",
+      "leseavstand_m": 44,
+      "lumen_normal_nod": "195/240 lm",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "OmniLED",
+      "variant": "Standard",
+      "artnr": "290061",
+      "beskrivelse": "Desentralisert ledelys med selvtest",
+      "lystype": [
+        "Ledelys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 18,
+      "maks_effekt": "3,4 W / 3,9 VA",
+      "ip": "IP20",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_OminiLED_-_Art.nr_290061.pdf (51063E-02)",
+      "lumen": "270 lm",
+      "merknad": "Lyskilden er ikke utskiftbar.",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "OvaLED",
+      "variant": "Standard",
+      "artnr": "290152",
+      "beskrivelse": "Desentralisert ledelys med selvtest",
+      "lystype": [
+        "Ledelys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 18,
+      "maks_effekt": "3,4 W / 3,9 VA",
+      "ip": "IP20",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_OvaLED_-_Art.nr_290152.pdf (51066E-02)",
+      "lumen": "270 lm",
+      "merknad": "Lyskilden er ikke utskiftbar.",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "UniLED",
+      "variant": "Enkeltsidig",
+      "artnr": "290057",
+      "beskrivelse": "Desentralisert nødlysarmatur med selvtest, valgfri drift (kontinuerlig eller kun nøddrift)",
+      "lystype": [
+        "Markeringslys",
+        "Ledelys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 16,
+      "maks_effekt": "5,6 W / 5,9 VA",
+      "ip": "IP20",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_UniLED_-_Art.nr_290057.pdf (51062E-02)",
+      "lumen_normal_nod": "280/350 lm",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
+    },
+    {
+      "produsent": "Eltek (Honeywell)",
+      "modell": "UniLED",
+      "variant": "Dobbeltsidig",
+      "artnr": "290047",
+      "beskrivelse": "Desentralisert nødlysarmatur med selvtest, valgfri drift (kontinuerlig eller kun nøddrift)",
+      "lystype": [
+        "Markeringslys",
+        "Ledelys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1200
+      },
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "noddrift_t": 1,
+      "ladetid_t": 16,
+      "maks_effekt": "5,6 W / 5,9 VA",
+      "ip": "IP20",
+      "forventet_batterilevetid_ar": 4,
+      "selvtest": "Kort test hver 15. dag, 60 min kapasitetstest hver 6. måned",
+      "kilde": "Eltek_UniLED_-_Art.nr_290057.pdf (51062E-02)",
+      "lumen_normal_nod": "280/350 lm",
+      "signaldioder": {
+        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
+        "sikkert_fra_dokumentet": {
+          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+          "Gul blinker": "Batteritest (60 min kapasitetstest)",
+          "Rød blinker": "Lyskildetest / kort selvtest",
+          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
+        },
+        "uavklart": [
+          "Normal",
+          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
+          "Batterifeil",
+          "Lyskildefeil",
+          "Batterifeil og lyskildefeil"
+        ]
+      }
     }
   ],
   "_felles_notater": {
-    "ELORAY-AT": "Leseavstand 27,6 m nedhengt (ELORAY-PICT). Ladetid 24 t. Bytter man batteritype (LiFePO4/LTO), må J13 på kretskortet settes til riktig posisjon. Automatisk test: 3 min hver måned, 1 t hvert år. Rød LED: 1 blink = batteri frakoblet, 2 = lav batterispenning, 4 = feil på AC/DC-omformer."
+    "ELORAY-AT": "Leseavstand 27,6 m nedhengt (ELORAY-PICT). Ladetid 24 t. Bytter man batteritype (LiFePO4/LTO), må J13 på kretskortet settes til riktig posisjon. Automatisk test: 3 min hver måned, 1 t hvert år.",
+    "Eltek LED-serien (ExiLED/OmniLED/OvaLED/UniLED)": "Indikatorlamper grønn/gul/rød. Hold testknappen <5 s = kort test, 5–10 s = 60 min kapasitetstest (krever fullt ladet batteri), >10 s = nullstill feil. Kobles flere i samme område: koble til batteriene med mer enn 1,5 min mellomrom, ellers tester de samme dag. Frakoble batteriet hvis nettet skal være borte mer enn 2 måneder."
   }
 }
