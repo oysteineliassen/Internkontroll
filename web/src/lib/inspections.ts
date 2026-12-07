@@ -4,6 +4,8 @@ import { supabase } from './supabase';
 import type { ChecklistItem, ChecklistTemplate, Inspection } from './types';
 
 export interface PlanValues {
+  /** Vårt saksnr./ordrenr. (migrasjon 34) */
+  case_number?: string | null;
   installation_id: string;
   template_id: string;
   title: string;
@@ -35,6 +37,7 @@ export async function createPlannedInspection(orgId: string, v: PlanValues): Pro
     ...v,
     // Sendes bare når satt, så planlegging virker også før migrasjon 17 er kjørt
     interval_months: v.interval_months || undefined,
+    case_number: v.case_number || undefined,
     title: v.title || template.name,
     status: 'planlagt',
     started_at: null,

@@ -1,16 +1,16 @@
 import {
   ActionIcon, Alert, Badge, Button, Card, Code, Group, Modal, MultiSelect, NumberInput, Stack, Switch, Table, Text, TextInput, Textarea, Tooltip,
 } from '@mantine/core';
-import { IconEdit, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconBulb, IconEdit, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
-import { batteryLabel, showArtnr } from '../lib/luminaires';
+import { batteryLabel, luminaireSuggestions, showArtnr, type LuminaireSuggestion } from '../lib/luminaires';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
-import type { Luminaire } from '../lib/types';
+import type { Luminaire, Organization } from '../lib/types';
 
 export const useLuminaires = () =>
   useQuery({
@@ -57,6 +57,7 @@ export function LuminairesPage() {
         actions={isAdmin && <Button leftSection={<IconPlus size={16} />} onClick={() => setEdit(empty())}>Ny armatur</Button>} />
       {!isAdmin && <Alert color="gray" mb="md">Kun admin kan endre registeret.</Alert>}
       <TextInput mb="md" maw={420} leftSection={<IconSearch size={16} />} placeholder="Søk produsent, modell, artikkelnr …" value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+      {isAdmin && list.data && <Suggestions registry={list.data} onAdd={(sg) => setEdit(fromSuggestion(sg))} />}
       {list.isLoading ? <Loading what="armaturregisteret" /> : list.isError ? (
         <Alert color="orange">Armaturregisteret finnes ikke i databasen ennå. Kjør migrasjon 32 (armaturregister) i Supabase.</Alert>
       ) : (
@@ -91,6 +92,54 @@ export function LuminairesPage() {
       )}
       {edit && <EditModal draft={edit} readOnly={!isAdmin} onClose={() => setEdit(null)} onSave={save} />}
     </>
+  );
+}
+
+/** Forslag fra kontrollene: fritekst-armatur → produsent = første ord, modell = resten. Admin retter før lagring. */
+function fromSuggestion(sg: LuminaireSuggestion): Draft {
+  const [produsent, ...rest] = sg.armatur.split(/\s+/);
+  const lys = LYSTYPER.find((t) => t.toLowerCase() === sg.lystype.toLowerCase());
+  return { ...empty(), produsent: produsent ?? '', modell: rest.join(' '), lystype: lys ? [lys] : [], batteri: sg.batteri ? { tekst: sg.batteri } : {},
+    data: { merknad: `Foreslått fra ${sg.inspections} kontroller («${sg.armatur}»)${sg.batteri ? `. Batteri oppgitt: ${sg.batteri}` : ""}` } };
+}
+
+/** Armaturer teknikerne har skrevet inn for hånd på minst 3 kontroller siste 12 måneder. */
+function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: LuminaireSuggestion) => void }) {
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const org = useQuery({ queryKey: ['organization'], queryFn: () => q<Organization>(supabase.from('organizations').select('*').eq('id', orgId).single()) });
+  const since = new Date(Date.now() - 365 * 864e5).toISOString();
+  const forms = useQuery({
+    queryKey: ['luminaire-forms', since.slice(0, 10)],
+    queryFn: () => q<{ inspection_id: string; definition: Record<string, never>; data: Record<string, never>; updated_at: string; deleted_at: string | null }[]>(
+      supabase.from('inspection_forms').select('inspection_id, definition, data, updated_at, deleted_at').eq('kind', 'table').is('deleted_at', null).gte('updated_at', since)),
+  });
+  const dismissed = org.data?.luminaire_dismissed ?? [];
+  const list = useMemo(() => luminaireSuggestions(forms.data ?? [], registry, dismissed), [forms.data, registry, dismissed]);
+  if (!list.length) return null;
+  async function dismiss(sg: LuminaireSuggestion) {
+    try { await updateRow('organizations', orgId, { luminaire_dismissed: [...dismissed, sg.armatur] }); qc.invalidateQueries({ queryKey: ['organization'] }); }
+    catch (e) { notifyError(e); }
+  }
+  return (
+    <Card withBorder mb="md" bg="var(--mantine-color-yellow-light)">
+      <Group gap="xs" mb="xs"><IconBulb size={18} /><Text fw={600}>Forslag til nye armaturer</Text></Group>
+      <Text size="sm" c="dimmed" mb="sm">Skrevet inn for hånd (ikke valgt fra registeret) på minst 3 kontroller siste 12 måneder.</Text>
+      <Stack gap={6}>
+        {list.map((sg) => (
+          <Group key={sg.key} justify="space-between" wrap="nowrap">
+            <div>
+              <Text size="sm" fw={500}>{sg.armatur}</Text>
+              <Text size="xs" c="dimmed">{[`${sg.inspections} kontroller`, sg.batteri && `Batteri: ${sg.batteri}`, sg.lystype].filter(Boolean).join(' · ')}</Text>
+            </div>
+            <Group gap="xs" wrap="nowrap">
+              <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => onAdd(sg)}>Legg til</Button>
+              <Button size="xs" variant="default" leftSection={<IconX size={14} />} onClick={() => dismiss(sg)}>Avvis</Button>
+            </Group>
+          </Group>
+        ))}
+      </Stack>
+    </Card>
   );
 }
 

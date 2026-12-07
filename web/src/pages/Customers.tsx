@@ -73,6 +73,8 @@ export const buildingFields: Field[] = [
   { key: 'contact_phone', label: 'Telefon', type: 'text' },
   { key: 'contact_email', label: 'E-post', type: 'text' },
   { key: 'account_manager_id', label: 'Kundeansvarlig for bygget', type: 'profile', placeholder: 'Tomt = kundens ansvarlige' },
+  { key: 'report_email', label: 'E-post for servicerapporter', type: 'text', placeholder: 'Tomt = kontaktpersonens e-post', description: 'Mottaker når rapporter sendes på e-post' },
+  { key: 'report_cc', label: 'Ekstra kopi av rapporter', type: 'text', placeholder: 'F.eks. eier – flere skilles med komma', description: 'I tillegg til kundeansvarlig og ansvarlig for serviceavtaler' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 const installationFields: Field[] = [

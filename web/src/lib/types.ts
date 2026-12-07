@@ -86,6 +86,13 @@ export interface Organization extends Omit<Common, 'org_id'> {
   phone: string | null;
   email: string | null;
   logo_path: string | null;
+  /** Ansvarlig(e) for serviceavtaler – alltid kopi når rapporter sendes (migrasjon 34). */
+  service_manager_ids?: string[];
+  /** Standardtekst i e-posten med rapporter: før og etter listen. */
+  report_mail_intro?: string | null;
+  report_mail_outro?: string | null;
+  /** Armaturforslag som er avvist (normalisert tekst). */
+  luminaire_dismissed?: string[];
 }
 
 export interface Customer extends Common {
@@ -119,6 +126,10 @@ export interface Building extends Common {
   contact_email?: string | null;
   /** Kundeansvarlig for bygget; tomt = kundens. */
   account_manager_id?: string | null;
+  /** Egen e-post for servicerapporter; tomt = kontaktpersonen på bygget (migrasjon 34). */
+  report_email?: string | null;
+  /** Ekstra kopimottakere for rapporter (f.eks. eier), kommaseparert. */
+  report_cc?: string | null;
   /** Koordinater fra Kartverkets adressesøk (WGS84). */
   lat?: number | null;
   lng?: number | null;
@@ -176,6 +187,8 @@ export interface ScheduleTask extends Common {
 
 export interface Inspection extends Common {
   installation_id: string;
+  /** Vårt saksnr./ordrenr. (migrasjon 34) – brukes i e-post og søk. */
+  case_number?: string | null;
   template_id: string | null;
   schedule_task_id: string | null;
   title: string | null;

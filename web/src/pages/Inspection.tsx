@@ -88,6 +88,7 @@ export function InspectionPage() {
   const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const planFields: Field[] = [
     { key: 'title', label: 'Tittel', type: 'text', required: true },
+    { key: 'case_number', label: 'Saksnr.', type: 'text', placeholder: 'Vårt saksnr./ordrenr.', description: 'Brukes i emnet når rapporten sendes på e-post, og kan søkes på' },
     { key: 'planned_month', label: 'Kontrollmåned', type: 'select', options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) },
     { key: 'planned_year', label: 'Kontrollår', type: 'number', min: 2000 },
     { key: 'planned_date', label: 'Kontrolldato', type: 'date' },
@@ -116,7 +117,7 @@ export function InspectionPage() {
         crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: placeLabel(k.installations), to: `/anlegg/${k.installation_id}` }]}
         subtitle={(k.status === 'planlagt'
           ? `Planlagt ${plannedLabel(k)} · utføres av ${profileName(profiles.data, k.performed_by)}`
-          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '')}
+          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '') + (k.case_number ? ` · saksnr. ${k.case_number}` : '')}
         actions={<>
           <Badge color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
           <Button variant="default" size="xs" onClick={() => setEditPlan(true)}>Planlegging</Button>
@@ -210,6 +211,7 @@ export function InspectionPage() {
             planned_date: v.planned_date, performed_by: v.performed_by, responsible_id: v.responsible_id, observer_id: v.observer_id,
             hour_estimate: v.hour_estimate, is_self_check: Boolean(v.is_self_check), comment: v.comment,
             // Bare med når satt eller endret, så lagring virker også før migrasjon 17 er kjørt
+            ...(v.case_number || k.case_number ? { case_number: v.case_number ? String(v.case_number).trim() : null } : {}),
             ...(v.interval_months || k.interval_months ? { interval_months: v.interval_months ? Math.min(120, Math.max(1, Math.round(Number(v.interval_months)))) : null } : {}),
           });
           qc.invalidateQueries({ queryKey: ['inspection', id] });

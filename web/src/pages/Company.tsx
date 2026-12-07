@@ -1,4 +1,4 @@
-import { Alert, Button, Card, FileButton, Grid, Group, Image, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Card, FileButton, Grid, Group, Image, MultiSelect, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -6,7 +6,8 @@ import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { LookupInput } from '../components/LookupInput';
 import { useMe } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
-import { q } from '../lib/queries';
+import { q, useProfiles } from '../lib/queries';
+import { DEFAULT_INTRO, DEFAULT_OUTRO } from '../lib/reportMail';
 import { BUCKET, supabase } from '../lib/supabase';
 import type { Organization } from '../lib/types';
 
@@ -82,7 +83,52 @@ export function CompanyPage() {
             <Text size="xs" c="dimmed" mt="xs">PNG (gjerne med gjennomsiktig bakgrunn) eller JPG. Liggende logo passer best.</Text>
           </Card>
         </Grid.Col>
+        <Grid.Col span={12}>
+          {org.data && <ReportMailSettings org={org.data} />}
+        </Grid.Col>
       </Grid>
     </>
+  );
+}
+
+/** «Send rapport på e-post»: ansvarlig(e) for serviceavtaler (alltid kopi) og standardteksten. */
+function ReportMailSettings({ org }: { org: Organization }) {
+  const qc = useQueryClient();
+  const profiles = useProfiles();
+  const [ids, setIds] = useState<string[]>(org.service_manager_ids ?? []);
+  const [intro, setIntro] = useState(org.report_mail_intro ?? DEFAULT_INTRO);
+  const [outro, setOutro] = useState(org.report_mail_outro ?? DEFAULT_OUTRO);
+  const [busy, setBusy] = useState(false);
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter' && p.email)
+    .map((p) => ({ value: p.id, label: `${p.full_name || p.email} (${p.email})` }));
+  return (
+    <Card withBorder>
+      <Text fw={600}>E-post med rapporter</Text>
+      <Text size="xs" c="dimmed" mb="sm">
+        Brukes av «Send rapport på e-post» på Kontroller. Til: byggets e-post for servicerapporter (ellers kontaktpersonen på bygget).
+        Kopi: kundeansvarlig, ansvarlig for serviceavtaler og ekstra kopi på bygget. Plassholdere: {'{bygg}'}, {'{kunde}'}, {'{saksnr}'}.
+      </Text>
+      <Stack gap="sm">
+        <MultiSelect label="Ansvarlig for serviceavtaler" description="Får alltid kopi" data={staff} value={ids} onChange={setIds} searchable clearable />
+        <Textarea label="Tekst før listen over rapporter" autosize minRows={3} value={intro} onChange={(e) => setIntro(e.currentTarget.value)} />
+        <Text size="xs" c="dimmed">Deretter én linje per rapport, f.eks. «Rapport fra årskontroll nødlys» eller «Rapport fra internkontroll elbillading».</Text>
+        <Textarea label="Tekst etter listen" autosize minRows={2} value={outro} onChange={(e) => setOutro(e.currentTarget.value)} />
+        <Text size="xs" c="dimmed">Til slutt «Med vennlig hilsen», navnet til den som sender, og firmanavnet.</Text>
+        <Group justify="flex-end">
+          <Button loading={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await updateRow('organizations', org.id, {
+                service_manager_ids: ids,
+                report_mail_intro: intro.trim() && intro.trim() !== DEFAULT_INTRO ? intro.trim() : null,
+                report_mail_outro: outro.trim() && outro.trim() !== DEFAULT_OUTRO ? outro.trim() : null,
+              });
+              notifyOk('Lagret');
+              qc.invalidateQueries({ queryKey: ['organization'] });
+            } catch (e) { notifyError(e); } finally { setBusy(false); }
+          }}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Card>
   );
 }

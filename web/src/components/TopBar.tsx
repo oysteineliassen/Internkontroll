@@ -32,19 +32,28 @@ export function QuickSearch() {
   const bank = useBankItems();
   const profiles = useProfiles();
 
-  const actions: SpotlightActionGroupData[] = useMemo(() => [
+  const actions: SpotlightActionGroupData[] = useMemo(() => {
+    // Saksnummer (internt ordrenr.) → kontrollene med nummeret og avvikene fra dem
+    const caseOf = new Map((inspections.data ?? []).filter((k) => k.case_number?.trim()).map((k) => [k.id, k.case_number!.trim()]));
+    const cases = new Map<string, { k: number; d: number }>();
+    for (const c of caseOf.values()) cases.set(c, { k: (cases.get(c)?.k ?? 0) + 1, d: 0 });
+    for (const d of deviations.data ?? []) { const c = d.inspection_id && caseOf.get(d.inspection_id); if (c) cases.get(c)!.d++; }
+    const caseTxt = (id: string | null | undefined) => (id && caseOf.get(id) ? `Saksnr. ${caseOf.get(id)}` : '');
+    return [
+    { group: 'Saksnummer', actions: [...cases.entries()].map(([c, n]) => ({ id: `sak-${c}`, label: `Saksnr. ${c}`, description: `${n.k} ${n.k === 1 ? 'kontroll' : 'kontroller'} · ${n.d} avvik – vis avvikene`, onClick: () => nav(`/avvik?saksnr=${encodeURIComponent(c)}`), leftSection: <IconClipboardCheck size={18} /> })) },
     { group: 'Kunder', actions: (customers.data ?? []).map((c) => ({ id: `c-${c.id}`, label: c.name, description: [c.org_no, c.contact_name].filter(Boolean).join(' · '), onClick: () => nav(`/kunder/${c.id}`), leftSection: <IconBuildingFactory2 size={18} /> })) },
     { group: 'Bygg', actions: (buildings.data ?? []).map((b) => ({ id: `b-${b.id}`, label: b.name, description: [b.address, b.city].filter(Boolean).join(', '), onClick: () => nav(`/bygg/${b.id}`), leftSection: <IconBuilding size={18} /> })) },
     { group: 'Anlegg', actions: (installations.data ?? []).map((i) => ({ id: `i-${i.id}`, label: i.name, description: [disciplineLabel(i.discipline), placeLabel(i), i.serial_no && `Serienr. ${i.serial_no}`, [i.manufacturer, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), onClick: () => nav(`/anlegg/${i.id}`), leftSection: <IconBuilding size={18} /> })) },
-    { group: 'Avvik', actions: (deviations.data ?? []).map((d) => ({ id: `d-${d.id}`, label: `${devNumber(d)} ${d.title}`, description: placeLabel(d.installations), onClick: () => nav(`/avvik/${d.id}`), leftSection: <IconAlertTriangle size={18} /> })) },
-    { group: 'Kontroller', actions: (inspections.data ?? []).map((k) => ({ id: `k-${k.id}`, label: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, description: `Id ${k.number ?? 'ny'} · ${placeLabel(k.installations)}`, onClick: () => nav(`/kontroller/${k.id}`), leftSection: <IconClipboardCheck size={18} /> })) },
+    { group: 'Avvik', actions: (deviations.data ?? []).map((d) => ({ id: `d-${d.id}`, label: `${devNumber(d)} ${d.title}`, description: [placeLabel(d.installations), caseTxt(d.inspection_id)].filter(Boolean).join(' · '), onClick: () => nav(`/avvik/${d.id}`), leftSection: <IconAlertTriangle size={18} /> })) },
+    { group: 'Kontroller', actions: (inspections.data ?? []).map((k) => ({ id: `k-${k.id}`, label: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, description: [`Id ${k.number ?? 'ny'}`, placeLabel(k.installations), caseTxt(k.id)].filter(Boolean).join(' · '), onClick: () => nav(`/kontroller/${k.id}`), leftSection: <IconClipboardCheck size={18} /> })) },
     { group: 'Ordre', actions: (orders.data ?? []).map((o) => ({ id: `o-${o.id}`, label: `${orderNumber(o)} ${o.title}`, description: [o.status !== 'apen' ? 'Lukket' : 'Åpen', profileName(profiles.data, o.assignee_id)].filter(Boolean).join(' · '), onClick: () => nav(`/ordre/${o.id}`), leftSection: <IconTool size={18} /> })) },
     { group: 'Sjekkpunktbank', actions: (bank.data ?? []).filter((b) => b.status !== 'utgatt').map((b) => ({ id: `s-${b.id}`, label: `${b.code ?? 'Forslag'} ${b.text}`, description: [bankFagLabel(b.fag), b.area, b.keywords].filter(Boolean).join(' · '), onClick: () => nav(`/bank?q=${encodeURIComponent(b.code ?? b.text)}`), leftSection: <IconDatabase size={18} /> })) },
-  ], [customers.data, buildings.data, installations.data, deviations.data, inspections.data, orders.data, bank.data, profiles.data, nav]);
+  ];
+  }, [customers.data, buildings.data, installations.data, deviations.data, inspections.data, orders.data, bank.data, profiles.data, nav]);
 
   return (
     <Spotlight actions={actions} limit={30} shortcut={['mod + K', '/']} highlightQuery scrollable maxHeight={480}
-      nothingFound="Ingen treff" searchProps={{ leftSection: <IconSearch size={18} />, placeholder: 'Søk: kunde, adresse, anlegg, serienr., avvik, kontroll, ordre, sjekkpunkt …' }} />
+      nothingFound="Ingen treff" searchProps={{ leftSection: <IconSearch size={18} />, placeholder: 'Søk: kunde, adresse, anlegg, serienr., avvik, kontroll, saksnr., ordre, sjekkpunkt …' }} />
   );
 }
 

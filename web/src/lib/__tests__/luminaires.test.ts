@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, sortByUsage, usageScore, valuesFromLuminaire } from '../luminaires';
+import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, sortByUsage, usageScore, valuesFromLuminaire, luminaireSuggestions } from '../luminaires';
 import type { Luminaire } from '../types';
 
 const lum = (o: Partial<Luminaire>): Luminaire => ({
@@ -34,5 +34,21 @@ describe('armaturregister', () => {
     expect(nextNumber('A-07')).toBe('A-08');
     expect(nextNumber('1.09')).toBe('1.10');
     expect(copyRowValues({ id: '1', status: 'ok', values: { nr: '9', armatur: 'X', plassering: 'Gang' } })).toEqual({ nr: '10', armatur: 'X' });
+  });
+});
+
+describe('armaturforslag', () => {
+  const cols = [{ key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }] as never;
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const form = (insp: string, armatur: string, at = '2026-10-01T00:00:00Z') =>
+    ({ inspection_id: insp, definition: { columns: cols }, data: { rows: [{ values: { armatur, batteri: 'NiMH 3,6 V' } as Record<string, string> }, { values: { armatur } as Record<string, string> }] }, updated_at: at });
+  const reg = [lum({ produsent: 'Autronica', modell: 'Easy', variant: null, artnr: null })];
+  it('forslag først etter 3 kontroller siste 12 mnd, ikke for registrerte eller avviste', () => {
+    const f = [form('k1', 'Beghelli Formula 65'), form('k2', 'beghelli formula-65'), form('k3', 'Autronica Easy')];
+    expect(luminaireSuggestions(f, reg, [], now)).toEqual([]);
+    const f2 = [...f, form('k4', 'Beghelli Formula 65')];
+    expect(luminaireSuggestions(f2, reg, [], now)).toMatchObject([{ armatur: 'Beghelli Formula 65', batteri: 'NiMH 3,6 V', inspections: 3 }]);
+    expect(luminaireSuggestions(f2, reg, ['Beghelli Formula 65'], now)).toEqual([]);
+    expect(luminaireSuggestions([...f, form('k4', 'Beghelli Formula 65', '2025-10-01T00:00:00Z')], reg, [], now)).toEqual([]);
   });
 });

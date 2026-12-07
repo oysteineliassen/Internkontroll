@@ -27,7 +27,7 @@ export function infoMailHtml(o: { email: string; firm: string; site: string; lin
 }
 
 /** Base64 for UTF-8-tekst, delt i linjer på 76 tegn (MIME). */
-function b64(s: string): string {
+export function b64(s: string): string {
   const bytes = new TextEncoder().encode(s);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

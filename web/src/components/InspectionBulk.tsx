@@ -1,22 +1,26 @@
 import { Button, Checkbox, Group, Menu, Modal, NumberInput, Progress, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import {
-  IconCheck, IconChevronDown, IconCircleCheck, IconEdit, IconFileSpreadsheet, IconFileTypePdf, IconLockOpen, IconSquareCheck,
+  IconCheck, IconChevronDown, IconCircleCheck, IconEdit, IconFileSpreadsheet, IconFileTypePdf, IconLockOpen, IconMail, IconSquareCheck,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { updateRow } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, intervalLabel, plannedLabel } from '../lib/labels';
-import { placeLabel, profileName, useProfiles } from '../lib/queries';
+import { useMe } from '../lib/auth';
+import { placeLabel, profileName, q, useProfiles } from '../lib/queries';
+import { supabase } from '../lib/supabase';
+import type { Building, Customer, Organization } from '../lib/types';
 import { downloadFile, toXlsx } from '../lib/sheet';
 import type { InspectionWithPlace } from '../pages/Inspections';
 import { IntervalInput } from './IntervalInput';
 import { notifyError, notifyOk } from './Ui';
 
 /** Felt som kan endres på flere kontroller samtidig. Bare feltene som krysses av, endres. */
-type FieldKey = 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
+type FieldKey = 'case_number' | 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
 const FIELDS: { key: FieldKey; label: string }[] = [
+  { key: 'case_number', label: 'Saksnr.' },
   { key: 'title', label: 'Tittel' },
   { key: 'planned', label: 'Kontrollmåned og år' },
   { key: 'planned_date', label: 'Kontrolldato' },
@@ -32,6 +36,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   selected: InspectionWithPlace[]; all: InspectionWithPlace[]; setSelected: (ids: string[]) => void;
 }) {
   const qc = useQueryClient();
+  const { orgId, userId } = useMe();
   const profiles = useProfiles();
   const [editing, setEditing] = useState(false);
   const [printing, setPrinting] = useState<{ done: number; total: number } | null>(null);
@@ -66,6 +71,54 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
     } catch (e) { notifyError(e); } finally { setPrinting(null); }
   }
 
+  /** E-postutkast per bygg med PDF-ene vedlagt, tekst og mottakere (se lib/reportMail). */
+  async function sendMail() {
+    const list = printable;
+    setPrinting({ done: 0, total: list.length });
+    try {
+      const [{ renderInspectionReport, uniqueName }, mail] = await Promise.all([import('../lib/report/generate'), import('../lib/reportMail')]);
+      const byBuilding = new Map<string, InspectionWithPlace[]>();
+      for (const k of list) {
+        const b = k.installations?.buildings?.id ?? 'ukjent';
+        byBuilding.set(b, [...(byBuilding.get(b) ?? []), k]);
+      }
+      const bIds = [...byBuilding.keys()].filter((x) => x !== 'ukjent');
+      const buildings = bIds.length ? await q<Building[]>(supabase.from('buildings').select('*').in('id', bIds)) : [];
+      const cIds = [...new Set(buildings.map((b) => b.customer_id))];
+      const customers = cIds.length ? await q<Customer[]>(supabase.from('customers').select('*').in('id', cIds)) : [];
+      const org = await q<Organization>(supabase.from('organizations').select('*').eq('id', orgId).single());
+      const me = (profiles.data ?? []).find((p) => p.id === userId);
+      let done = 0;
+      let missingTo = 0;
+      for (const [bId, ks] of byBuilding) {
+        const b = buildings.find((x) => x.id === bId);
+        const c = customers.find((x) => x.id === b?.customer_id) ?? null;
+        const taken = new Set<string>();
+        const files: { name: string; blob: Blob }[] = [];
+        const ordered = [...ks].sort((a, z) => (a.installations?.discipline ?? '').localeCompare(z.installations?.discipline ?? '', 'nb'));
+        for (const k of ordered) {
+          const { blob, filename } = await renderInspectionReport(k.id);
+          files.push({ name: uniqueName(filename, taken), blob });
+          setPrinting({ done: ++done, total: list.length });
+        }
+        const rcp = b ? mail.recipients(b, c, org, profiles.data ?? []) : { to: [], cc: [] };
+        if (!rcp.to.length) missingTo++;
+        const when = ordered.map((k) => k.completed_at ?? k.started_at ?? '').filter(Boolean).sort().pop();
+        const m = mail.mailText({
+          building: b?.name ?? 'bygget', customer: c?.name ?? '', year: when ? dayjs(when).year() : dayjs().year(),
+          caseNumbers: [...new Set(ordered.map((k) => k.case_number?.trim()).filter((x): x is string => !!x))],
+          disciplines: ordered.map((k) => k.installations?.discipline ?? ''),
+          intro: org.report_mail_intro, outro: org.report_mail_outro, sender: me?.full_name || me?.email || '', company: org.name,
+        });
+        const eml = await mail.reportMailEml({ ...rcp, ...m, files });
+        downloadFile(`E-post - ${(b?.name ?? 'rapporter').replace(/[\\/:*?"<>|]+/g, ' ')}.eml`, eml, 'message/rfc822');
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      notifyOk(`${byBuilding.size === 1 ? 'E-posten er' : `${byBuilding.size} e-poster er`} lastet ned – åpne fila for å se over og sende fra Outlook`
+        + (missingTo ? `. ${missingTo} mangler mottaker: fyll inn «E-post for servicerapporter» eller kontaktperson på bygget` : ''));
+    } catch (e) { notifyError(e); } finally { setPrinting(null); }
+  }
+
   function exportExcel() {
     const head = ['Kontrollnr', 'Tittel', 'Kunde', 'Bygg', 'Anlegg', 'Fag', 'Status', 'Planlagt', 'Kontrolldato', 'Utført', 'Utføres av', 'Ansvarlig', 'Intervall'];
     const rows = selected.map((k) => {
@@ -93,6 +146,9 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           <Menu.Item leftSection={<IconEdit size={16} />} disabled={!n} onClick={() => setEditing(true)}>Endre valgte …</Menu.Item>
           <Menu.Item leftSection={<IconFileTypePdf size={16} />} disabled={!printable.length} onClick={printPdf}>
             Last ned PDF ({printable.length} {printable.length === 1 ? 'fil' : 'filer'})
+          </Menu.Item>
+          <Menu.Item leftSection={<IconMail size={16} />} disabled={!printable.length} onClick={sendMail}>
+            Send rapport på e-post{printable.length ? ` (${printable.length})` : ''}
           </Menu.Item>
           <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!ongoing.length} onClick={() => setStatus(ongoing, true)}>
             Sett som fullført{ongoing.length ? ` (${ongoing.length})` : ''}
@@ -128,7 +184,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   const [on, setOn] = useState<FieldKey[]>([]);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState({
-    title: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
+    title: '', case_number: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
     performed_by: null as string | null, responsible_id: null as string | null, observer_id: null as string | null,
     interval_months: null as number | null, hour_estimate: null as number | null,
   });
@@ -139,6 +195,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   async function save() {
     const patch: Record<string, unknown> = {};
     if (on.includes('title')) patch.title = v.title.trim() || null;
+    if (on.includes('case_number')) patch.case_number = v.case_number.trim() || null;
     if (on.includes('planned')) { patch.planned_year = v.planned_year; patch.planned_month = v.planned_month; }
     if (on.includes('planned_date')) {
       patch.planned_date = v.planned_date;
@@ -158,6 +215,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((s) => ({ ...s, [k]: val }));
   const input = (k: FieldKey) => {
     switch (k) {
+      case 'case_number': return <TextInput aria-label="Saksnr." placeholder="Vårt saksnr./ordrenr. – tom = fjern" value={v.case_number} onChange={(e) => set('case_number', e.currentTarget.value)} />;
       case 'title': return <TextInput aria-label="Tittel" placeholder="Tom = malens navn" value={v.title} onChange={(e) => set('title', e.currentTarget.value)} />;
       case 'planned': return (
         <Group grow>

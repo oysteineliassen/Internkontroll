@@ -884,3 +884,8 @@ select pg_temp.assert((select count(*) from public.form_templates t, jsonb_array
 select pg_temp.assert(public.ik_brannsentral_bolker(public.ik_brannsentral_bolker('{"fields": [{"key": "fabrikat"}, {"key": "egen", "label": "Eget felt"}]}'::jsonb))
   = public.ik_brannsentral_bolker('{"fields": [{"key": "fabrikat"}, {"key": "egen", "label": "Eget felt"}]}'::jsonb), '33: idempotent');
 select pg_temp.assert(public.ik_brannsentral_bolker('{"fields": [{"key": "fabrikat"}, {"key": "egen", "label": "Eget felt"}]}'::jsonb)::text like '%"egen"%', '33: egne felt beholdes');
+
+-- ---------------------------------------------------------------- migrasjon 34: send rapporter
+select pg_temp.assert((select count(*) from information_schema.columns where table_schema = 'public'
+  and (table_name, column_name) in (('inspections', 'case_number'), ('buildings', 'report_email'), ('buildings', 'report_cc'),
+       ('organizations', 'service_manager_ids'), ('organizations', 'report_mail_intro'), ('organizations', 'luminaire_dismissed'))) = 6, '34: nye kolonner finnes');

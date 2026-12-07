@@ -103,7 +103,7 @@ export function InspectionsPage() {
                     </Table.Td>
                     <Table.Td style={{ maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
-                      <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}{k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : ''}</Text>
+                      <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}{k.case_number ? ` · saksnr. ${k.case_number}` : ''}{k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : ''}</Text>
                     </Table.Td>
                     <Table.Td style={{ maxWidth: 280 }}><PlaceText place={k.installations} /></Table.Td>
                     <Table.Td><InspectionStatusBadge status={k.status} /></Table.Td>
@@ -141,7 +141,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
 
   const initial = () => ({
     installation_id: installation?.id ?? (scope.kind === 'installation' ? scope.id : null),
-    template_id: null as string | null, title: '', planned_year: now.year(), planned_month: now.month() + 1,
+    template_id: null as string | null, title: '', case_number: '', planned_year: now.year(), planned_month: now.month() + 1,
     planned_date: null as string | null, performed_by: userId as string | null, responsible_id: null as string | null,
     observer_id: null as string | null, hour_estimate: null as number | null, is_self_check: false,
     comment: '', declaration: '', schedule_task_id: null as string | null, interval_months: null as number | null,
@@ -185,7 +185,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
     try {
       const k = await createPlannedInspection(orgId, {
         ...v, installation_id: v.installation_id, template_id: v.template_id,
-        title: v.title.trim(), comment: v.comment.trim() || null, declaration: v.declaration.trim() || null,
+        title: v.title.trim(), case_number: v.case_number.trim() || null, comment: v.comment.trim() || null, declaration: v.declaration.trim() || null,
       });
       // Vedlegg: kopi fra forrige kontroll på anlegget, ellers standardvedlegg for faget
       let forms = 0;
@@ -227,6 +227,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
           <Grid.Col span={{ base: 12, sm: 6 }}>
             <Stack gap="sm">
               <TextInput label="Tittel" placeholder="Malens navn brukes hvis tomt" value={v.title} onChange={(e) => set('title', e.currentTarget.value)} />
+              <TextInput label="Saksnr." placeholder="Vårt saksnr./ordrenr." value={v.case_number} onChange={(e) => set('case_number', e.currentTarget.value)} />
               <Group grow>
                 <Select label="Kontrollmåned" required data={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))}
                   value={String(v.planned_month)} onChange={(x) => set('planned_month', Number(x ?? 1))} allowDeselect={false} />

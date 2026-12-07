@@ -102,3 +102,40 @@ export function copyRowValues(row: FormRow): Record<string, string> {
   void _p; void _k;
   return { ...rest, ...(row.values.nr !== undefined ? { nr: nextNumber(row.values.nr) } : {}) };
 }
+
+// ---------------------------------------------------------------- forslag til registeret
+
+export interface LuminaireSuggestion { key: string; armatur: string; batteri: string; lystype: string; inspections: number; last: string }
+export const normLuminaire = (s: string) => s.toLowerCase().replace(/[\s\-_.,/()]+/g, ' ').trim();
+
+/**
+ * Armaturer skrevet inn for hånd (finnes ikke i registeret) som er brukt på minst `min` ulike kontroller
+ * de siste 12 månedene. Vises for admin som forslag til nye armaturer. Avviste forslag tas ikke med.
+ */
+export function luminaireSuggestions(
+  forms: { inspection_id: string; definition: { columns?: FormField[] } | null; data: { rows?: { values?: Record<string, string> }[] } | null; updated_at: string; deleted_at?: string | null }[],
+  registry: Luminaire[], dismissed: string[], now = Date.now(), min = 3,
+): LuminaireSuggestion[] {
+  const known = new Set(registry.filter((l) => !l.deleted_at).map((l) => normLuminaire(luminaireLabel(l))));
+  const skip = new Set(dismissed.map(normLuminaire));
+  const since = now - 365 * 864e5;
+  const by = new Map<string, { names: Map<string, number>; batteri: Map<string, number>; lystype: Map<string, number>; insp: Set<string>; last: string }>();
+  const bump = (m: Map<string, number>, v: string | undefined) => { const t = (v ?? '').trim(); if (t) m.set(t, (m.get(t) ?? 0) + 1); };
+  for (const f of forms) {
+    if (f.deleted_at || !isLuminaireTable(f.definition?.columns ?? []) || Date.parse(f.updated_at) < since) continue;
+    for (const r of f.data?.rows ?? []) {
+      const name = (r.values?.armatur ?? '').trim();
+      const k = normLuminaire(name);
+      if (!k || known.has(k) || skip.has(k)) continue;
+      const e = by.get(k) ?? { names: new Map(), batteri: new Map(), lystype: new Map(), insp: new Set<string>(), last: '' };
+      bump(e.names, name); bump(e.batteri, r.values?.batteri); bump(e.lystype, r.values?.lystype);
+      e.insp.add(f.inspection_id);
+      if (f.updated_at > e.last) e.last = f.updated_at;
+      by.set(k, e);
+    }
+  }
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  return [...by.entries()].filter(([, e]) => e.insp.size >= min)
+    .map(([key, e]) => ({ key, armatur: top(e.names), batteri: top(e.batteri), lystype: top(e.lystype), inspections: e.insp.size, last: e.last }))
+    .sort((a, b) => b.inspections - a.inspections || a.armatur.localeCompare(b.armatur, 'nb'));
+}
