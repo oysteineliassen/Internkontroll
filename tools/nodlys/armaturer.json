@@ -1,0 +1,40 @@
+{
+  "_kilde": "Hentet fra datablad/installasjonsmanualer. Grunnlag for armaturregisteret (punkt 9b i neste runde).",
+  "armaturer": [
+    {
+      "produsent": "Elotec",
+      "modell": "ELORAY-AT",
+      "variant": "Standard",
+      "beskrivelse": "Kombiarmatur med bunnlys",
+      "lystype": ["Markeringslys", "Ledelys"],
+      "driftsmodus": "Maintained / non-maintained / kinomodus / bunnlys",
+      "batteri": { "type": "LiFePO4", "spenning_v": 6.4, "kapasitet_mah": 2200, "artnr": "BA-6-2000-1" },
+      "driftstemperatur_c": [0, 40],
+      "noddrift_t": 1,
+      "effekt_w": { "non_maintained": 2.5, "maintained": 7.5 },
+      "ip": "IP65", "ik": "IK10",
+      "leseavstand_m": 26,
+      "merknad": "Innendørs. Batteriet tåler ikke kulde (under 0 °C) – bruk variant C ute og i kalde rom.",
+      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)"
+    },
+    {
+      "produsent": "Elotec",
+      "modell": "ELORAY-AT",
+      "variant": "C (kald)",
+      "beskrivelse": "Kombiarmatur med bunnlys, for utendørs og kalde rom",
+      "lystype": ["Markeringslys", "Ledelys"],
+      "driftsmodus": "Maintained / non-maintained / kinomodus / bunnlys",
+      "batteri": { "type": "Litium-titanat (LTO)", "spenning_v": 7.2, "kapasitet_mah": 1500, "artnr": "BA-7-1500-1" },
+      "driftstemperatur_c": [-30, 40],
+      "noddrift_t": 1,
+      "effekt_w": { "non_maintained": 2.5, "maintained": 7.5 },
+      "ip": "IP65", "ik": "IK10",
+      "leseavstand_m": 26,
+      "merknad": "For utendørs montering og kalde steder.",
+      "kilde": "Elotec_ELORAY-AT_Installasjonsmanual_NO.pdf (R1D)"
+    }
+  ],
+  "_felles_notater": {
+    "ELORAY-AT": "Leseavstand 27,6 m nedhengt (ELORAY-PICT). Ladetid 24 t. Bytter man batteritype (LiFePO4/LTO), må J13 på kretskortet settes til riktig posisjon. Automatisk test: 3 min hver måned, 1 t hvert år. Rød LED: 1 blink = batteri frakoblet, 2 = lav batterispenning, 4 = feil på AC/DC-omformer."
+  }
+}
