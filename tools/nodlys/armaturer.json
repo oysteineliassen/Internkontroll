@@ -119,20 +119,14 @@
       "leseavstand_m": 22,
       "lumen_normal_nod": "140/175 lm",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -163,20 +157,14 @@
       "leseavstand_m": 34,
       "lumen_normal_nod": "170/205 lm",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -207,20 +195,14 @@
       "leseavstand_m": 44,
       "lumen_normal_nod": "195/240 lm",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -251,20 +233,14 @@
       "lumen": "270 lm",
       "merknad": "Lyskilden er ikke utskiftbar.",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -295,20 +271,14 @@
       "lumen": "270 lm",
       "merknad": "Lyskilden er ikke utskiftbar.",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -339,20 +309,14 @@
       "kilde": "Eltek_UniLED_-_Art.nr_290057.pdf (51062E-02)",
       "lumen_normal_nod": "280/350 lm",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
     },
     {
@@ -383,21 +347,668 @@
       "kilde": "Eltek_UniLED_-_Art.nr_290057.pdf (51062E-02)",
       "lumen_normal_nod": "280/350 lm",
       "signaldioder": {
-        "kilde": "Tabell og tekst i installasjonsmanualen. Tabellsymbolene for «av» og «på» er like i PDF-en, så faste tilstander er bare tatt med der teksten sier det.",
-        "sikkert_fra_dokumentet": {
-          "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
-          "Gul blinker": "Batteritest (60 min kapasitetstest)",
-          "Rød blinker": "Lyskildetest / kort selvtest",
-          "Grønn lyser fast": "Batteriet er fulladet (kreves for å starte 60 min test)"
-        },
-        "uavklart": [
-          "Normal",
-          "Nettspenning borte / batteri ikke tilkoblet / ladefeil",
-          "Batterifeil",
-          "Lyskildefeil",
-          "Batterifeil og lyskildefeil"
-        ]
+        "kilde": "Bekreftet av bruker (2026-12-07) + manualens tekst",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
       }
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Easy LED Light Intelligent",
+      "variant": "4P adresserbar",
+      "artnr": "116-SV-36504",
+      "beskrivelse": "4 power LED, 250 lm, adresserbar",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1500,
+        "artnr": "116-SVR-973"
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 20,
+      "maks_effekt": "5,1 VA",
+      "ladetid_t": 24,
+      "kilde": "Easy LED Light Intelligent produktdatablad (116-P-EASYLIGHT/CN Rev. H) + installasjonsveiledning (116-P-EASYLINT/DN Rev. D)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Feillampe": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Selvtest ikke OK / dårlig batteri (STOPP-modus: bytt batteri)"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lysrør-/lampelampe": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        }
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest (60 % av driftstid) hver 180. dag. Grupper A/B/C forskyver testen 0/2/4 dager (hold testknappen > 5 s)."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Easy LED Light Intelligent",
+      "variant": "4P",
+      "artnr": "116-SV-37104",
+      "beskrivelse": "4 power LED, 250 lm",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1500,
+        "artnr": "116-SVR-973"
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 20,
+      "maks_effekt": "5,1 VA",
+      "ladetid_t": 24,
+      "kilde": "Easy LED Light Intelligent produktdatablad (116-P-EASYLIGHT/CN Rev. H) + installasjonsveiledning (116-P-EASYLINT/DN Rev. D)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Feillampe": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Selvtest ikke OK / dårlig batteri (STOPP-modus: bytt batteri)"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lysrør-/lampelampe": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        }
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest (60 % av driftstid) hver 180. dag. Grupper A/B/C forskyver testen 0/2/4 dager (hold testknappen > 5 s)."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Easy LED Light Intelligent",
+      "variant": "6P",
+      "artnr": "116-SV-37105",
+      "beskrivelse": "6 power LED, 400 lm",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 3000,
+        "artnr": "116-SVR-936"
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 20,
+      "maks_effekt": "8,5 VA",
+      "ladetid_t": 24,
+      "kilde": "Easy LED Light Intelligent produktdatablad (116-P-EASYLIGHT/CN Rev. H) + installasjonsveiledning (116-P-EASYLINT/DN Rev. D)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Feillampe": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Selvtest ikke OK / dårlig batteri (STOPP-modus: bytt batteri)"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lysrør-/lampelampe": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        }
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest (60 % av driftstid) hver 180. dag. Grupper A/B/C forskyver testen 0/2/4 dager (hold testknappen > 5 s)."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Easy LED Light",
+      "variant": "24 V (sentralbatteri)",
+      "artnr": "116-SV-49102",
+      "beskrivelse": "Lede-/markeringslys uten batteri, 24 V AC/DC",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": null,
+      "noddrift_t": null,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 20,
+      "maks_effekt": "4,55 W",
+      "ladetid_t": null,
+      "kilde": "Easy LED Light Intelligent produktdatablad (116-P-EASYLIGHT/CN Rev. H) + installasjonsveiledning (116-P-EASYLINT/DN Rev. D)",
+      "signaldioder": null,
+      "selvtest": null
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Lounge Light Intelligent",
+      "variant": "16 m",
+      "artnr": "116-SV-38116",
+      "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 3,
+      "ip": "IP30",
+      "driftstemperatur_c": [
+        0,
+        60
+      ],
+      "leseavstand_m": 16,
+      "maks_effekt": "6,0 VA",
+      "ladetid_t": 24,
+      "kilde": "Lounge Light Intelligent produktdatablad (116-P-LOUNGELIGHT/CN Rev. E) + installasjonsveiledning (116-P-LOUNGELIGHT/DN Rev. C)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 108 min (60 % av 180 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Lounge Light Intelligent",
+      "variant": "30 m",
+      "artnr": "116-SV-38117",
+      "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 3,
+      "ip": "IP30",
+      "driftstemperatur_c": [
+        0,
+        60
+      ],
+      "leseavstand_m": 30,
+      "maks_effekt": "6,5 VA",
+      "ladetid_t": 24,
+      "kilde": "Lounge Light Intelligent produktdatablad (116-P-LOUNGELIGHT/CN Rev. E) + installasjonsveiledning (116-P-LOUNGELIGHT/DN Rev. C)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 108 min (60 % av 180 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Lounge Light Intelligent",
+      "variant": "34 m",
+      "artnr": "116-SV-38118",
+      "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiMH",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 3,
+      "ip": "IP30",
+      "driftstemperatur_c": [
+        0,
+        60
+      ],
+      "leseavstand_m": 34,
+      "maks_effekt": "7,0 VA",
+      "ladetid_t": 24,
+      "kilde": "Lounge Light Intelligent produktdatablad (116-P-LOUNGELIGHT/CN Rev. E) + installasjonsveiledning (116-P-LOUNGELIGHT/DN Rev. C)",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 108 min (60 % av 180 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Lounge Light",
+      "variant": "24 V (sentralbatteri) 16 m",
+      "artnr": "116-SV-49103",
+      "beskrivelse": "Markeringslys for nødlyssentral, 24 V DC",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": null,
+      "noddrift_t": null,
+      "ip": "IP30",
+      "driftstemperatur_c": [
+        0,
+        60
+      ],
+      "leseavstand_m": 16,
+      "maks_effekt": "2,2 VA",
+      "ladetid_t": null,
+      "kilde": "Lounge Light Intelligent produktdatablad (116-P-LOUNGELIGHT/CN Rev. E) + installasjonsveiledning (116-P-LOUNGELIGHT/DN Rev. C)",
+      "signaldioder": null,
+      "selvtest": null
+    },
+    {
+      "produsent": "Autronica",
+      "modell": "Lounge Light",
+      "variant": "24 V (sentralbatteri) 30 m",
+      "artnr": "116-SV-49104",
+      "beskrivelse": "Markeringslys for nødlyssentral, 24 V DC",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": null,
+      "noddrift_t": null,
+      "ip": "IP30",
+      "driftstemperatur_c": [
+        0,
+        60
+      ],
+      "leseavstand_m": 30,
+      "maks_effekt": "2,8 VA",
+      "ladetid_t": null,
+      "kilde": "Lounge Light Intelligent produktdatablad (116-P-LOUNGELIGHT/CN Rev. E) + installasjonsveiledning (116-P-LOUNGELIGHT/DN Rev. C)",
+      "signaldioder": null,
+      "selvtest": null
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": 24,
+      "modell": "Project LED Light Intelligent",
+      "variant": "36 m",
+      "artnr": "116-SV-37110",
+      "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 3.6,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 36,
+      "maks_effekt": "7,5 W",
+      "kilde": "Project LED Light produktdatablad (116-P-PROJECTLEDLIGHT/CN) + installasjonsveiledning",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 54 min (60 % av 90 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": 24,
+      "modell": "Project LED Light Intelligent",
+      "variant": "48 m",
+      "artnr": "116-SV-37111",
+      "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 48,
+      "maks_effekt": "9 W",
+      "kilde": "Project LED Light produktdatablad (116-P-PROJECTLEDLIGHT/CN) + installasjonsveiledning",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 54 min (60 % av 90 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": 24,
+      "modell": "Project LED Light Intelligent",
+      "variant": "64 m",
+      "artnr": "116-SV-37112",
+      "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1500
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        0,
+        50
+      ],
+      "leseavstand_m": 64,
+      "maks_effekt": "11,5 W",
+      "kilde": "Project LED Light produktdatablad (116-P-PROJECTLEDLIGHT/CN) + installasjonsveiledning",
+      "signaldioder": {
+        "kilde": "Installasjonsveiledning (tekst)",
+        "Ladelampe": {
+          "På": "God ladestrøm",
+          "Av": "Tomt batteri (ingen ladestrøm)",
+          "Blinker": "Dårlig ladestrøm",
+          "Blinker sakte": "Driftssikkerhetstest av batteriet pågår"
+        },
+        "Alle blinker sakte": "24 timer før automatisk test",
+        "Alle av": "I nøddrift og under manuell test",
+        "Lampefeil": {
+          "På": "Defekt lyskilde",
+          "Av": "Lyskilde OK"
+        },
+        "Feil": {
+          "På": "Mikroprosessorfeil",
+          "Av": "Elektronikken fungerer",
+          "Blinker": "Dårlig batteri"
+        },
+        "Alle blinker": "Oppsettmodus"
+      },
+      "selvtest": "Funksjonstest hver 15. dag, driftstidstest 54 min (60 % av 90 min) hver 180. dag. Grupper A/B/C."
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": 24,
+      "modell": "Weather LED Light",
+      "variant": "4P",
+      "artnr": "116-SV-37109",
+      "beskrivelse": "Kombinert lede- og markeringslys for uteområder",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "NiCd",
+        "spenning_v": 4.8,
+        "kapasitet_mah": 1500,
+        "artnr": "116-SVR-973"
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP65",
+      "driftstemperatur_tekst": "0 til -55 °C",
+      "leseavstand_m": 24,
+      "maks_effekt": "7 VA",
+      "lumen": "150 lm (230 V) / 300 lm (batteri)",
+      "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
+      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares.",
+      "signaldioder": null
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": 24,
+      "modell": "Weather LED Light",
+      "variant": "SC (superkapasitator, kald)",
+      "artnr": "116-SV-37115",
+      "beskrivelse": "Kombinert lede- og markeringslys for kalde uteområder (ned til -40 °C)",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "Superkapasitator"
+      },
+      "noddrift_t": 1,
+      "ip": "IP65",
+      "driftstemperatur_tekst": "-40 °C til -65 °C",
+      "leseavstand_m": 24,
+      "maks_effekt": "7,5 VA",
+      "lumen": "210 lm (230 V) / 80 lm (batteri)",
+      "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
+      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares. Databladet: 60 min med kapasitator.",
+      "signaldioder": null
+    },
+    {
+      "produsent": "Autronica",
+      "ladetid_t": null,
+      "modell": "Weather LED Light",
+      "variant": "24 V (sentralbatteri)",
+      "artnr": "116-SV-49105",
+      "beskrivelse": "For 24 V nødlyssentral",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": null,
+      "noddrift_t": null,
+      "ip": "IP65",
+      "driftstemperatur_tekst": "-40 °C til -65 °C",
+      "leseavstand_m": 24,
+      "maks_effekt": "2,8 VA",
+      "lumen": "210 lm",
+      "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
+      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares.",
+      "signaldioder": null
+    },
+    {
+      "produsent": "Autronica (Olympia Electronics)",
+      "modell": "Power Light",
+      "variant": "GRL-37/90",
+      "artnr": null,
+      "beskrivelse": "Antipanikkbelysning, selvtestende, ikke-maintained (kun nøddrift)",
+      "lystype": [
+        "Antipanikk"
+      ],
+      "batteri": {
+        "type": "Blyakkumulator (Pb)",
+        "spenning_v": 12,
+        "kapasitet_mah": 7000,
+        "antall": 1
+      },
+      "noddrift_t": 1.5,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "lumen": "3200 lm",
+      "maks_effekt": "13,3 W / 14 VA",
+      "ladetid_t": 24,
+      "selvtest": "Automatisk test av nødkrets hver 15. dag (lampene lyser 3 s), driftstidstest hver 6. måned",
+      "signaldioder": {
+        "kilde": "Tabell i manualen (med nett tilkoblet)",
+        "Power/Charge": {
+          "Av": "Batteri frakoblet / lader ikke",
+          "På": "Batteri fulladet",
+          "Blinker": "Batteriet lades"
+        },
+        "Lamp fault / Batt. fault": {
+          "Av": "Normal drift",
+          "På": "For kort nøddriftstid (bytt batteri)",
+          "Blinker": "Lyskildefeil (sjekk/bytt lampe)"
+        },
+        "nullstill": "Hold testknappen > 5 s med nett tilkoblet"
+      },
+      "merknad": "Garanti 3 år (1 år på batteriet). Frakoble batteriet hvis nettet er borte mer enn 2 måneder.",
+      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)"
+    },
+    {
+      "produsent": "Autronica (Olympia Electronics)",
+      "modell": "Power Light",
+      "variant": "GRL-37/180",
+      "artnr": null,
+      "beskrivelse": "Antipanikkbelysning, selvtestende, ikke-maintained (kun nøddrift)",
+      "lystype": [
+        "Antipanikk"
+      ],
+      "batteri": {
+        "type": "Blyakkumulator (Pb)",
+        "spenning_v": 12,
+        "kapasitet_mah": 7000,
+        "antall": 2
+      },
+      "noddrift_t": 3,
+      "ip": "IP42",
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "lumen": "3200 lm",
+      "maks_effekt": "13,3 W / 14 VA",
+      "ladetid_t": 24,
+      "selvtest": "Automatisk test av nødkrets hver 15. dag (lampene lyser 3 s), driftstidstest hver 6. måned",
+      "signaldioder": {
+        "kilde": "Tabell i manualen (med nett tilkoblet)",
+        "Power/Charge": {
+          "Av": "Batteri frakoblet / lader ikke",
+          "På": "Batteri fulladet",
+          "Blinker": "Batteriet lades"
+        },
+        "Lamp fault / Batt. fault": {
+          "Av": "Normal drift",
+          "På": "For kort nøddriftstid (bytt batteri)",
+          "Blinker": "Lyskildefeil (sjekk/bytt lampe)"
+        },
+        "nullstill": "Hold testknappen > 5 s med nett tilkoblet"
+      },
+      "merknad": "Garanti 3 år (1 år på batteriet). Frakoble batteriet hvis nettet er borte mer enn 2 måneder.",
+      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)"
     }
   ],
   "_felles_notater": {
