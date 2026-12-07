@@ -886,9 +886,13 @@
       "maks_effekt": "7 VA",
       "lumen": "150 lm (230 V) / 300 lm (batteri)",
       "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
-      "merknad": "Databladet skriver «0 til -55 °C» (trolig 0 til +55 °C). Ikke bekreftet.",
+      "merknad": "Databladet skriver «0 til -55 °C», bekreftet av bruker som 0 til +55 °C.",
       "signaldioder": null,
-      "signaldioder_merknad": "Ikke i databladet. Legges inn senere."
+      "signaldioder_merknad": "Ikke i databladet. Legges inn senere.",
+      "driftstemperatur_c": [
+        0,
+        55
+      ]
     },
     {
       "produsent": "Autronica",
@@ -1033,8 +1037,8 @@
     {
       "produsent": "Eltek",
       "merke": "Honeywell Life Safety (HLS Eltek)",
-      "modell": "UniLED Kombi",
-      "variant": "10Y 138",
+      "modell": "UniLED Kombi 10Y",
+      "variant": "Standard",
       "artnr": "138057.10",
       "beskrivelse": "Kombinert lede- og markeringslys, innendørs",
       "lystype": [
@@ -1060,14 +1064,23 @@
       "garanti": "10 år på armatur og batteri",
       "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
       "kilde": "HLS Eltek datablad 138057.10 (Rev.1 05/22)",
-      "signaldioder": null,
-      "signaldioder_merknad": "Ikke i databladet."
+      "signaldioder": {
+        "kilde": "Bekreftet av bruker: samme som de andre fra Eltek",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
+      },
+      "merknad": "10Y = 10 års batteri."
     },
     {
       "produsent": "Eltek",
       "merke": "Honeywell Life Safety (HLS Eltek)",
-      "modell": "ImperLED Combi",
-      "variant": "10Y 138",
+      "modell": "ImperLED Combi 10Y",
+      "variant": "Standard",
       "artnr": "138002.10",
       "beskrivelse": "Robust kombinert lede- og markeringslys, innendørs (parkeringshus, lager, idrettshaller)",
       "lystype": [
@@ -1094,14 +1107,23 @@
       "garanti": "10 år på armatur og batteri",
       "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
       "kilde": "HLS Eltek datablad 138002.10",
-      "signaldioder": null,
-      "signaldioder_merknad": "Ikke i databladet."
+      "signaldioder": {
+        "kilde": "Bekreftet av bruker: samme som de andre fra Eltek",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
+      },
+      "merknad": "10Y = 10 års batteri."
     },
     {
       "produsent": "Eltek",
       "merke": "Honeywell Life Safety (HLS Eltek)",
-      "modell": "ImperLED Combi E",
-      "variant": "10Y 138",
+      "modell": "ImperLED Combi E 10Y",
+      "variant": "Standard",
       "artnr": "138406.10",
       "beskrivelse": "Kombiarmatur for kalde områder: kjølerom, fryselager, åpne parkeringshus, utendørs",
       "lystype": [
@@ -1128,15 +1150,23 @@
       "garanti": "10 år på armatur og batteri",
       "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
       "kilde": "HLS Eltek datablad 138406.10 (Rev 1 08.2022)",
-      "signaldioder": null,
-      "signaldioder_merknad": "Ikke i databladet.",
-      "merknad": "Kaldvariant (LTO-batteri), ned til -25 °C."
+      "signaldioder": {
+        "kilde": "Bekreftet av bruker: samme som de andre fra Eltek",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
+      },
+      "merknad": "Kaldvariant (LTO-batteri), ned til -25 °C. 10Y = 10 års batteri."
     },
     {
       "produsent": "Eltek",
       "merke": "Honeywell Life Safety (HLS Eltek)",
-      "modell": "ExiLED M 25 m",
-      "variant": "10Y 138",
+      "modell": "ExiLED M 25 m 10Y",
+      "variant": "Standard",
       "artnr": "138087.10",
       "beskrivelse": "Markeringslys i aluminium/akryl med byttbare piktogrammer, dimbar, innendørs",
       "lystype": [
@@ -1160,9 +1190,17 @@
       "garanti": "10 år på armatur og batteri",
       "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
       "kilde": "HLS Eltek datablad 138087.10",
-      "signaldioder": null,
-      "signaldioder_merknad": "Ikke i databladet.",
-      "merknad": "Finnes også i 40 m-versjon (eget datablad)."
+      "signaldioder": {
+        "kilde": "Bekreftet av bruker: samme som de andre fra Eltek",
+        "Grønn lyser": "Normal drift",
+        "Gul lyser": "Batterifeil",
+        "Rød lyser": "Lyskildefeil",
+        "Alle slukket": "Nettfeil",
+        "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
+        "Gul blinker": "Batteritest (60 min kapasitetstest)",
+        "Rød blinker": "Lyskildetest / kort selvtest"
+      },
+      "merknad": "Finnes også i 40 m-versjon (eget datablad). 10Y = 10 års batteri."
     }
   ],
   "_felles_notater": {
