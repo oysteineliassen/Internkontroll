@@ -119,7 +119,8 @@ const measLine = (m: InspectionMeasurement) => {
 function Lines({ text, style }: { text: string | null | undefined; style?: Style | Style[] }) {
   if (!text) return null;
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  return <View>{lines.map((l, i) => <Text key={i} style={style}>{l === '' ? ' ' : l}</Text>)}</View>;
+  // Lange ord med skråstrek («Branndører/holdemagneter») kan brytes etter skråstreken i stedet for å flyte inn i neste kolonne
+  return <View>{lines.map((l, i) => <Text key={i} style={style}>{l === '' ? ' ' : l.replace(/\//g, '/\u200B')}</Text>)}</View>;
 }
 
 /** Nøkkel/verdi-rad – utelates når verdien er tom. */
@@ -573,7 +574,8 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
   const cols = columnOrder(form.definition, fields);
   const labels = statusLabels(form.definition);
   const landscape = fields.length > 6;
-  const wide = (f: { type: string; label: string }) => f.type === 'textarea' || /kommentar|plassering/i.test(f.label);
+  const wide = (f: { key: string; type: string; label: string }) =>
+    f.type === 'textarea' || /kommentar|plassering/i.test(f.label) || !!form.definition.preset_keys?.includes(f.key);
   return (
     <Frame landscape={landscape}>
       {title}
