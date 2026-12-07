@@ -3,7 +3,7 @@ import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
 import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, intervalLabel, statusLabel } from '../labels';
-import { asDetectors, displayValue, fieldsOf } from '../forms';
+import { asDetectors, columnOrder, displayValue, fieldsOf, statusLabels } from '../forms';
 import { coverage, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
 import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti } from '../multiValue';
@@ -570,6 +570,8 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
   }
   // Tabell: liggende når mange kolonner
   const rows = form.data.rows ?? [];
+  const cols = columnOrder(form.definition, fields);
+  const labels = statusLabels(form.definition);
   const landscape = fields.length > 6;
   const wide = (f: { type: string; label: string }) => f.type === 'textarea' || /kommentar|plassering/i.test(f.label);
   return (
@@ -577,8 +579,9 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
       {title}
       <View style={[s.th, { fontSize: 7 }]} fixed={!inline}>
         <Text style={{ width: 22, paddingLeft: 3 }}>#</Text>
-        {fields.map((f) => <Text key={f.key} style={{ flex: wide(f) ? 2 : 1, paddingHorizontal: 3 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Text>)}
-        <Text style={{ width: 62, paddingHorizontal: 3 }}>Status</Text>
+        {cols.map((f) => (f === '__status'
+          ? <Text key="__status" style={{ width: 62, paddingHorizontal: 3 }}>{form.definition.status_label ?? 'Status'}</Text>
+          : <Text key={f.key} style={{ flex: wide(f) ? 2 : 1, paddingHorizontal: 3 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Text>))}
       </View>
       {rows.map((r, i) => {
         const st = r.status ? STATUS_TXT[r.status] : null;
@@ -586,12 +589,13 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
         return (
           <View key={r.id} style={[s.tr, { fontSize: 8 }, r.status === 'avvik' ? { backgroundColor: '#fdecea' } : i % 2 ? { backgroundColor: C.row } : {}]} wrap={false}>
             <Text style={{ width: 22, paddingLeft: 3, color: C.dim }}>{i + 1}</Text>
-            {fields.map((f) => (
-              <View key={f.key} style={{ flex: wide(f) ? 2 : 1, paddingHorizontal: 3 }}><Lines text={displayValue(f, r.values[f.key])} /></View>
-            ))}
-            <Text style={{ width: 62, paddingHorizontal: 3, color: st ? st[1] : C.dim }}>
-              {st ? st[0] : ''}{devNr != null ? ` (nr. ${devNr})` : ''}
-            </Text>
+            {cols.map((f) => (f === '__status'
+              ? (
+                <Text key="__status" style={{ width: 62, paddingHorizontal: 3, color: st ? st[1] : C.dim }}>
+                  {r.status ? labels[r.status] : ''}{devNr != null ? ` (nr. ${devNr})` : ''}
+                </Text>
+              )
+              : <View key={f.key} style={{ flex: wide(f) ? 2 : 1, paddingHorizontal: 3 }}><Lines text={displayValue(f, r.values[f.key])} /></View>))}
           </View>
         );
       })}

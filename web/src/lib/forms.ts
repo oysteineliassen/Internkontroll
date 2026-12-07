@@ -49,9 +49,39 @@ export function withDefaults(def: FormDefinition | undefined, values: Record<str
 export const includeInReportByDefault = (kind: FormKind) => kind !== 'detectors';
 
 export const emptyData = (kind: FormKind, def?: FormDefinition): FormData =>
-  kind === 'fields' ? { values: withDefaults(def, {}) } : kind === 'table' ? { rows: [] } : kind === 'detectors' ? ({ rows: [], cannot_scan: false } as FormData) : { answers: {} };
+  kind === 'fields' ? { values: withDefaults(def, {}) } : kind === 'table' ? { rows: presetRows(def) } : kind === 'detectors' ? ({ rows: [], cannot_scan: false } as FormData) : { answers: {} };
 
 export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null });
+
+/** Ferdige rader fra malen (f.eks. vanlige styringer). */
+export const presetRows = (def?: FormDefinition): FormRow[] =>
+  (def?.preset_rows ?? []).map((values) => ({ id: newId(), values: { ...values }, status: null }));
+
+/**
+ * Er raden fylt ut? Forhåndsutfylte kolonner (preset_keys) teller ikke, så en ferdig rad
+ * som ingen har rørt, regnes som «ikke relevant» og kommer ikke med i rapporten.
+ */
+export function isRowFilled(def: FormDefinition | undefined, row: Pick<FormRow, 'values' | 'status'>): boolean {
+  if (row.status) return true;
+  const preset = new Set(def?.preset_keys ?? []);
+  return Object.entries(row.values ?? {}).some(([k, v]) => !preset.has(k) && v != null && String(v).trim() !== '');
+}
+
+/** Radene som kommer med i rapporten. */
+export const filledRows = <R extends Pick<FormRow, 'values' | 'status'>>(def: FormDefinition | undefined, rows: R[] | undefined): R[] =>
+  (rows ?? []).filter((r) => isRowFilled(def, r));
+
+const DEFAULT_STATUS_LABELS = { ok: 'OK', avvik: 'Avvik', ia: 'IA' } as const;
+/** Navn på statusvalgene for en tabell (Styringer: OK / Feil / Ikke testet). */
+export const statusLabels = (def?: FormDefinition) => ({ ...DEFAULT_STATUS_LABELS, ...(def?.status_labels ?? {}) });
+
+/** Kolonnerekkefølge med statuskolonnen på plass: nøkkelen «__status» markerer status. */
+export function columnOrder(def: FormDefinition | undefined, columns: FormField[]): (FormField | '__status')[] {
+  const out: (FormField | '__status')[] = [...columns];
+  const at = def?.status_after ? columns.findIndex((c) => c.key === def.status_after) : -1;
+  out.splice(at >= 0 ? at + 1 : out.length, 0, '__status');
+  return out;
+}
 
 /**
  * Kopi av vedlegg til en ny kontroll («Kopier tidligere kontroll»):
@@ -70,9 +100,10 @@ export function dataForNewInspection(kind: FormKind, data: FormData, def?: FormD
 }
 
 /** Har vedlegget innhold? Tomme vedlegg tas ikke med i rapporten. */
-export function isFormEmpty(f: Pick<InspectionForm, 'kind' | 'data'>): boolean {
+export function isFormEmpty(f: Pick<InspectionForm, 'kind' | 'data'> & { definition?: FormDefinition }): boolean {
   if (f.kind === 'fields') return !Object.values(f.data.values ?? {}).some((v) => v != null && String(v).trim() !== '');
-  if (f.kind === 'table' || f.kind === 'detectors') return (f.data.rows ?? []).length === 0;
+  if (f.kind === 'table') return filledRows(f.definition, f.data.rows).length === 0;
+  if (f.kind === 'detectors') return (f.data.rows ?? []).length === 0;
   return !Object.values(f.data.answers ?? {}).some((a) => a.answer || a.comment?.trim());
 }
 

@@ -146,7 +146,7 @@ export function UserMenu() {
         <Menu.Label>{name} · {profile?.role}</Menu.Label>
         <Menu.Divider />
         <Menu.Item leftSection={<IconDeviceMobile size={16} />} onClick={() => { window.location.hash = '#/m'; }}>Mobilappen (virker uten nett)</Menu.Item>
-        <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut()} closeMenuOnClick>Logg ut</Menu.Item>
+        <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut({ scope: 'local' })} closeMenuOnClick>Logg ut</Menu.Item>
       </Menu.Dropdown>
     </Menu>
   );

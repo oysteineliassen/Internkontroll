@@ -3,6 +3,7 @@ import {
   Select, Stack, Table, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
 import { DatePicker } from '@mantine/dates';
+import { modals } from '@mantine/modals';
 import dayjs from 'dayjs';
 import { IconCalendar, IconCopy, IconFile, IconPaperclip, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,7 +12,8 @@ import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
-  addFormFromTemplate, asDetectors, copyPreviousForms, displayValue, fieldsOf, formKindLabel, isFormEmpty, newRow, normalizeFlexDate, rowSummary, templatesFor,
+  addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, isFormEmpty, isRowFilled, newRow,
+  normalizeFlexDate, rowSummary, statusLabels, templatesFor,
 } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -86,7 +88,6 @@ function FlexDateInput({ size, label, field, value, onChange }: { size: 'xs' | '
   );
 }
 
-const STATUS_OPTIONS = [{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }];
 
 // ============================================================================ utfylling
 
@@ -113,6 +114,10 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
   if (!form) return null;
   const dirty = JSON.stringify(data) !== JSON.stringify(form.data ?? {});
   const fields = fieldsOf(form.kind, form.definition);
+  const cols = columnOrder(form.definition, fields);
+  const hasPreset = !!form.definition.preset_keys?.length;
+  const labels = statusLabels(form.definition);
+  const statusOptions = (['ok', 'avvik', 'ia'] as const).map((value) => ({ value, label: labels[value] }));
 
   async function save(next = data, close = true) {
     setBusy(true);
@@ -138,6 +143,16 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
       onClose();
       nav(`/avvik/${dev.id}`);
     } catch (e) { notifyError(e); }
+  }
+
+  function offerDeviation(row: FormRow) {
+    modals.openConfirmModal({
+      title: 'Opprette avvik?',
+      children: <Text size="sm">Raden «{rowSummary(fields, row)}» er satt til «{labels.avvik}». Vil du opprette et avvik for den nå? Vedlegget lagres først.</Text>,
+      labels: { confirm: 'Opprett avvik', cancel: 'Ikke nå' },
+      confirmProps: { color: 'red' },
+      onConfirm: () => { void deviationFromRow(row); },
+    });
   }
 
   const setValue = (k: string, v: string) => setData((d) => ({ ...d, values: { ...(d.values ?? {}), [k]: v } }));
@@ -170,8 +185,9 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={36}>#</Table.Th>
-                  {fields.map((f) => <Table.Th key={f.key} style={{ minWidth: f.type === 'textarea' ? 200 : 120 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Table.Th>)}
-                  <Table.Th w={110}>Status</Table.Th>
+                  {cols.map((f) => (f === '__status'
+                    ? <Table.Th key="__status" w={130}>{form.definition.status_label ?? 'Status'}</Table.Th>
+                    : <Table.Th key={f.key} style={{ minWidth: f.type === 'textarea' ? 200 : 120 }}>{f.label}{f.unit ? ` (${f.unit})` : ''}</Table.Th>))}
                   <Table.Th w={200} />
                 </Table.Tr>
               </Table.Thead>
@@ -179,17 +195,25 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
                 {(data.rows ?? []).map((r, i) => {
                   const dev = linked.data?.find((x) => x.form_row_id === r.id);
                   return (
-                    <Table.Tr key={r.id}>
+                    <Table.Tr key={r.id} style={hasPreset && !isRowFilled(form.definition, r) ? { background: 'var(--mantine-color-gray-0)' } : undefined}>
                       <Table.Td><Text size="xs" c="dimmed">{i + 1}</Text></Table.Td>
-                      {fields.map((f) => (
-                        <Table.Td key={f.key} p={4}>
-                          <FieldInput compact field={f} value={r.values[f.key]} onChange={(v) => setRow(r.id, { values: { ...r.values, [f.key]: v } })} />
-                        </Table.Td>
-                      ))}
-                      <Table.Td p={4}>
-                        <Select size="xs" data={STATUS_OPTIONS} value={r.status} clearable placeholder="–"
-                          onChange={(v) => setRow(r.id, { status: (v as RowStatus) ?? null })} comboboxProps={{ withinPortal: true }} />
-                      </Table.Td>
+                      {cols.map((f) => (f === '__status'
+                        ? (
+                          <Table.Td key="__status" p={4}>
+                            <Select size="xs" data={statusOptions} value={r.status} clearable placeholder="–" aria-label={form.definition.status_label ?? 'Status'}
+                              onChange={(v) => {
+                                const status = (v as RowStatus) ?? null;
+                                setRow(r.id, { status });
+                                // «Feil»/«Avvik» på en rad uten avvik: tilby å opprette avvik med en gang
+                                if (status === 'avvik' && !dev) offerDeviation({ ...r, status });
+                              }} comboboxProps={{ withinPortal: true }} />
+                          </Table.Td>
+                        )
+                        : (
+                          <Table.Td key={f.key} p={4}>
+                            <FieldInput compact field={f} value={r.values[f.key]} onChange={(v) => setRow(r.id, { values: { ...r.values, [f.key]: v } })} />
+                          </Table.Td>
+                        )))}
                       <Table.Td p={4}>
                         <Group gap={4} wrap="nowrap">
                           {dev
@@ -215,7 +239,11 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
           <Group>
             <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setData((d) => ({ ...d, rows: [...(d.rows ?? []), newRow()] }))}>Ny rad</Button>
             <Button size="xs" variant="subtle" onClick={() => setData((d) => ({ ...d, rows: [...(d.rows ?? []), ...Array.from({ length: 10 }, newRow)] }))}>+10 rader</Button>
-            <Text size="xs" c="dimmed">{(data.rows ?? []).length} rader · «Avvik» lagrer vedlegget og oppretter et avvik knyttet til raden</Text>
+            <Text size="xs" c="dimmed">
+              {hasPreset
+                ? `${filledRows(form.definition, data.rows).length} av ${(data.rows ?? []).length} rader fylt ut · rader som ikke fylles ut, regnes som ikke relevante og kommer ikke med i rapporten`
+                : `${(data.rows ?? []).length} rader · «Avvik» lagrer vedlegget og oppretter et avvik knyttet til raden`}
+            </Text>
           </Group>
         </Stack>
       )}
@@ -288,9 +316,9 @@ const summaryOf = (f: InspectionForm) => {
     return `Manuelle ${c.manual.tested}/${c.manual.total} · detektorer ${c.detectors.tested}/${c.detectors.total} testet`;
   }
   if (f.kind === 'table') {
-    const rows = f.data.rows ?? [];
+    const rows = filledRows(f.definition, f.data.rows);
     const av = rows.filter((r) => r.status === 'avvik').length;
-    return `${rows.length} rader${av ? ` · ${av} med avvik` : ''}`;
+    return `${rows.length} rader${av ? ` · ${av} med ${statusLabels(f.definition).avvik.toLowerCase()}` : ''}`;
   }
   return `${Object.values(f.data.answers ?? {}).filter((a) => a.answer).length} av ${(f.definition.items ?? []).length} besvart`;
 };

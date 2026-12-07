@@ -840,3 +840,15 @@ values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000
 select pg_temp.assert(true, 'F1: tekniker kan lage ordre innenfor tilgang');
 select pg_temp.login(null);
 reset role;
+
+-- ---------------------------------------------------------------- migrasjon 31: Styringer og Utstyr med ferdige rader
+select pg_temp.assert((select count(*) from public.form_templates where name = 'Styringer' and deleted_at is null)
+  = (select count(*) from public.organizations), '31: alle org har malen Styringer');
+select pg_temp.assert((select jsonb_array_length(definition->'preset_rows') from public.form_templates
+  where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') >= 10, '31: Styringer har ferdige rader');
+select pg_temp.assert((select definition->'status_labels'->>'avvik' from public.form_templates
+  where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 'Feil', '31: Styringer bruker OK/Feil/Ikke testet');
+select pg_temp.assert((select definition->'preset_keys' from public.form_templates
+  where name = 'Utstyr' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null) = '["type"]'::jsonb, '31: Utstyr har ferdige rader');
+select public.seed_styringer_utstyr('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select count(*) from public.form_templates where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null) = 1, '31: seed er idempotent');

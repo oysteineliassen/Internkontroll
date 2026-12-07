@@ -1,6 +1,6 @@
 import { DETECTOR_COLUMNS } from '../lib/detectors';
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, MultiSelect, Select, Stack, Switch, Table, Text, TextInput, Tooltip,
+  ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, MultiSelect, Select, Stack, Switch, Table, Textarea, Text, TextInput, Tooltip,
 } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import { useFormTemplates } from '../components/Forms';
 import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
-import { FIELD_TYPES, FORM_KINDS, formKindLabel, makeKey } from '../lib/forms';
+import { FIELD_TYPES, FORM_KINDS, formKindLabel, makeKey, statusLabels } from '../lib/forms';
 import { DISCIPLINES, disciplineLabel } from '../lib/labels';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -121,6 +121,10 @@ export function FormTemplateDetailPage() {
   const items: ChecklistQuestion[] = draft.definition.items ?? [];
   const setItems = (list: ChecklistQuestion[]) => setDraft((d) => (d ? { ...d, definition: { ...d.definition, items: list } } : d));
   const ro = !isAdmin;
+  // Ferdige rader (tabell): én per linje, fyller første kolonne
+  const presetKey = draft.definition.preset_keys?.[0] ?? fieldList[0]?.key;
+  const presetText = (draft.definition as FormDefinition & { preset_text?: string }).preset_text ?? (draft.definition.preset_rows ?? []).map((r) => (presetKey ? r[presetKey] : '') ?? '').join('\n');
+  const setPresetText = (text: string) => setDraft((d) => (d ? { ...d, definition: { ...d.definition, preset_text: text } as FormDefinition } : d));
 
   async function save() {
     if (!draft!.name.trim()) return notifyError('Navn må fylles ut');
@@ -135,7 +139,7 @@ export function FormTemplateDetailPage() {
     };
     const definition: FormDefinition = draft!.kind === 'checklist'
       ? { items: (() => { const taken: string[] = []; return items.filter((x) => x.text.trim()).map((x) => { const key = x.key || makeKey(x.text.slice(0, 40), taken); taken.push(key); return { ...x, key }; }); })() }
-      : isTable ? { columns: fixFields(fieldList) } : { fields: fixFields(fieldList) };
+      : isTable ? tableDefinition(draft!.definition, fixFields(fieldList)) : { ...draft!.definition, fields: fixFields(fieldList) };
     setBusy(true);
     try {
       await updateRow('form_templates', id, { name: draft!.name, disciplines: draft!.disciplines, auto_add: draft!.auto_add, is_active: draft!.is_active, definition });
@@ -199,7 +203,12 @@ export function FormTemplateDetailPage() {
           </Table></Table.ScrollContainer>
           {!ro && <Button m="sm" size="xs" variant="light" leftSection={<IconPlus size={14} />}
             onClick={() => setFields([...fieldList, { key: '', label: '', type: 'text' }])}>{isTable ? 'Ny kolonne' : 'Nytt felt'}</Button>}
-          {isTable && <Text size="xs" c="dimmed" px="sm" pb="sm">Hver rad får i tillegg «Status» (OK/Avvik/IA) og kan kobles til et avvik.</Text>}
+          {isTable && <Text size="xs" c="dimmed" px="sm" pb="sm">Hver rad får i tillegg «{draft.definition.status_label ?? 'Status'}» ({Object.values(statusLabels(draft.definition)).join('/')}) og kan kobles til et avvik.</Text>}
+          {draft.kind === 'table' && fieldList.length > 0 && (
+            <Textarea m="sm" mt={0} label="Ferdige rader" autosize minRows={3} maxRows={14} disabled={ro} value={presetText}
+              description={`Én per linje. Fyller kolonnen «${fieldList.find((f) => f.key === presetKey)?.label ?? fieldList[0].label}» når vedlegget legges til. Rader som ikke fylles ut videre, regnes som ikke relevante og kommer ikke med i rapporten.`}
+              onChange={(e) => setPresetText(e.currentTarget.value)} />
+          )}
         </Card>
       ) : (
         <Card withBorder p={0}>
@@ -227,4 +236,18 @@ export function FormTemplateDetailPage() {
       )}
     </>
   );
+}
+
+/**
+ * Tabellmal ved lagring: kolonner + ferdige rader. Ferdige rader skrives én per linje og fyller første kolonne;
+ * de regnes som «ikke relevant» i rapporten til noe annet er fylt ut på raden.
+ */
+function tableDefinition(prev: FormDefinition, columns: FormField[]): FormDefinition {
+  const { preset_text, ...rest } = prev as FormDefinition & { preset_text?: string };
+  const out: FormDefinition = { ...rest, columns };
+  if (preset_text === undefined || !columns.length) return out;
+  const key = columns.some((c) => c.key === rest.preset_keys?.[0]) ? rest.preset_keys![0] : columns[0].key;
+  const lines = preset_text.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) { delete out.preset_rows; delete out.preset_keys; return out; }
+  return { ...out, preset_keys: [key], preset_rows: lines.map((l) => ({ [key]: l })) };
 }

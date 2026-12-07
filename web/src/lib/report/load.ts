@@ -1,5 +1,5 @@
 import { controlNumber } from '../labels';
-import { displayValue, fieldsOf, isFormEmpty } from '../forms';
+import { displayValue, fieldsOf, filledRows, isFormEmpty } from '../forms';
 import { PLACE_SELECT, q } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
@@ -237,7 +237,8 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     carryover,
     // Vedlegg som er valgt bort fra rapporten (detektorlisten er av som standard) tas ikke med
     forms: forms.filter((f) => !isFormEmpty(f) && f.include_in_report !== false).map((f): ReportForm => ({
-      title: f.title, kind: f.kind, definition: f.definition, data: f.data,
+      // Tabeller: rader som ikke er fylt ut (ferdige rader ingen har rørt) er «ikke relevant»
+      title: f.title, kind: f.kind, definition: f.definition, data: f.kind === 'table' ? { ...f.data, rows: filledRows(f.definition, f.data.rows) } : f.data,
       rowDeviations: Object.fromEntries(devs.filter((x) => x.form_id === f.id && x.form_row_id).map((x) => [x.form_row_id!, x.number])),
       rowPhotos: rowPhotosOf(f.id),
     })),

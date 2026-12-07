@@ -46,7 +46,7 @@ export function App() {
           {profile?.role === 'utbedrer' ? 'Som utbedrer bruker du appen på telefonen: der ser du ordrene dine og kan lukke avvik. ' : null}
           Brukeren din er ikke knyttet til en organisasjon, er deaktivert, eller har ikke tilgang til nettsiden.
           Be admin om tilgang.
-          <Group mt="md"><Button variant="default" onClick={() => supabase.auth.signOut()}>Logg ut</Button></Group>
+          <Group mt="md"><Button variant="default" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Logg ut</Button></Group>
         </Alert>
       </Center>
     );

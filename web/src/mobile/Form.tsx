@@ -3,7 +3,7 @@ import { IconAlertCircle, IconCamera, IconPhoto, IconPlus, IconTrash } from '@ta
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
-import { asDetectors, fieldsOf, formKindLabel, newRow, rowSummary } from '../lib/forms';
+import { asDetectors, columnOrder, fieldsOf, formKindLabel, isRowFilled, newRow, rowSummary, statusLabels } from '../lib/forms';
 import { DetectorListEditor } from '../components/DetectorList';
 import type { ChecklistAnswer, Deviation, FormData, FormKind, Inspection, InspectionForm, RowStatus } from '../lib/types';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
@@ -20,6 +20,7 @@ export function FormPage() {
   const rowDevs = useRows<Local<Deviation>>('deviations', 'form_id', id) ?? [];
   const [data, setData] = useState<FormData | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [offerRow, setOfferRow] = useState<string | null>(null);
   const loaded = useRef<string | null>(null);
   useEffect(() => { if (form && loaded.current !== form.id) { loaded.current = form.id; setData(form.data); } }, [form]);
   // Lagre kort tid etter siste endring
@@ -33,6 +34,10 @@ export function FormPage() {
   if (form === null || !data) return <Screen top={<DarkHeader title="Vedlegg" onBack={() => nav(-1)} />}><Empty>Fant ikke vedlegget</Empty></Screen>;
   const locked = inspection?.status === 'fullfort';
   const fields = fieldsOf(form.kind as FormKind, form.definition);
+  const cols = columnOrder(form.definition, fields);
+  const labels = statusLabels(form.definition);
+  const hasPreset = !!form.definition.preset_keys?.length;
+  const offered = (data.rows ?? []).find((r) => r.id === offerRow);
   const setRow = (rowId: string, patch: Partial<NonNullable<FormData['rows']>[number]>) =>
     setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
 
@@ -53,18 +58,27 @@ export function FormPage() {
             onChange={(d) => setData(d as unknown as FormData)} />
         )}
         {form.kind === 'table' && <>
+          {hasPreset && <Text size="xs" c="dimmed">Rader som ikke fylles ut, regnes som ikke relevante og kommer ikke med i rapporten.</Text>}
           {(data.rows ?? []).map((r, idx) => (
-            <Box key={r.id} p={12} bg="white" style={{ borderRadius: 12, borderLeft: `4px solid ${r.status === 'avvik' ? C.avvik : r.status === 'ok' ? C.ok : r.status === 'ia' ? C.ia : C.line}` }}>
+            <Box key={r.id} p={12} bg="white" style={{ opacity: hasPreset && !isRowFilled(form.definition, r) ? 0.75 : 1, borderRadius: 12, borderLeft: `4px solid ${r.status === 'avvik' ? C.avvik : r.status === 'ok' ? C.ok : r.status === 'ia' ? C.ia : C.line}` }}>
               <Group justify="space-between" mb={4}>
                 <Text fw={600} size="sm">{idx + 1}. {rowSummary(fields, r)}</Text>
                 {!locked && <ActionIcon variant="subtle" color="red" onClick={() => setData((d) => ({ ...d!, rows: (d!.rows ?? []).filter((x) => x.id !== r.id) }))} aria-label="Slett rad"><IconTrash size={16} /></ActionIcon>}
               </Group>
               <Stack gap={6}>
-                {fields.map((f) => (
-                  <Box key={f.key}><FieldInput field={f} value={r.values[f.key]} onChange={(v) => !locked && setRow(r.id, { values: { ...r.values, [f.key]: v } })} /></Box>
-                ))}
-                <SegmentedControl size="xs" disabled={locked} value={r.status ?? ''} onChange={(v) => setRow(r.id, { status: (v || null) as RowStatus })}
-                  data={[{ value: 'ok', label: 'OK' }, { value: 'avvik', label: 'Avvik' }, { value: 'ia', label: 'IA' }, { value: '', label: '–' }]} />
+                {cols.map((f) => (f === '__status'
+                  ? (
+                    <Box key="__status">
+                      {form.definition.status_label && <Text size="sm" fw={500} mb={2}>{form.definition.status_label}</Text>}
+                      <SegmentedControl size="xs" fullWidth disabled={locked} value={r.status ?? ''} onChange={(v) => {
+                        const status = (v || null) as RowStatus;
+                        setRow(r.id, { status });
+                        if (status === 'avvik' && rowDevs.every((d) => d.form_row_id !== r.id)) setOfferRow(r.id);
+                      }}
+                        data={[{ value: 'ok', label: labels.ok }, { value: 'avvik', label: labels.avvik }, { value: 'ia', label: labels.ia }, { value: '', label: '–' }]} />
+                    </Box>
+                  )
+                  : <Box key={f.key}><FieldInput field={f} value={r.values[f.key]} onChange={(v) => !locked && setRow(r.id, { values: { ...r.values, [f.key]: v } })} /></Box>))}
                 <RowPhotos formId={id} rowId={r.id} locked={locked} />
                 {rowDevs.filter((d) => d.form_row_id === r.id).map((d) => (
                   <Button key={d.id} size="xs" variant="subtle" color="red" justify="flex-start" leftSection={<IconAlertCircle size={14} />} onClick={() => nav(`/m/avvik/${d.id}`)}>
@@ -96,6 +110,14 @@ export function FormPage() {
           );
         })}
       </Stack>
+      <Modal opened={!!offered} onClose={() => setOfferRow(null)} title="Opprette avvik?" centered>
+        <Text size="sm" mb="md">Raden «{offered ? rowSummary(fields, offered) : ''}» er satt til «{labels.avvik}». Vil du opprette et avvik for den nå?</Text>
+        <Group justify="flex-end"><Button variant="default" onClick={() => setOfferRow(null)}>Ikke nå</Button>
+          <Button color="red" onClick={async () => {
+            const rowId = offerRow!; setOfferRow(null);
+            try { await saveFormData(id, data); nav(`/m/avvik/${await createDeviationFromRow(id, rowId)}`); } catch (e) { notifyError(e); }
+          }}>Opprett avvik</Button></Group>
+      </Modal>
       <Modal opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Slette vedlegget?" centered>
         <Group justify="flex-end"><Button variant="default" onClick={() => setConfirmDelete(false)}>Avbryt</Button>
           <Button color="red" onClick={() => deleteForm(form).then(() => nav(-1)).catch(notifyError)}>Slett</Button></Group>
