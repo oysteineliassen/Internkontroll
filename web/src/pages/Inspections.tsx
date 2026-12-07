@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { InspectionBulkMenu } from '../components/InspectionBulk';
 import { IntervalInput } from '../components/IntervalInput';
 import { NewInstallationCard } from '../components/NewInstallation';
 import { InspectionStatusBadge, inspectionEdge, inspectionRowBg, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
@@ -60,6 +61,11 @@ export function InspectionsPage() {
     // Nyeste først
     .sort((a, b) => whenOf(b).localeCompare(whenOf(a)) || (b.number ?? 0) - (a.number ?? 0)),
   [inspections.data, scope, shown]);
+  // Flervalg: avkrysning per rad + handlingsmeny
+  const [selIds, setSelIds] = useState<string[]>([]);
+  const selected = rows.filter((k) => selIds.includes(k.id));
+  const toggleSel = (id: string) => setSelIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const allSel = rows.length > 0 && selected.length === rows.length;
   const countOf = (st: string) => (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status === st).length;
 
   return (
@@ -67,11 +73,14 @@ export function InspectionsPage() {
       <PageHeader title="Kontroller" subtitle="Planlegg kontroller her – teknikeren utfører dem i appen etter synk"
         actions={<><Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny kontroll</Button></>} />
       <Chip.Group multiple value={shown} onChange={setShownSaved}>
-        <Group gap="xs" mb="md">
-          <Text size="sm" c="dimmed">Vis:</Text>
-          {[['planlagt', 'Planlagt'], ['utkast', 'Pågår'], ['fullfort', 'Fullført']].map(([v, l]) => (
-            <Chip key={v} value={v} variant="outline">{l} ({countOf(v)})</Chip>
-          ))}
+        <Group gap="xs" mb="md" justify="space-between">
+          <Group gap="xs">
+            <Text size="sm" c="dimmed">Vis:</Text>
+            {[['planlagt', 'Planlagt'], ['utkast', 'Pågår'], ['fullfort', 'Fullført']].map(([v, l]) => (
+              <Chip key={v} value={v} variant="outline">{l} ({countOf(v)})</Chip>
+            ))}
+          </Group>
+          <InspectionBulkMenu selected={selected} all={rows} setSelected={setSelIds} />
         </Group>
       </Chip.Group>
       {inspections.isLoading ? <Loading what="kontroller" /> : (
@@ -79,13 +88,20 @@ export function InspectionsPage() {
           <Table.ScrollContainer minWidth={900}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
+                <Table.Th w={40}>
+                  <Checkbox size="sm" aria-label="Velg alle" checked={allSel} indeterminate={selected.length > 0 && !allSel}
+                    onChange={() => setSelIds(allSel ? [] : rows.map((k) => k.id))} />
+                </Table.Th>
                 <Table.Th>Kontroll</Table.Th><Table.Th>Sted</Table.Th><Table.Th>Status</Table.Th>
                 <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th ta="right">Avvik</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (
-                  <Table.Tr key={k.id} style={{ cursor: 'pointer', background: inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
-                    <Table.Td style={{ borderLeft: inspectionEdge(k.status), maxWidth: 300 }}>
+                  <Table.Tr key={k.id} style={{ cursor: 'pointer', background: selIds.includes(k.id) ? 'var(--mantine-color-blue-light)' : inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                    <Table.Td style={{ borderLeft: inspectionEdge(k.status), cursor: 'default' }} onClick={(e) => { e.stopPropagation(); toggleSel(k.id); }}>
+                      <Checkbox size="sm" aria-label={`Velg ${controlNumber(k)}`} checked={selIds.includes(k.id)} onChange={() => toggleSel(k.id)} onClick={(e) => e.stopPropagation()} />
+                    </Table.Td>
+                    <Table.Td style={{ maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
                       <Text size="xs" c="dimmed">Id {k.number ?? 'ny'}{k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : ''}</Text>
                     </Table.Td>
@@ -100,7 +116,7 @@ export function InspectionsPage() {
                     <Table.Td>{profileName(profiles.data, k.responsible_id)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">{shown.length ? 'Ingen kontroller' : 'Huk av hvilke kontroller som skal vises'}</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">{shown.length ? 'Ingen kontroller' : 'Huk av hvilke kontroller som skal vises'}</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>

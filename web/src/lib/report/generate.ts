@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { disciplineLabel } from '../labels';
 import { loadPdfAppendices, loadReportData, type ReportSource } from './load';
 
 /** Lager PDF i nettleseren og laster den ned. Biblioteket lastes først ved bruk (holder resten av siden rask). */
@@ -6,7 +6,7 @@ import { loadPdfAppendices, loadReportData, type ReportSource } from './load';
  * [source]: nettsiden henter fra Supabase; mobilappen fra telefonens lokale database (virker uten nett).
  * Opplastede PDF-er flettes inn bakerst (i appen fra telefonen, eller fra Supabase hvis filen ikke ligger lokalt).
  */
-export async function downloadInspectionReport(inspectionId: string, source?: ReportSource): Promise<void> {
+export async function renderInspectionReport(inspectionId: string, source?: ReportSource): Promise<{ blob: Blob; filename: string }> {
   const [{ pdf }, { ReportDocument, registerReportFonts }, regular, bold, data] = await Promise.all([
     import('@react-pdf/renderer'),
     import('./ReportDocument'),
@@ -38,10 +38,29 @@ export async function downloadInspectionReport(inspectionId: string, source?: Re
     blob = new Blob([bytes], { type: 'application/pdf' });
   }
 
-  const safe = (v: string | null | undefined) => (v ?? '').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
-  const date = dayjs(data.inspection.completedAt ?? data.inspection.startedAt).format('YYYY-MM-DD');
-  const filename = [data.inspection.controlNumber, safe(data.inspection.title), safe(data.customer?.name), safe(data.installation.name), date].filter(Boolean).join('_') + '.pdf';
+  return { blob, filename: reportFilename(data.inspection.controlNumber, data.building?.name, data.installation.discipline) };
+}
 
+/**
+ * Filnavn: «<kontrollnr> <bygg> - <fag>.pdf», f.eks. «2611 Blokk A - Brannalarm.pdf».
+ * Mellomrom og æøå beholdes; bare tegn som ikke er lov i filnavn, fjernes.
+ */
+export function reportFilename(controlNo: string | null | undefined, building: string | null | undefined, discipline: string | null | undefined): string {
+  const clean = (v: string | null | undefined) => (v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const head = [clean(controlNo), clean(building)].filter(Boolean).join(' ');
+  const fag = clean(discipline ? disciplineLabel(discipline) : '');
+  return `${[head, fag].filter(Boolean).join(' - ') || 'Rapport'}.pdf`;
+}
+
+/** Like navn i samme utskrift får «(2)», «(3)» … */
+export function uniqueName(name: string, taken: Set<string>): string {
+  let out = name;
+  for (let i = 2; taken.has(out.toLowerCase()); i++) out = name.replace(/\.pdf$/i, ` (${i}).pdf`);
+  taken.add(out.toLowerCase());
+  return out;
+}
+
+function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -50,4 +69,27 @@ export async function downloadInspectionReport(inspectionId: string, source?: Re
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function downloadInspectionReport(inspectionId: string, source?: ReportSource): Promise<void> {
+  const { blob, filename } = await renderInspectionReport(inspectionId, source);
+  saveBlob(blob, filename);
+}
+
+/** Flere rapporter: én PDF-fil per kontroll, lastes ned etter tur. Returnerer antall som feilet. */
+export async function downloadInspectionReports(ids: string[], onProgress?: (done: number) => void): Promise<number> {
+  const taken = new Set<string>();
+  let failed = 0;
+  for (let i = 0; i < ids.length; i++) {
+    try {
+      const { blob, filename } = await renderInspectionReport(ids[i]);
+      saveBlob(blob, uniqueName(filename, taken));
+      await new Promise((r) => setTimeout(r, 400)); // nettleseren må rekke å starte hver nedlasting
+    } catch (e) {
+      console.warn('Rapport feilet', ids[i], e);
+      failed++;
+    }
+    onProgress?.(i + 1);
+  }
+  return failed;
 }

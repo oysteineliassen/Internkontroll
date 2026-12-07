@@ -1,0 +1,203 @@
+import { Button, Checkbox, Group, Menu, Modal, NumberInput, Progress, Select, Stack, Text, TextInput } from '@mantine/core';
+import { DateInput } from '@mantine/dates';
+import {
+  IconCheck, IconChevronDown, IconCircleCheck, IconEdit, IconFileSpreadsheet, IconFileTypePdf, IconLockOpen, IconSquareCheck,
+} from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import { useState } from 'react';
+import { updateRow } from '../lib/db';
+import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, intervalLabel, plannedLabel } from '../lib/labels';
+import { placeLabel, profileName, useProfiles } from '../lib/queries';
+import { downloadFile, toXlsx } from '../lib/sheet';
+import type { InspectionWithPlace } from '../pages/Inspections';
+import { IntervalInput } from './IntervalInput';
+import { notifyError, notifyOk } from './Ui';
+
+/** Felt som kan endres på flere kontroller samtidig. Bare feltene som krysses av, endres. */
+type FieldKey = 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
+const FIELDS: { key: FieldKey; label: string }[] = [
+  { key: 'title', label: 'Tittel' },
+  { key: 'planned', label: 'Kontrollmåned og år' },
+  { key: 'planned_date', label: 'Kontrolldato' },
+  { key: 'performed_by', label: 'Utføres av' },
+  { key: 'responsible_id', label: 'Ansvarlig' },
+  { key: 'observer_id', label: 'Observatør' },
+  { key: 'interval_months', label: 'Intervall' },
+  { key: 'hour_estimate', label: 'Timeestimat' },
+];
+
+/** Handlingsmeny for valgte kontroller (egen utforming): endre flere, PDF, fullført, lås opp, Excel. */
+export function InspectionBulkMenu({ selected, all, setSelected }: {
+  selected: InspectionWithPlace[]; all: InspectionWithPlace[]; setSelected: (ids: string[]) => void;
+}) {
+  const qc = useQueryClient();
+  const profiles = useProfiles();
+  const [editing, setEditing] = useState(false);
+  const [printing, setPrinting] = useState<{ done: number; total: number } | null>(null);
+  const n = selected.length;
+  const ongoing = selected.filter((k) => k.status === 'utkast');
+  const completed = selected.filter((k) => k.status === 'fullfort');
+  const printable = selected.filter((k) => k.status !== 'planlagt');
+  const allMarked = all.length > 0 && n === all.length;
+  const refresh = () => qc.invalidateQueries({ queryKey: ['inspections'] });
+
+  async function setStatus(list: InspectionWithPlace[], done: boolean) {
+    try {
+      const now = new Date().toISOString();
+      for (const k of list) {
+        await updateRow('inspections', k.id, done
+          ? { status: 'fullfort', completed_at: now, started_at: k.started_at ?? now }
+          : { status: 'utkast', completed_at: null });
+      }
+      refresh();
+      notifyOk(done ? `${list.length} kontroller satt som fullført` : `${list.length} kontroller låst opp`);
+    } catch (e) { notifyError(e); refresh(); }
+  }
+
+  async function printPdf() {
+    const ids = printable.map((k) => k.id);
+    setPrinting({ done: 0, total: ids.length });
+    try {
+      const { downloadInspectionReports } = await import('../lib/report/generate');
+      const failed = await downloadInspectionReports(ids, (done) => setPrinting({ done, total: ids.length }));
+      if (failed) notifyError(`${failed} av ${ids.length} rapporter kunne ikke lages`);
+      else notifyOk(`${ids.length} rapporter lastet ned`);
+    } catch (e) { notifyError(e); } finally { setPrinting(null); }
+  }
+
+  function exportExcel() {
+    const head = ['Kontrollnr', 'Tittel', 'Kunde', 'Bygg', 'Anlegg', 'Fag', 'Status', 'Planlagt', 'Kontrolldato', 'Utført', 'Utføres av', 'Ansvarlig', 'Intervall'];
+    const rows = selected.map((k) => {
+      const i = k.installations;
+      return [
+        controlNumber(k), k.title ?? '', i?.buildings?.customers?.name ?? '', i?.buildings?.name ?? '', i?.name ?? '', i ? disciplineLabel(i.discipline) : '',
+        INSPECTION_STATUS[k.status]?.label ?? k.status, plannedLabel(k), k.planned_date ? fmtDate(k.planned_date) : '', k.completed_at ? fmtDate(k.completed_at) : '',
+        profileName(profiles.data, k.performed_by), profileName(profiles.data, k.responsible_id), k.interval_months ? intervalLabel(k.interval_months) : '',
+      ].map((x) => x ?? '');
+    });
+    downloadFile(`kontroller-${dayjs().format('YYYY-MM-DD')}.xlsx`, toXlsx([head, ...rows], 'Kontroller'),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  return (
+    <>
+      <Menu position="bottom-end" withinPortal width={270}>
+        <Menu.Target>
+          <Button size="xs" color={n ? 'dark' : 'gray'} variant={n ? 'filled' : 'default'} rightSection={<IconChevronDown size={14} />}>
+            {n ? `Valgte (${n})` : 'Velg kontroller'}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>{n ? `${n} kontroller valgt` : 'Kryss av kontroller i listen'}</Menu.Label>
+          <Menu.Item leftSection={<IconEdit size={16} />} disabled={!n} onClick={() => setEditing(true)}>Endre valgte …</Menu.Item>
+          <Menu.Item leftSection={<IconFileTypePdf size={16} />} disabled={!printable.length} onClick={printPdf}>
+            Last ned PDF ({printable.length} {printable.length === 1 ? 'fil' : 'filer'})
+          </Menu.Item>
+          <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!ongoing.length} onClick={() => setStatus(ongoing, true)}>
+            Sett som fullført{ongoing.length ? ` (${ongoing.length})` : ''}
+          </Menu.Item>
+          <Menu.Item leftSection={<IconLockOpen size={16} />} disabled={!completed.length} onClick={() => setStatus(completed, false)}>
+            Lås opp{completed.length ? ` (${completed.length})` : ''}
+          </Menu.Item>
+          <Menu.Item leftSection={<IconFileSpreadsheet size={16} />} disabled={!n} onClick={exportExcel}>Eksporter til Excel</Menu.Item>
+          <Menu.Divider />
+          <Menu.Item leftSection={allMarked ? <IconSquareCheck size={16} /> : <IconCheck size={16} />} onClick={() => setSelected(allMarked ? [] : all.map((k) => k.id))}>
+            {allMarked ? 'Fjern alle valg' : `Velg alle (${all.length})`}
+          </Menu.Item>
+          {n > 0 && !allMarked && <Menu.Item onClick={() => setSelected([])}>Fjern alle valg</Menu.Item>}
+        </Menu.Dropdown>
+      </Menu>
+      <BulkEditModal opened={editing} list={selected} onClose={() => setEditing(false)} onDone={refresh} />
+      <Modal opened={!!printing} onClose={() => undefined} withCloseButton={false} centered title="Lager PDF-rapporter">
+        {printing && (
+          <Stack gap="xs">
+            <Text size="sm">{printing.done} av {printing.total} ferdig. Én fil per kontroll.</Text>
+            <Progress value={(printing.done / Math.max(1, printing.total)) * 100} animated />
+            <Text size="xs" c="dimmed">Spør nettleseren om å tillate flere nedlastinger, svar ja.</Text>
+          </Stack>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; list: InspectionWithPlace[]; onClose: () => void; onDone: () => void }) {
+  const profiles = useProfiles();
+  const now = dayjs();
+  const [on, setOn] = useState<FieldKey[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [v, setV] = useState({
+    title: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
+    performed_by: null as string | null, responsible_id: null as string | null, observer_id: null as string | null,
+    interval_months: null as number | null, hour_estimate: null as number | null,
+  });
+  const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
+  const toggle = (k: FieldKey) => setOn((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const close = () => { setOn([]); onClose(); };
+
+  async function save() {
+    const patch: Record<string, unknown> = {};
+    if (on.includes('title')) patch.title = v.title.trim() || null;
+    if (on.includes('planned')) { patch.planned_year = v.planned_year; patch.planned_month = v.planned_month; }
+    if (on.includes('planned_date')) {
+      patch.planned_date = v.planned_date;
+      if (v.planned_date) { patch.planned_year = dayjs(v.planned_date).year(); patch.planned_month = dayjs(v.planned_date).month() + 1; }
+    }
+    for (const k of ['performed_by', 'responsible_id', 'observer_id', 'interval_months', 'hour_estimate'] as const) if (on.includes(k)) patch[k] = v[k];
+    if (!Object.keys(patch).length) return notifyError('Kryss av minst ett felt som skal endres');
+    setBusy(true);
+    try {
+      for (const k of list) await updateRow('inspections', k.id, patch);
+      notifyOk(`${list.length} kontroller endret`);
+      onDone();
+      close();
+    } catch (e) { notifyError(e); onDone(); } finally { setBusy(false); }
+  }
+
+  const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((s) => ({ ...s, [k]: val }));
+  const input = (k: FieldKey) => {
+    switch (k) {
+      case 'title': return <TextInput aria-label="Tittel" placeholder="Tom = malens navn" value={v.title} onChange={(e) => set('title', e.currentTarget.value)} />;
+      case 'planned': return (
+        <Group grow>
+          <Select aria-label="Kontrollmåned" data={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} value={String(v.planned_month)}
+            onChange={(x) => set('planned_month', Number(x ?? 1))} allowDeselect={false} comboboxProps={{ withinPortal: true }} />
+          <NumberInput aria-label="Kontrollår" min={2000} max={2100} value={v.planned_year} onChange={(x) => set('planned_year', Number(x) || now.year())} />
+        </Group>
+      );
+      case 'planned_date': return (
+        <DateInput aria-label="Kontrolldato" valueFormat="DD.MM.YYYY" clearable placeholder="Tom = fjern dato" popoverProps={{ withinPortal: true }}
+          value={v.planned_date ? dayjs(v.planned_date).toDate() : null} onChange={(d) => set('planned_date', d ? dayjs(d).format('YYYY-MM-DD') : null)} />
+      );
+      case 'performed_by': case 'responsible_id': case 'observer_id': return (
+        <Select aria-label={FIELDS.find((f) => f.key === k)!.label} data={staff} clearable searchable placeholder="Tom = ingen"
+          value={v[k]} onChange={(x) => set(k, x)} comboboxProps={{ withinPortal: true }} />
+      );
+      case 'interval_months': return <IntervalInput value={v.interval_months} onChange={(x) => set('interval_months', x)} />;
+      case 'hour_estimate': return (
+        <NumberInput aria-label="Timeestimat" min={0} decimalScale={1} decimalSeparator="," value={v.hour_estimate ?? ''}
+          onChange={(x) => set('hour_estimate', x === '' ? null : Number(x))} />
+      );
+    }
+  };
+
+  return (
+    <Modal opened={opened} onClose={close} title={`Endre ${list.length} kontroller`} size="lg">
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">Kryss av feltene som skal endres. Felt som ikke er krysset av, beholder verdien sin på hver kontroll.</Text>
+        {FIELDS.map((f) => (
+          <Stack key={f.key} gap={6} p="xs" style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8, background: on.includes(f.key) ? 'var(--mantine-color-blue-light)' : undefined }}>
+            <Checkbox label={f.label} checked={on.includes(f.key)} onChange={() => toggle(f.key)} />
+            {on.includes(f.key) && input(f.key)}
+          </Stack>
+        ))}
+        <Text size="xs" c="dimmed">Gjelder: {list.slice(0, 4).map((k) => `${controlNumber(k)} ${placeLabel(k.installations)}`).join(' · ')}{list.length > 4 ? ` … og ${list.length - 4} til` : ''}</Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={close}>Avbryt</Button>
+          <Button loading={busy} disabled={!on.length} onClick={save}>Lagre på {list.length} kontroller</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
