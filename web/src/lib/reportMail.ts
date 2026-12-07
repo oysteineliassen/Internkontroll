@@ -45,13 +45,20 @@ const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (
 
 export function mailText(o: {
   building: string; customer: string; caseNumbers: string[]; year: number; disciplines: string[];
+  /** Kontrolltitler i samme rekkefølge. Brukes når flere rapporter har samme fag, så linjene blir forskjellige. */
+  titles?: (string | null | undefined)[];
   intro?: string | null; outro?: string | null; sender: string; company: string;
 }) {
   const vars = { bygg: o.building, kunde: o.customer, saksnr: o.caseNumbers.join(', ') };
   const subject = `${o.caseNumbers.length ? `${o.caseNumbers.join(', ')} - ` : ''}Rapport internkontroll, ${o.building} - ${o.year}`;
   const intro = fill(o.intro?.trim() || DEFAULT_INTRO, vars);
   const outro = fill(o.outro?.trim() || DEFAULT_OUTRO, vars);
-  const lines = o.disciplines.filter(Boolean).map(reportLine);
+  const count = (d: string) => o.disciplines.filter((x) => x === d).length;
+  const lines = o.disciplines.map((d, i) => {
+    if (!d) return '';
+    const t = o.titles?.[i]?.trim();
+    return count(d) > 1 && t ? `${reportLine(d)} – ${t}` : reportLine(d);
+  }).filter(Boolean);
   const text = `${intro}\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n${outro}\n\nMed vennlig hilsen,\n\n${o.sender}\n${o.company}\n`;
   const h = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
   const p = (s: string) => s.split(/\n{2,}/).map((x) => `<p style="margin:0 0 12px">${h(x).replace(/\n/g, '<br>')}</p>`).join('');

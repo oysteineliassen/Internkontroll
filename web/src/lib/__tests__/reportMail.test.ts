@@ -21,6 +21,8 @@ describe('send rapport', () => {
     expect(m.subject).toBe('37293 - Rapport internkontroll, Skibåsen 36 - 2026');
     expect(m.text).toContain('Vi har nå utført internkontroller på Skibåsen 36.');
     expect(m.text).toContain('• Rapport fra årskontroll nødlys');
+    const d = mailText({ building: 'B', customer: 'X', caseNumbers: [], year: 2026, disciplines: ['brannalarm', 'brannalarm', 'nodlys'], titles: ['Bygg A', 'Bygg B', 'Nødlys'], sender: 'Ø', company: 'A' });
+    expect(d.text).toContain('• Rapport fra årskontroll brannalarm – Bygg A\n• Rapport fra årskontroll brannalarm – Bygg B\n• Rapport fra årskontroll nødlys\n');
   });
   it('eml med vedlegg', async () => {
     const eml = await (await reportMailEml({ to: ['a@b.no'], cc: ['c@d.no'], subject: 'Æ', text: 't', html: '<p>t</p>', files: [{ name: '2603 Nødlys - Skibåsen 36.pdf', blob: new Blob(['%PDF']) }] })).text();

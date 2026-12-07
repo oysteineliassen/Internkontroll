@@ -111,6 +111,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           building: b?.name ?? 'bygget', customer: c?.name ?? '', year: when ? dayjs(when).year() : dayjs().year(),
           caseNumbers: [...new Set(ordered.map((k) => k.case_number?.trim()).filter((x): x is string => !!x))],
           disciplines: ordered.map((k) => k.installations?.discipline ?? ''),
+          titles: ordered.map((k) => k.title),
           intro: org.report_mail_intro, outro: org.report_mail_outro, sender: me?.full_name || me?.email || '', company: org.name,
         });
         const eml = await mail.reportMailEml({ ...rcp, ...m, files });
