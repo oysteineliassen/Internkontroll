@@ -44,7 +44,8 @@
         },
         "nullstill": "Etter utbedring: hold testknappen 2 s til lampen lyser fast grønt",
         "manuell_test": "1 trykk = 30 s, 2 trykk = 3 min, 3 trykk = 30 min, 4 trykk = 1 t (trykkene innen 2 s)"
-      }
+      },
+      "artnr": null
     },
     {
       "produsent": "Elotec",
@@ -89,10 +90,11 @@
         },
         "nullstill": "Etter utbedring: hold testknappen 2 s til lampen lyser fast grønt",
         "manuell_test": "1 trykk = 30 s, 2 trykk = 3 min, 3 trykk = 30 min, 4 trykk = 1 t (trykkene innen 2 s)"
-      }
+      },
+      "artnr": null
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "ExiLED22",
       "variant": "Standard",
       "artnr": "290087",
@@ -127,10 +129,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "ExiLED34",
       "variant": "Standard",
       "artnr": "290126",
@@ -165,10 +168,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "ExiLED44",
       "variant": "Standard",
       "artnr": "290131",
@@ -203,10 +207,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "OmniLED",
       "variant": "Standard",
       "artnr": "290061",
@@ -241,10 +246,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "OvaLED",
       "variant": "Standard",
       "artnr": "290152",
@@ -279,10 +285,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "UniLED",
       "variant": "Enkeltsidig",
       "artnr": "290057",
@@ -317,10 +324,11 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
-      "produsent": "Eltek (Honeywell)",
+      "produsent": "Eltek",
       "modell": "UniLED",
       "variant": "Dobbeltsidig",
       "artnr": "290047",
@@ -355,13 +363,14 @@
         "Grønn blinker": "Lading (batteritest ikke mulig under lading)",
         "Gul blinker": "Batteritest (60 min kapasitetstest)",
         "Rød blinker": "Lyskildetest / kort selvtest"
-      }
+      },
+      "merke": "Honeywell Life Safety (HLS Eltek)"
     },
     {
       "produsent": "Autronica",
       "modell": "Easy LED Light Intelligent",
       "variant": "4P adresserbar",
-      "artnr": "116-SV-36504",
+      "artnr": "SV-36504",
       "beskrivelse": "4 power LED, 250 lm, adresserbar",
       "lystype": [
         "Ledelys",
@@ -371,7 +380,7 @@
         "type": "NiCd",
         "spenning_v": 4.8,
         "kapasitet_mah": 1500,
-        "artnr": "116-SVR-973"
+        "artnr": "SVR-973"
       },
       "noddrift_t": 1.5,
       "ip": "IP42",
@@ -398,8 +407,8 @@
         },
         "Alle blinker sakte": "24 timer før automatisk test",
         "Alle av": "I nøddrift og under manuell test",
-        "Lysrør-/lampelampe": {
-          "På": "Defekt lyskilde",
+        "Lampefeil": {
+          "På": "Defekt lyskilde (gjelder også LED-versjonene, bekreftet av bruker)",
           "Av": "Lyskilde OK"
         }
       },
@@ -409,7 +418,7 @@
       "produsent": "Autronica",
       "modell": "Easy LED Light Intelligent",
       "variant": "4P",
-      "artnr": "116-SV-37104",
+      "artnr": "SV-37104",
       "beskrivelse": "4 power LED, 250 lm",
       "lystype": [
         "Ledelys",
@@ -419,7 +428,7 @@
         "type": "NiCd",
         "spenning_v": 4.8,
         "kapasitet_mah": 1500,
-        "artnr": "116-SVR-973"
+        "artnr": "SVR-973"
       },
       "noddrift_t": 1.5,
       "ip": "IP42",
@@ -446,8 +455,8 @@
         },
         "Alle blinker sakte": "24 timer før automatisk test",
         "Alle av": "I nøddrift og under manuell test",
-        "Lysrør-/lampelampe": {
-          "På": "Defekt lyskilde",
+        "Lampefeil": {
+          "På": "Defekt lyskilde (gjelder også LED-versjonene, bekreftet av bruker)",
           "Av": "Lyskilde OK"
         }
       },
@@ -457,7 +466,7 @@
       "produsent": "Autronica",
       "modell": "Easy LED Light Intelligent",
       "variant": "6P",
-      "artnr": "116-SV-37105",
+      "artnr": "SV-37105",
       "beskrivelse": "6 power LED, 400 lm",
       "lystype": [
         "Ledelys",
@@ -467,7 +476,7 @@
         "type": "NiCd",
         "spenning_v": 4.8,
         "kapasitet_mah": 3000,
-        "artnr": "116-SVR-936"
+        "artnr": "SVR-936"
       },
       "noddrift_t": 1.5,
       "ip": "IP42",
@@ -494,8 +503,8 @@
         },
         "Alle blinker sakte": "24 timer før automatisk test",
         "Alle av": "I nøddrift og under manuell test",
-        "Lysrør-/lampelampe": {
-          "På": "Defekt lyskilde",
+        "Lampefeil": {
+          "På": "Defekt lyskilde (gjelder også LED-versjonene, bekreftet av bruker)",
           "Av": "Lyskilde OK"
         }
       },
@@ -505,7 +514,7 @@
       "produsent": "Autronica",
       "modell": "Easy LED Light",
       "variant": "24 V (sentralbatteri)",
-      "artnr": "116-SV-49102",
+      "artnr": "SV-49102",
       "beskrivelse": "Lede-/markeringslys uten batteri, 24 V AC/DC",
       "lystype": [
         "Ledelys",
@@ -529,7 +538,7 @@
       "produsent": "Autronica",
       "modell": "Lounge Light Intelligent",
       "variant": "16 m",
-      "artnr": "116-SV-38116",
+      "artnr": "SV-38116",
       "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
       "lystype": [
         "Markeringslys"
@@ -576,7 +585,7 @@
       "produsent": "Autronica",
       "modell": "Lounge Light Intelligent",
       "variant": "30 m",
-      "artnr": "116-SV-38117",
+      "artnr": "SV-38117",
       "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
       "lystype": [
         "Markeringslys"
@@ -623,7 +632,7 @@
       "produsent": "Autronica",
       "modell": "Lounge Light Intelligent",
       "variant": "34 m",
-      "artnr": "116-SV-38118",
+      "artnr": "SV-38118",
       "beskrivelse": "Dobbeltsidig markeringslys, smal profil",
       "lystype": [
         "Markeringslys"
@@ -670,7 +679,7 @@
       "produsent": "Autronica",
       "modell": "Lounge Light",
       "variant": "24 V (sentralbatteri) 16 m",
-      "artnr": "116-SV-49103",
+      "artnr": "SV-49103",
       "beskrivelse": "Markeringslys for nødlyssentral, 24 V DC",
       "lystype": [
         "Markeringslys"
@@ -693,7 +702,7 @@
       "produsent": "Autronica",
       "modell": "Lounge Light",
       "variant": "24 V (sentralbatteri) 30 m",
-      "artnr": "116-SV-49104",
+      "artnr": "SV-49104",
       "beskrivelse": "Markeringslys for nødlyssentral, 24 V DC",
       "lystype": [
         "Markeringslys"
@@ -717,7 +726,7 @@
       "ladetid_t": 24,
       "modell": "Project LED Light Intelligent",
       "variant": "36 m",
-      "artnr": "116-SV-37110",
+      "artnr": "SV-37110",
       "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
       "lystype": [
         "Markeringslys"
@@ -764,7 +773,7 @@
       "ladetid_t": 24,
       "modell": "Project LED Light Intelligent",
       "variant": "48 m",
-      "artnr": "116-SV-37111",
+      "artnr": "SV-37111",
       "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
       "lystype": [
         "Markeringslys"
@@ -811,7 +820,7 @@
       "ladetid_t": 24,
       "modell": "Project LED Light Intelligent",
       "variant": "64 m",
-      "artnr": "116-SV-37112",
+      "artnr": "SV-37112",
       "beskrivelse": "Større markeringslys, enkeltsidig (dobbeltsidig med ekstra skjerm)",
       "lystype": [
         "Markeringslys"
@@ -858,7 +867,7 @@
       "ladetid_t": 24,
       "modell": "Weather LED Light",
       "variant": "4P",
-      "artnr": "116-SV-37109",
+      "artnr": "SV-37109",
       "beskrivelse": "Kombinert lede- og markeringslys for uteområder",
       "lystype": [
         "Ledelys",
@@ -868,7 +877,7 @@
         "type": "NiCd",
         "spenning_v": 4.8,
         "kapasitet_mah": 1500,
-        "artnr": "116-SVR-973"
+        "artnr": "SVR-973"
       },
       "noddrift_t": 1.5,
       "ip": "IP65",
@@ -877,15 +886,16 @@
       "maks_effekt": "7 VA",
       "lumen": "150 lm (230 V) / 300 lm (batteri)",
       "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
-      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares.",
-      "signaldioder": null
+      "merknad": "Databladet skriver «0 til -55 °C» (trolig 0 til +55 °C). Ikke bekreftet.",
+      "signaldioder": null,
+      "signaldioder_merknad": "Ikke i databladet. Legges inn senere."
     },
     {
       "produsent": "Autronica",
       "ladetid_t": 24,
       "modell": "Weather LED Light",
       "variant": "SC (superkapasitator, kald)",
-      "artnr": "116-SV-37115",
+      "artnr": "SV-37115",
       "beskrivelse": "Kombinert lede- og markeringslys for kalde uteområder (ned til -40 °C)",
       "lystype": [
         "Ledelys",
@@ -896,20 +906,24 @@
       },
       "noddrift_t": 1,
       "ip": "IP65",
-      "driftstemperatur_tekst": "-40 °C til -65 °C",
       "leseavstand_m": 24,
       "maks_effekt": "7,5 VA",
       "lumen": "210 lm (230 V) / 80 lm (batteri)",
       "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
-      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares. Databladet: 60 min med kapasitator.",
-      "signaldioder": null
+      "merknad": "Databladet skriver «-40 til -65 °C», bekreftet av bruker som -40 til +65 °C. Databladet: 60 min med kapasitator.",
+      "signaldioder": null,
+      "driftstemperatur_c": [
+        -40,
+        65
+      ],
+      "signaldioder_merknad": "Ikke i databladet. Legges inn senere."
     },
     {
       "produsent": "Autronica",
       "ladetid_t": null,
       "modell": "Weather LED Light",
       "variant": "24 V (sentralbatteri)",
-      "artnr": "116-SV-49105",
+      "artnr": "SV-49105",
       "beskrivelse": "For 24 V nødlyssentral",
       "lystype": [
         "Ledelys",
@@ -918,16 +932,20 @@
       "batteri": null,
       "noddrift_t": null,
       "ip": "IP65",
-      "driftstemperatur_tekst": "-40 °C til -65 °C",
       "leseavstand_m": 24,
       "maks_effekt": "2,8 VA",
       "lumen": "210 lm",
       "kilde": "Weather LED Light produktdatablad (116-P-WEATHERLEDLIGHT/CN Rev. B)",
-      "merknad": "Temperaturen står i databladet som skrevet her; tallene ser ut til å ha feil fortegn. Må avklares.",
-      "signaldioder": null
+      "merknad": "Databladet skriver «-40 til -65 °C», bekreftet av bruker som -40 til +65 °C.",
+      "signaldioder": null,
+      "driftstemperatur_c": [
+        -40,
+        65
+      ],
+      "signaldioder_merknad": "Ikke i databladet. Legges inn senere."
     },
     {
-      "produsent": "Autronica (Olympia Electronics)",
+      "produsent": "Autronica",
       "modell": "Power Light",
       "variant": "GRL-37/90",
       "artnr": null,
@@ -966,10 +984,11 @@
         "nullstill": "Hold testknappen > 5 s med nett tilkoblet"
       },
       "merknad": "Garanti 3 år (1 år på batteriet). Frakoble batteriet hvis nettet er borte mer enn 2 måneder.",
-      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)"
+      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)",
+      "merke": "Olympia Electronics"
     },
     {
-      "produsent": "Autronica (Olympia Electronics)",
+      "produsent": "Autronica",
       "modell": "Power Light",
       "variant": "GRL-37/180",
       "artnr": null,
@@ -1008,11 +1027,147 @@
         "nullstill": "Hold testknappen > 5 s med nett tilkoblet"
       },
       "merknad": "Garanti 3 år (1 år på batteriet). Frakoble batteriet hvis nettet er borte mer enn 2 måneder.",
-      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)"
+      "kilde": "Power Light GRL-37 manual (Olympia Electronics, 923037005_09_006)",
+      "merke": "Olympia Electronics"
+    },
+    {
+      "produsent": "Eltek",
+      "merke": "Honeywell Life Safety (HLS Eltek)",
+      "modell": "UniLED Kombi",
+      "variant": "10Y 138",
+      "artnr": "138057.10",
+      "beskrivelse": "Kombinert lede- og markeringslys, innendørs",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "LiFePO4",
+        "tekst": "1 t og 3 t: 3,2 V / 2 Ah, 8 t: 2 × 3,2 V / 2 Ah",
+        "artnr": "290BAT.1"
+      },
+      "noddrift_t": "1 / 3 / 8 (velges med bryter)",
+      "ladetid_t": "1 t og 3 t: 16 t, 8 t: 23 t",
+      "maks_effekt": "1 t og 3 t: 5,5 W / 5,8 VA, 8 t: 6,2 W / 6,5 VA",
+      "ip": "IP20",
+      "ik": "IK09",
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "leseavstand_m": "Enkeltsidig 27 m / tosidig 23 m",
+      "lumen": "375 lm normal, 375/220/175 lm nøddrift (1/3/8 t)",
+      "garanti": "10 år på armatur og batteri",
+      "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
+      "kilde": "HLS Eltek datablad 138057.10 (Rev.1 05/22)",
+      "signaldioder": null,
+      "signaldioder_merknad": "Ikke i databladet."
+    },
+    {
+      "produsent": "Eltek",
+      "merke": "Honeywell Life Safety (HLS Eltek)",
+      "modell": "ImperLED Combi",
+      "variant": "10Y 138",
+      "artnr": "138002.10",
+      "beskrivelse": "Robust kombinert lede- og markeringslys, innendørs (parkeringshus, lager, idrettshaller)",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys",
+        "Antipanikk"
+      ],
+      "batteri": {
+        "type": "LiFePO4",
+        "tekst": "1 t & 3 t: 3,2 V / 2 Ah, 3 t & 8 t: 2 × 3,2 V / 2 Ah (som skrevet i databladet)",
+        "artnr": "290BAT.1"
+      },
+      "noddrift_t": "1 / 3 / 8 (velges med bryter)",
+      "ladetid_t": null,
+      "maks_effekt": "5,3 W / 5,6 VA",
+      "ip": "IP65",
+      "ik": "IK09",
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "leseavstand_m": 30,
+      "lumen": "360 lm normal, 350/210 eller 340/190 lm nøddrift",
+      "garanti": "10 år på armatur og batteri",
+      "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
+      "kilde": "HLS Eltek datablad 138002.10",
+      "signaldioder": null,
+      "signaldioder_merknad": "Ikke i databladet."
+    },
+    {
+      "produsent": "Eltek",
+      "merke": "Honeywell Life Safety (HLS Eltek)",
+      "modell": "ImperLED Combi E",
+      "variant": "10Y 138",
+      "artnr": "138406.10",
+      "beskrivelse": "Kombiarmatur for kalde områder: kjølerom, fryselager, åpne parkeringshus, utendørs",
+      "lystype": [
+        "Ledelys",
+        "Markeringslys",
+        "Antipanikk"
+      ],
+      "batteri": {
+        "type": "Litium-titanat (LTO, Li4Ti5O12)",
+        "tekst": "4,8 V / 2 Ah",
+        "artnr": "290BAT.4 (8 t: 290BAT.12 med adapter)"
+      },
+      "noddrift_t": "1 / 3 / 8 (velges med bryter)",
+      "ladetid_t": null,
+      "maks_effekt": "5 W / 6 VA",
+      "ip": "IP65",
+      "ik": null,
+      "driftstemperatur_c": [
+        -25,
+        40
+      ],
+      "leseavstand_m": 30,
+      "lumen": "270 lm normal, 350/210 eller 350/190 lm nøddrift",
+      "garanti": "10 år på armatur og batteri",
+      "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
+      "kilde": "HLS Eltek datablad 138406.10 (Rev 1 08.2022)",
+      "signaldioder": null,
+      "signaldioder_merknad": "Ikke i databladet.",
+      "merknad": "Kaldvariant (LTO-batteri), ned til -25 °C."
+    },
+    {
+      "produsent": "Eltek",
+      "merke": "Honeywell Life Safety (HLS Eltek)",
+      "modell": "ExiLED M 25 m",
+      "variant": "10Y 138",
+      "artnr": "138087.10",
+      "beskrivelse": "Markeringslys i aluminium/akryl med byttbare piktogrammer, dimbar, innendørs",
+      "lystype": [
+        "Markeringslys"
+      ],
+      "batteri": {
+        "type": "LiFePO4",
+        "tekst": "6,4 V / 0,6 Ah"
+      },
+      "noddrift_t": "1 / 3 / 8 (velges med bryter)",
+      "ladetid_t": 8,
+      "maks_effekt": "3,8 W / 4,1 VA",
+      "ip": "IP40",
+      "ik": "IK09",
+      "driftstemperatur_c": [
+        5,
+        40
+      ],
+      "leseavstand_m": 25,
+      "lumen": "155 lm normal, 200/90/40 lm nøddrift (1/3/8 t)",
+      "garanti": "10 år på armatur og batteri",
+      "adresserbar": "Opsjon: plug-in modul elBus / potensialfri / DALI / trådløs",
+      "kilde": "HLS Eltek datablad 138087.10",
+      "signaldioder": null,
+      "signaldioder_merknad": "Ikke i databladet.",
+      "merknad": "Finnes også i 40 m-versjon (eget datablad)."
     }
   ],
   "_felles_notater": {
     "ELORAY-AT": "Leseavstand 27,6 m nedhengt (ELORAY-PICT). Ladetid 24 t. Bytter man batteritype (LiFePO4/LTO), må J13 på kretskortet settes til riktig posisjon. Automatisk test: 3 min hver måned, 1 t hvert år.",
     "Eltek LED-serien (ExiLED/OmniLED/OvaLED/UniLED)": "Indikatorlamper grønn/gul/rød. Hold testknappen <5 s = kort test, 5–10 s = 60 min kapasitetstest (krever fullt ladet batteri), >10 s = nullstill feil. Kobles flere i samme område: koble til batteriene med mer enn 1,5 min mellomrom, ellers tester de samme dag. Frakoble batteriet hvis nettet skal være borte mer enn 2 måneder."
-  }
+  },
+  "_artnr_regel": "Autronica-artikkelnumre lagres uten «116-» (brukes bare ved innkjøp fra Autronica)."
 }
