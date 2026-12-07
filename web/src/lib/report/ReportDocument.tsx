@@ -528,22 +528,25 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
     );
   }
   if (form.kind === 'fields') {
-    // Mellomoverskrifter deler skjemaet i egne kort (f.eks. «Anlegget kontrolleres iht.»); tomme deler utelates
+    // Mellomoverskrifter deler skjemaet i bolker (f.eks. «Anlegget kontrolleres iht.»); tomme deler utelates
     const groups: { heading: string | null; fields: typeof fields }[] = [{ heading: null, fields: [] }];
     for (const f of fields) {
       if (f.type === 'heading') groups.push({ heading: f.label, fields: [] });
       else groups[groups.length - 1].fields.push(f);
     }
     const filled = groups.filter((g) => g.fields.some((f) => String(form.data.values?.[f.key] ?? '').trim() !== ''));
+    // Én ramme; bolkene skilles med overskrift og luft
     return (
       <Frame>
         {title}
-        {filled.map((g, i) => (
-          <View key={i} style={[s.card, i > 0 ? { marginTop: 6 } : {}]} wrap={false}>
-            {g.heading && <Text style={{ fontWeight: 'bold', color: C.navy, marginBottom: 5 }}>{g.heading}</Text>}
-            {g.fields.map((f) => <KV key={f.key} k={f.label} v={displayValue(f, form.data.values?.[f.key])} w={170} />)}
-          </View>
-        ))}
+        <View style={s.card}>
+          {filled.map((g, i) => (
+            <View key={i} style={i > 0 ? { marginTop: 8, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: '#e3e5ea' } : {}} wrap={false}>
+              {g.heading && <Text style={{ fontWeight: 'bold', color: C.navy, marginBottom: 4 }}>{g.heading}</Text>}
+              {g.fields.map((f) => <KV key={f.key} k={f.label} v={displayValue(f, form.data.values?.[f.key])} w={170} />)}
+            </View>
+          ))}
+        </View>
       </Frame>
     );
   }
