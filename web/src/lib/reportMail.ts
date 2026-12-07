@@ -51,7 +51,7 @@ export function mailText(o: {
   const subject = `${o.caseNumbers.length ? `${o.caseNumbers.join(', ')} - ` : ''}Rapport internkontroll, ${o.building} - ${o.year}`;
   const intro = fill(o.intro?.trim() || DEFAULT_INTRO, vars);
   const outro = fill(o.outro?.trim() || DEFAULT_OUTRO, vars);
-  const lines = [...new Set(o.disciplines.filter(Boolean).map(reportLine))];
+  const lines = o.disciplines.filter(Boolean).map(reportLine);
   const text = `${intro}\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n${outro}\n\nMed vennlig hilsen,\n\n${o.sender}\n${o.company}\n`;
   const h = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
   const p = (s: string) => s.split(/\n{2,}/).map((x) => `<p style="margin:0 0 12px">${h(x).replace(/\n/g, '<br>')}</p>`).join('');

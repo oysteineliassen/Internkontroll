@@ -72,8 +72,11 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   }
 
   /** E-postutkast per bygg med PDF-ene vedlagt, tekst og mottakere (se lib/reportMail). */
-  async function sendMail() {
-    const list = printable;
+  const [askCase, setAskCase] = useState<InspectionWithPlace[] | null>(null);
+  /** Mangler noen av rapportene saksnr., spør først (felt per rapport eller ett for alle). */
+  async function sendMail(given?: InspectionWithPlace[]) {
+    const list = given ?? printable;
+    if (!given && list.some((k) => !k.case_number?.trim())) { setAskCase(list); return; }
     setPrinting({ done: 0, total: list.length });
     try {
       const [{ renderInspectionReport, uniqueName }, mail] = await Promise.all([import('../lib/report/generate'), import('../lib/reportMail')]);
@@ -147,7 +150,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           <Menu.Item leftSection={<IconFileTypePdf size={16} />} disabled={!printable.length} onClick={printPdf}>
             Last ned PDF ({printable.length} {printable.length === 1 ? 'fil' : 'filer'})
           </Menu.Item>
-          <Menu.Item leftSection={<IconMail size={16} />} disabled={!printable.length} onClick={sendMail}>
+          <Menu.Item leftSection={<IconMail size={16} />} disabled={!printable.length} onClick={() => sendMail()}>
             Send rapport på e-post{printable.length ? ` (${printable.length})` : ''}
           </Menu.Item>
           <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!ongoing.length} onClick={() => setStatus(ongoing, true)}>
@@ -164,6 +167,8 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           {n > 0 && !allMarked && <Menu.Item onClick={() => setSelected([])}>Fjern alle valg</Menu.Item>}
         </Menu.Dropdown>
       </Menu>
+      {askCase && <CaseNumberModal list={askCase} onClose={() => setAskCase(null)}
+        onDone={(l) => { setAskCase(null); refresh(); void sendMail(l); }} />}
       <BulkEditModal opened={editing} list={selected} onClose={() => setEditing(false)} onDone={refresh} />
       <Modal opened={!!printing} onClose={() => undefined} withCloseButton={false} centered title="Lager PDF-rapporter">
         {printing && (
@@ -175,6 +180,49 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
         )}
       </Modal>
     </>
+  );
+}
+
+function CaseNumberModal({ list, onClose, onDone }: { list: InspectionWithPlace[]; onClose: () => void; onDone: (l: InspectionWithPlace[]) => void }) {
+  const missing = list.filter((k) => !k.case_number?.trim());
+  const [all, setAll] = useState('');
+  const [v, setV] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  async function save(skip: boolean) {
+    setBusy(true);
+    try {
+      const out: InspectionWithPlace[] = [];
+      for (const k of list) {
+        const nr = (v[k.id] ?? '').trim();
+        if (!skip && !k.case_number?.trim() && nr) { await updateRow('inspections', k.id, { case_number: nr }); out.push({ ...k, case_number: nr }); }
+        else out.push(k);
+      }
+      onDone(out);
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
+  return (
+    <Modal opened onClose={onClose} title="Saksnummer mangler" size="lg">
+      <Stack gap="sm">
+        <Text size="sm">{missing.length === 1 ? '1 rapport mangler' : `${missing.length} rapporter mangler`} saksnummer. Saksnummeret står i emnefeltet og gjør at kontrollene og avvikene kan søkes opp. Fyll inn per rapport, eller likt for alle.</Text>
+        {missing.length > 1 && (
+          <Group align="flex-end" gap="xs">
+            <TextInput label="Saksnr. for alle" placeholder="F.eks. 37293" value={all} onChange={(e) => setAll(e.currentTarget.value)} style={{ flex: 1 }} />
+            <Button variant="default" disabled={!all.trim()} onClick={() => setV(Object.fromEntries(missing.map((k) => [k.id, all.trim()])))}>Bruk på alle</Button>
+          </Group>
+        )}
+        {missing.map((k) => (
+          <TextInput key={k.id} label={`${controlNumber(k)} ${placeLabel(k.installations)}`} placeholder="Saksnr."
+            value={v[k.id] ?? ''} onChange={(e) => { const t = e.currentTarget.value; setV((x) => ({ ...x, [k.id]: t })); }} />
+        ))}
+        <Group justify="space-between" mt="xs">
+          <Button variant="subtle" color="gray" disabled={busy} onClick={() => save(true)}>Send uten saksnr.</Button>
+          <Group gap="xs">
+            <Button variant="default" onClick={onClose}>Avbryt</Button>
+            <Button loading={busy} disabled={!missing.some((k) => (v[k.id] ?? '').trim())} onClick={() => save(false)}>Lagre og send</Button>
+          </Group>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 
