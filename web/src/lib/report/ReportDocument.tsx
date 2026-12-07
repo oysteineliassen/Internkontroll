@@ -215,6 +215,7 @@ function CoverPage({ data }: { data: ReportData }) {
     ['ANLEGG', sameAsFag(data.installation.name) ? null : data.installation.name],
     ['KONTROLLDATO', reportDate(data)],
     ['RAPPORTNUMMER', reportNo(data)],
+    ['SAKSNUMMER', k.caseNumber],
     ['KONTROLLØR', personText(k.performedBy)],
   ];
   return (
@@ -373,7 +374,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
           ['Bygg', b?.name], ['Adresse', [b?.address, b?.postal].filter(Boolean).join(', ')], ['Gnr./bnr.', b?.gnrBnr],
         ]} />
         <InfoCard style={{ flex: 1 }} title="Kontrollgrunnlag" rows={[
-          ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)],
+          ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)], ['Saksnr.', k.caseNumber],
           ['Forskrift/norm', k.regulationLevel], ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
           ['Kontrollør', personText(k.performedBy)], ['Kontakt', [k.performedBy?.phone, k.performedBy?.email].filter(Boolean).join(' · ')],
           ['Observatør', k.observer?.name],

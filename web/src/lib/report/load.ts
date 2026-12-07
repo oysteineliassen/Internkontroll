@@ -221,7 +221,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
       serialNo: inst.serial_no, location: inst.location, installedYear: inst.installed_year, description: inst.description,
     },
     inspection: {
-      number: k.number, controlNumber: controlNumber(k), title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
+      number: k.number, controlNumber: controlNumber(k), caseNumber: k.case_number?.trim() || null, title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
       plannedDate: k.planned_date, isSelfCheck: k.is_self_check, purpose: k.purpose, conclusion: k.conclusion,
       condition: k.condition, comment: k.summary, regulationLevel: k.regulation_level, declaration: k.declaration,
       intervalMonths: k.interval_months ?? null, nextPlanned: nextPlanned(k, allOnInst),

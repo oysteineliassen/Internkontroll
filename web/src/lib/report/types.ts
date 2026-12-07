@@ -33,6 +33,8 @@ export interface ReportData {
     isSelfCheck: boolean;
     purpose: string | null; conclusion: string | null; condition: string | null; comment: string | null;
     regulationLevel: string | null; declaration: string | null;
+    /** Vårt interne saksnr./ordrenr. */
+    caseNumber?: string | null;
     /** Intervall i måneder og planlagt neste kontroll («Q4 2027»). */
     intervalMonths?: number | null; nextPlanned?: string | null;
     performedBy: ReportPerson | null; observer: ReportPerson | null;
