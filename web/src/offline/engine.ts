@@ -277,7 +277,8 @@ export class SyncEngine {
         ok.add(spec.name);
       } catch (e) {
         if (!(e instanceof RejectedError)) throw e;
-        r.tableErrors.push({ table: spec.name, message: e.message || 'Henting feilet' });
+        // Valgfrie tabeller (f.eks. armaturregisteret før migrasjonen er kjørt) skal ikke gi synkfeil
+        if (!spec.optional) r.tableErrors.push({ table: spec.name, message: e.message || 'Henting feilet' });
       }
     }
     // Sikring: serveren svarer plutselig med ingen kontroller mens telefonen har aktive kontroller

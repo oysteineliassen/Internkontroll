@@ -34,7 +34,7 @@ export type AttachmentRow = Row & {
  * push: sendes fra telefonen. pull: false = hentes ikke til telefonen.
  * scoped: hentes bare innenfor brukerens arbeidsmengde (ik_mobile_pull) og ryddes når den faller ut.
  */
-export interface SyncTableSpec { name: string; push: boolean; pull?: boolean; scoped?: boolean }
+export interface SyncTableSpec { name: string; push: boolean; pull?: boolean; scoped?: boolean; optional?: boolean }
 
 /** Tabellene som synkes, i FK-rekkefølge (foreldre før barn). Samme som appen. */
 export const SYNC_TABLES: SyncTableSpec[] = [
@@ -48,6 +48,8 @@ export const SYNC_TABLES: SyncTableSpec[] = [
   // Sjekkpunktbanken: tekniker kan bare sende egne forslag (styres av databasen)
   { name: 'checkpoint_bank', push: true },
   { name: 'form_templates', push: false },
+  // Armaturregisteret (nødlys): bare admin endrer, på nettsiden. Valgfri: synk virker også før migrasjon 32.
+  { name: 'luminaires', push: false, optional: true },
   // Årshjul og utstyr brukes ikke i appen (planlegging skjer i nettleseren)
   { name: 'schedule_tasks', push: true, pull: false },
   // Arbeidsmengden: egne kontroller (aktive + fullført siste 30 dager), forrige kontroll på anlegget,
@@ -88,6 +90,7 @@ export class LocalDb extends Dexie {
       checklist_items: 'id, _dirty, template_id',
       checkpoint_bank: 'id, _dirty, fag',
       form_templates: 'id, _dirty',
+      luminaires: 'id, _dirty, produsent',
       schedule_tasks: 'id, _dirty, installation_id',
       inspections: 'id, _dirty, installation_id',
       inspection_results: 'id, _dirty, inspection_id',
@@ -103,7 +106,9 @@ export class LocalDb extends Dexie {
       conflicts: '++id, at',
       runs: '++id, startedAt',
     };
-    this.version(3).stores(idx); // 2: sjekkpunktbank, 3: vedlegg (PDF) på kontroll – indeks attachments.inspection_id
+    const { luminaires: _l, ...v3 } = idx; void _l;
+    this.version(3).stores(v3); // 2: sjekkpunktbank, 3: vedlegg (PDF) på kontroll – indeks attachments.inspection_id
+    this.version(4).stores(idx); // 4: armaturregister (nødlys)
   }
 
   t(name: string): Table<Row, string> {

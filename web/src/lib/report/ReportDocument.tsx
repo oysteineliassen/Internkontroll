@@ -6,7 +6,7 @@ import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, interva
 import { asDetectors, columnOrder, displayValue, fieldsOf, statusLabels } from '../forms';
 import { coverage, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
-import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti } from '../multiValue';
+import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti, withUnit } from '../multiValue';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
@@ -91,7 +91,7 @@ const reportDate = (data: ReportData) => d(data.inspection.completedAt ?? data.i
 /** Måleverdi som tekst: flere verdier som «Batteri 1: 13,8 V · Batteri 2: 13,7 V», ellers verdi + enhet. */
 const measValue = (m: InspectionMeasurement) => {
   const mv = readMulti(m.result_values);
-  return mv ? linesText(mv.lines, m.unit) || '–' : [m.result, m.unit].filter(Boolean).join(' ') || '–';
+  return mv ? linesText(mv.lines, m.unit) || '–' : withUnit(m.result, m.unit) || '–';
 };
 /** «Krav C20 > 6 Ah (NS 3960), installert 7,5 Ah – OK» for strømtrekk, ellers null. */
 const batteryLine = (mv: MultiValue | null, unit: string | null, text: string, capacity: number | null) => {
@@ -795,7 +795,7 @@ function NotesPage({ data, sections, inline }: { data: ReportData; sections: Num
             <View style={{ width: 70 }}>
               {readMulti(m.result_values)
                 ? readMulti(m.result_values)!.lines.map((l, i) => <Text key={i} style={{ fontWeight: 'bold' }}>{linesText([l], m.unit)}</Text>)
-                : <Text style={{ fontWeight: 'bold' }}>{[m.result, m.unit].filter(Boolean).join(' ')}</Text>}
+                : <Text style={{ fontWeight: 'bold' }}>{withUnit(m.result, m.unit)}</Text>}
               {(() => { const b = batteryLine(readMulti(m.result_values), m.unit, `${m.element ?? ''} ${m.type ?? ''}`, capacityAh); return b ? <Text style={s.small}>{b}</Text> : null; })()}
             </View>
             <Text style={{ width: 50 }}>{m.min_result ?? ''}</Text><Text style={{ width: 50 }}>{m.max_result ?? ''}</Text>

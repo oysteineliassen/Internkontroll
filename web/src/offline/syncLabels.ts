@@ -5,12 +5,12 @@ const NAMES: Record<string, [string, string]> = {
   inspection_forms: ['vedlegg', 'vedlegg'], attachments: ['bilde/fil', 'bilder/filer'], customers: ['kunde', 'kunder'],
   buildings: ['bygg', 'bygg'], installations: ['anlegg', 'anlegg'], schedule_tasks: ['årshjulsoppgave', 'årshjulsoppgaver'],
   checklist_templates: ['mal', 'maler'], checklist_items: ['malpunkt', 'malpunkter'], checkpoint_bank: ['punkt i sjekkpunktbanken', 'punkter i sjekkpunktbanken'],
-  form_templates: ['vedleggsmal', 'vedleggsmaler'], asset_items: ['utstyr', 'utstyr'], profiles: ['bruker', 'brukere'], organizations: ['firmaopplysning', 'firmaopplysninger'],
+  form_templates: ['vedleggsmal', 'vedleggsmaler'], luminaires: ['armatur', 'armaturer'], asset_items: ['utstyr', 'utstyr'], profiles: ['bruker', 'brukere'], organizations: ['firmaopplysning', 'firmaopplysninger'],
 };
 /** Viktigst først i oppsummeringen. */
 const ORDER = ['deviations', 'inspection_results', 'inspections', 'inspection_measurements', 'deviation_actions', 'work_orders', 'inspection_forms',
   'attachments', 'customers', 'buildings', 'installations', 'schedule_tasks', 'checkpoint_bank', 'checklist_templates', 'checklist_items',
-  'form_templates', 'asset_items', 'profiles', 'organizations'];
+  'form_templates', 'luminaires', 'asset_items', 'profiles', 'organizations'];
 
 /** «5 avvik, 20 sjekkpunkter og 2 kontroller» (maks [max] typer, resten som «og N til»). */
 export function describeCounts(by: Record<string, number> | undefined, max = 4): string {

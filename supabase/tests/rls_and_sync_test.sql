@@ -852,3 +852,22 @@ select pg_temp.assert((select definition->'preset_keys' from public.form_templat
   where name = 'Utstyr' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null) = '["type"]'::jsonb, '31: Utstyr har ferdige rader');
 select public.seed_styringer_utstyr('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.form_templates where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null) = 1, '31: seed er idempotent');
+
+-- ---------------------------------------------------------------- migrasjon 32: armaturregister
+select pg_temp.assert((select count(*) from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') >= 30, '32: registeret er fylt');
+select pg_temp.assert((select count(*) from public.luminaires where produsent = 'Autronica' and artnr like '116-%') = 0, '32: Autronica-artnr uten 116-');
+select public.seed_luminaires('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select count(*) from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 30, '32: seed er idempotent');
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+select pg_temp.assert((select count(*) from public.luminaires) >= 30, '32: tekniker leser registeret');
+do $$ begin
+  insert into public.luminaires (org_id, produsent, modell) values ('aaaaaaaa-0000-4000-8000-000000000000', 'Test', 'Snik');
+  raise exception 'TEST FEILET: tekniker la til i armaturregisteret';
+exception when insufficient_privilege then raise notice 'ok: 32 tekniker kan ikke endre registeret';
+end $$;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
+insert into public.luminaires (org_id, produsent, modell, lystype) values ('aaaaaaaa-0000-4000-8000-000000000000', 'Test', 'Admin-armatur', '{Ledelys}');
+select pg_temp.assert(true, '32: admin legger til i registeret');
+select pg_temp.login(null);
+reset role;

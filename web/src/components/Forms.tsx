@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Anchor, Badge, Button, Card, Checkbox, FileButton, Grid, Group, Menu, Modal, NumberInput, Popover, ScrollArea, SegmentedControl,
+  ActionIcon, Anchor, Autocomplete, Badge, Button, Card, Checkbox, FileButton, Grid, Group, Menu, Modal, NumberInput, Popover, ScrollArea, SegmentedControl,
   Select, Stack, Table, Text, TextInput, Textarea, Title, Tooltip,
 } from '@mantine/core';
 import { DatePicker } from '@mantine/dates';
@@ -19,11 +19,13 @@ import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type {
-  Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, RowStatus,
+  Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, Luminaire, RowStatus,
 } from '../lib/types';
 import { PhotoGrid, confirmDelete, notifyError, notifyOk } from './Ui';
 import { DetectorListEditor } from './DetectorList';
 import { coverage } from '../lib/detectors';
+import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
+import { LuminairePicker } from './LuminairePicker';
 
 // ============================================================================ felles
 
@@ -33,7 +35,11 @@ export const useFormTemplates = () =>
     queryFn: () => q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null).order('sort_order').order('name')),
   });
 
-export function FieldInput({ field, value, onChange, compact }: { field: FormField; value: string | undefined; onChange: (v: string) => void; compact?: boolean }) {
+export function FieldInput({ field, value, onChange, compact, suggestions }: {
+  field: FormField; value: string | undefined; onChange: (v: string) => void; compact?: boolean;
+  /** Forslag mens man skriver (f.eks. verdier som allerede står i listen) */
+  suggestions?: string[];
+}) {
   const label = compact ? undefined : field.label + (field.unit ? ` (${field.unit})` : '');
   const size = compact ? 'xs' : 'sm';
   switch (field.type) {
@@ -54,7 +60,9 @@ export function FieldInput({ field, value, onChange, compact }: { field: FormFie
       return <Select size={size} label={label} data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }]} value={value || null} clearable
         onChange={(v) => onChange(v ?? '')} comboboxProps={{ withinPortal: true }} />;
     default:
-      return <TextInput size={size} label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
+      return suggestions?.length
+        ? <Autocomplete size={size} label={label} value={value ?? ''} onChange={onChange} data={suggestions} comboboxProps={{ withinPortal: true }} />
+        : <TextInput size={size} label={label} value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} />;
   }
 }
 
@@ -106,6 +114,12 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
     queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_form_id', form!.id).is('deleted_at', null).order('created_at')),
   });
   const [photoRow, setPhotoRow] = useState<FormRow | null>(null);
+  const [pickRow, setPickRow] = useState<string | null>(null);
+  const luminaires = useQuery({
+    queryKey: ['luminaires'],
+    enabled: !!form && form.kind === 'table' && isLuminaireTable(fieldsOf(form.kind, form.definition)),
+    queryFn: () => q<Luminaire[]>(supabase.from('luminaires').select('*').is('deleted_at', null).order('produsent').order('modell')),
+  });
   const linked = useQuery({
     queryKey: ['deviations', 'form', form?.id],
     enabled: !!form && form.kind === 'table',
@@ -118,6 +132,20 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
   const hasPreset = !!form.definition.preset_keys?.length;
   const labels = statusLabels(form.definition);
   const statusOptions = (['ok', 'avvik', 'ia'] as const).map((value) => ({ value, label: labels[value] }));
+  // Nødlysliste: armaturregister, «+1 lik» og forslag fra listen
+  const lumTable = form.kind === 'table' && isLuminaireTable(fields);
+  const suggest: Record<string, string[]> = form.kind === 'table'
+    ? Object.fromEntries(fields.filter((f) => f.type === 'text' && f.key !== 'nr').map((f) => [f.key, columnSuggestions(data.rows ?? [], f.key)]))
+    : {};
+  const addCopy = (r: FormRow) => {
+    recordUsage(r.values.armatur_id);
+    setData((d) => {
+      const rows = d.rows ?? [];
+      const at = rows.findIndex((x) => x.id === r.id);
+      const copy: FormRow = { ...newRow(), values: copyRowValues(r) };
+      return { ...d, rows: [...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)] };
+    });
+  };
 
   async function save(next = data, close = true) {
     setBusy(true);
@@ -211,11 +239,22 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
                         )
                         : (
                           <Table.Td key={f.key} p={4}>
-                            <FieldInput compact field={f} value={r.values[f.key]} onChange={(v) => setRow(r.id, { values: { ...r.values, [f.key]: v } })} />
+                            <FieldInput compact field={f} value={r.values[f.key]} suggestions={suggest[f.key]}
+                              onChange={(v) => setRow(r.id, { values: { ...r.values, [f.key]: v } })} />
                           </Table.Td>
                         )))}
                       <Table.Td p={4}>
                         <Group gap={4} wrap="nowrap">
+                          {lumTable && (
+                            <>
+                              <Tooltip label="Velg armatur fra registeret">
+                                <Button size="compact-xs" variant="light" onClick={() => setPickRow(r.id)}>Armatur</Button>
+                              </Tooltip>
+                              <Tooltip label="Ny rad lik denne, med neste nummer">
+                                <Button size="compact-xs" variant="subtle" onClick={() => addCopy(r)}>+1 lik</Button>
+                              </Tooltip>
+                            </>
+                          )}
                           {dev
                             ? <Anchor size="xs" onClick={() => { onClose(); nav(`/avvik/${dev.id}`); }}>Avvik {dev.number ?? 'ny'}</Anchor>
                             : <Button size="compact-xs" variant="light" color="red" onClick={() => deviationFromRow(r)}>Avvik</Button>}
@@ -269,6 +308,12 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
         </Table></Table.ScrollContainer>
       )}
 
+      <LuminairePicker opened={!!pickRow} items={luminaires.data ?? []} onClose={() => setPickRow(null)} onPick={(l) => {
+        recordUsage(l.id);
+        const id = pickRow!;
+        setData((d) => ({ ...d, rows: (d.rows ?? []).map((x) => (x.id === id ? { ...x, values: valuesFromLuminaire(l, fields, x.values) } : x)) }));
+        setPickRow(null);
+      }} />
       {photoRow && (
         <Modal opened onClose={() => setPhotoRow(null)} title={`Bilder – ${rowSummary(fields, photoRow)}`} size="lg">
           <Stack>

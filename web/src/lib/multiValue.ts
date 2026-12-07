@@ -106,3 +106,11 @@ export function batteryCalcSteps(c: BatteryCalc): string[] {
   ];
 }
 export const fmtAh = (n: number) => `${fmt(n)} Ah`;
+
+/** Verdi med enhet – uten å gjenta enheten når den allerede står i verdien («Batteri 1: 13,82 V · Batteri 2: 13,84 V»). */
+export function withUnit(result: string | null | undefined, unit: string | null | undefined): string {
+  const r = (result ?? '').trim();
+  const u = (unit ?? '').trim();
+  if (!u || !r) return r;
+  return r.endsWith(u) ? r : `${r} ${u}`;
+}

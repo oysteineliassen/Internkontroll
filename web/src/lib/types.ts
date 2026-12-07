@@ -18,6 +18,15 @@ export type BankFag = Discipline | 'felles' | 'internkontroll';
 export type BankStatus = 'forslag' | 'kandidat' | 'verifiseres' | 'godkjent' | 'utgatt';
 
 /** Punkt i sjekkpunktbanken (søkbar database på tvers av fag). */
+/** Armatur i firmaets armaturregister (nødlys). Tekniske data (IP, temperatur, signaldioder …) ligger i data. */
+export interface Luminaire extends Common {
+  produsent: string; merke: string | null; modell: string; variant: string | null; artnr: string | null; beskrivelse: string | null;
+  lystype: string[];
+  batteri: { type?: string; spenning_v?: number; kapasitet_mah?: number; artnr?: string; tekst?: string };
+  data: Record<string, unknown>;
+  active: boolean;
+}
+
 export interface CheckpointBankItem extends Common {
   code: string | null;
   fag: BankFag;

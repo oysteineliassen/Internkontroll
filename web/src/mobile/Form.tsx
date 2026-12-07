@@ -1,13 +1,15 @@
 import { ActionIcon, Box, Button, Group, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
-import { IconAlertCircle, IconCamera, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertCircle, IconBulb, IconCamera, IconCopy, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
 import { asDetectors, columnOrder, fieldsOf, formKindLabel, isRowFilled, newRow, rowSummary, statusLabels } from '../lib/forms';
 import { DetectorListEditor } from '../components/DetectorList';
-import type { ChecklistAnswer, Deviation, FormData, FormKind, Inspection, InspectionForm, RowStatus } from '../lib/types';
+import type { ChecklistAnswer, Deviation, FormData, FormKind, FormRow, Inspection, InspectionForm, Luminaire, RowStatus } from '../lib/types';
+import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
+import { LuminairePicker } from '../components/LuminairePicker';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
-import { usePhotos, useRow, useRows } from './data';
+import { usePhotos, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
 import { notifyError } from './util';
 
@@ -21,6 +23,8 @@ export function FormPage() {
   const [data, setData] = useState<FormData | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [offerRow, setOfferRow] = useState<string | null>(null);
+  const [pickRow, setPickRow] = useState<string | null>(null);
+  const luminaires = useTable<Luminaire>('luminaires') ?? [];
   const loaded = useRef<string | null>(null);
   useEffect(() => { if (form && loaded.current !== form.id) { loaded.current = form.id; setData(form.data); } }, [form]);
   // Lagre kort tid etter siste endring
@@ -38,6 +42,19 @@ export function FormPage() {
   const labels = statusLabels(form.definition);
   const hasPreset = !!form.definition.preset_keys?.length;
   const offered = (data.rows ?? []).find((r) => r.id === offerRow);
+  // Nødlysliste: armaturregister (lokalt på telefonen), «+1 lik» og forslag fra listen
+  const lumTable = form.kind === 'table' && isLuminaireTable(fields);
+  const suggest: Record<string, string[]> = form.kind === 'table'
+    ? Object.fromEntries(fields.filter((f) => f.type === 'text' && f.key !== 'nr').map((f) => [f.key, columnSuggestions(data.rows ?? [], f.key)]))
+    : {};
+  const addCopy = (r: FormRow) => {
+    recordUsage(r.values.armatur_id);
+    setData((d) => {
+      const rows = d!.rows ?? [];
+      const at = rows.findIndex((x) => x.id === r.id);
+      return { ...d!, rows: [...rows.slice(0, at + 1), { ...newRow(), values: copyRowValues(r) }, ...rows.slice(at + 1)] };
+    });
+  };
   const setRow = (rowId: string, patch: Partial<NonNullable<FormData['rows']>[number]>) =>
     setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
 
@@ -78,7 +95,14 @@ export function FormPage() {
                         data={[{ value: 'ok', label: labels.ok }, { value: 'avvik', label: labels.avvik }, { value: 'ia', label: labels.ia }, { value: '', label: '–' }]} />
                     </Box>
                   )
-                  : <Box key={f.key}><FieldInput field={f} value={r.values[f.key]} onChange={(v) => !locked && setRow(r.id, { values: { ...r.values, [f.key]: v } })} /></Box>))}
+                  : <Box key={f.key}><FieldInput field={f} value={r.values[f.key]} suggestions={locked ? undefined : suggest[f.key]}
+                      onChange={(v) => !locked && setRow(r.id, { values: { ...r.values, [f.key]: v } })} /></Box>))}
+                {lumTable && !locked && (
+                  <Group gap={6} grow>
+                    <Button size="xs" variant="light" leftSection={<IconBulb size={14} />} onClick={() => setPickRow(r.id)}>Velg armatur</Button>
+                    <Button size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={() => addCopy(r)}>+1 lik</Button>
+                  </Group>
+                )}
                 <RowPhotos formId={id} rowId={r.id} locked={locked} />
                 {rowDevs.filter((d) => d.form_row_id === r.id).map((d) => (
                   <Button key={d.id} size="xs" variant="subtle" color="red" justify="flex-start" leftSection={<IconAlertCircle size={14} />} onClick={() => nav(`/m/avvik/${d.id}`)}>
@@ -110,6 +134,12 @@ export function FormPage() {
           );
         })}
       </Stack>
+      <LuminairePicker fullScreen opened={!!pickRow} items={luminaires} onClose={() => setPickRow(null)} onPick={(l) => {
+        recordUsage(l.id);
+        const rowId = pickRow!;
+        setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((x) => (x.id === rowId ? { ...x, values: valuesFromLuminaire(l, fields, x.values) } : x)) }));
+        setPickRow(null);
+      }} />
       <Modal opened={!!offered} onClose={() => setOfferRow(null)} title="Opprette avvik?" centered>
         <Text size="sm" mb="md">Raden «{offered ? rowSummary(fields, offered) : ''}» er satt til «{labels.avvik}». Vil du opprette et avvik for den nå?</Text>
         <Group justify="flex-end"><Button variant="default" onClick={() => setOfferRow(null)}>Ikke nå</Button>

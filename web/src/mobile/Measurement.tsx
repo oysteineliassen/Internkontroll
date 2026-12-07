@@ -1,3 +1,4 @@
+import { withUnit } from '../lib/multiValue';
 import { ActionIcon, Box, Button, Chip, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
 import { IconArrowRight, IconCheck, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
@@ -17,7 +18,7 @@ import { notifyError } from './util';
 /** «Sentral · Spenning: 230 V (min 207, maks 253)» */
 export function measurementText(m: Pick<InspectionMeasurement, 'element' | 'type' | 'unit' | 'result' | 'min_result' | 'max_result'>) {
   const what = [m.element, m.type].filter((x) => x && x.trim()).join(' · ');
-  const value = [m.result, m.unit].filter((x) => x && x.trim()).join(' ') || '–';
+  const value = withUnit(m.result, m.unit) || '–';
   const limits = [m.min_result && `min ${m.min_result}`, m.max_result && `maks ${m.max_result}`].filter(Boolean).join(', ');
   return `${what ? `${what}: ` : ''}${value}${limits ? ` (${limits})` : ''}`;
 }

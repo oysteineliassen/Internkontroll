@@ -1,3 +1,4 @@
+import { withUnit } from '../lib/multiValue';
 import { ActionIcon, Button, Card, Group, Table, Text, Title } from '@mantine/core';
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +21,7 @@ export const useMeasurements = (inspectionId: string) =>
 /** «230 V (min 207, maks 253)» */
 export function measurementText(m: Pick<InspectionMeasurement, 'result' | 'unit' | 'min_result' | 'max_result'>) {
   const limits = [m.min_result && `min ${m.min_result}`, m.max_result && `maks ${m.max_result}`].filter(Boolean).join(', ');
-  return [[m.result, m.unit].filter(Boolean).join(' ') || '–', limits && `(${limits})`].filter(Boolean).join(' ');
+  return [withUnit(m.result, m.unit) || '–', limits && `(${limits})`].filter(Boolean).join(' ');
 }
 
 /** Målinger på kontrollen (flere per sjekkpunkt), registreres i appen eller her. */
