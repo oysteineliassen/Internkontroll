@@ -181,7 +181,7 @@ export function FormPage() {
         setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((x) => (x.id === rowId ? { ...x, values: valuesFromLuminaire(l, fields, x.values) } : x)) }));
         setPickRow(null);
       }} />
-      <Modal opened={!!offered} onClose={() => setOfferRow(null)} title="Opprette avvik?" centered>
+      <Modal opened={!!offered} onClose={() => setOfferRow(null)} title="Opprette avvik?" centered zIndex={400}>
         <Text size="sm" mb="md">Raden «{offered ? rowSummary(fields, offered) : ''}» er satt til «{labels.avvik}». Vil du opprette et avvik for den nå?</Text>
         <Group justify="flex-end"><Button variant="default" onClick={() => setOfferRow(null)}>Ikke nå</Button>
           <Button color="red" onClick={async () => {

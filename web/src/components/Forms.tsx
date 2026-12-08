@@ -14,7 +14,7 @@ import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
   addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, isFormEmpty, isRowFilled, newRow,
   normalizeFlexDate, rowSummary, statusLabels, templatesFor,
-  isThermoTable,
+  isThermoTable, rowLocation,
 } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -166,7 +166,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
       const desc = fields.map((f) => [f.label, displayValue(f, row.values[f.key])]).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
       const dev = await insertRow<Deviation>('deviations', orgId, {
         installation_id: inspection.installation_id, inspection_id: inspection.id, form_id: form!.id, form_row_id: row.id,
-        title: `${form!.title}: ${rowSummary(fields, row)}`, description: desc || null, kind: 'avvik', severity: null, status: 'apen',
+        title: `${form!.title}: ${rowSummary(fields, row)}`, description: desc || null, location: rowLocation(fields, row), kind: 'avvik', severity: null, status: 'apen',
       });
       qc.invalidateQueries({ queryKey: ['deviations'] });
       onClose();

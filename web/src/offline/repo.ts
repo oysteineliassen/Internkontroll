@@ -1,6 +1,6 @@
 import { compressImage } from '../lib/images';
 import { usesAg } from '../lib/labels';
-import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary } from '../lib/forms';
+import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary, rowLocation } from '../lib/forms';
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
@@ -423,7 +423,7 @@ export async function createDeviationFromRow(formId: string, rowId: string): Pro
     await save('inspection_forms', { ...form, data: { ...form.data, rows } }, now);
     await save('deviations', {
       id, org_id: form.org_id, installation_id: insp.installation_id, inspection_id: insp.id, form_id: formId, form_row_id: rowId,
-      kind: 'avvik', severity: null, status: 'apen', title: `${form.title}: ${rowSummary(fields, row)}`,
+      kind: 'avvik', severity: null, status: 'apen', title: `${form.title}: ${rowSummary(fields, row)}`, location: rowLocation(fields, row),
       description: fields.map((f) => { const v = displayValue(f, row.values[f.key]); return v ? `${f.label}: ${v}` : null; }).filter(Boolean).join('\n') || null,
       created_by: requireUserId(), created_at: now,
     }, now);

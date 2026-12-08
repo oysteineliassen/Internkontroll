@@ -211,3 +211,11 @@ export async function addInitialForms(orgId: string, inspectionId: string, insta
 
 /** Termografitabell (har temperaturkolonne): bare her vises IR-bilde på radene. */
 export const isThermoTable = (columns: FormField[]) => columns.some((c) => c.key === 'temp' || c.key === 'ref_temp');
+
+/** Lokasjon til avvik fra en rad: etasje/område og plassering (f.eks. «Etg 2 · Gang»). */
+export function rowLocation(columns: FormField[], row: FormRow): string | null {
+  const v = (k: string) => String(row.values[k] ?? '').trim();
+  const floorKey = ['etasje', 'etg', 'omrade'].find((k) => columns.some((c) => c.key === k) && v(k));
+  const floor = floorKey ? (/^\d+$/.test(v(floorKey)) ? `Etg ${v(floorKey)}` : v(floorKey)) : '';
+  return [floor, v('plassering')].filter(Boolean).join(' · ') || null;
+}
