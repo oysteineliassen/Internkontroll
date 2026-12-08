@@ -25,6 +25,8 @@ export function FormPage() {
   const [offerRow, setOfferRow] = useState<string | null>(null);
   const [pickRow, setPickRow] = useState<string | null>(null);
   const [editRow, setEditRow] = useState<string | null>(null);
+  // Ny rad i fullskjerm: start øverst
+  useEffect(() => { if (editRow) requestAnimationFrame(() => document.querySelector('.mantine-Modal-content')?.scrollTo(0, 0)); }, [editRow]);
   const luminaires = useTable<Luminaire>('luminaires') ?? [];
   const loaded = useRef<string | null>(null);
   useEffect(() => { if (form && loaded.current !== form.id) { loaded.current = form.id; setData(form.data); } }, [form]);
@@ -159,13 +161,13 @@ export function FormPage() {
         if (!r) return null;
         return (
           <Modal opened onClose={() => setEditRow(null)} fullScreen padding="md"
-            title={<Text fw={600}>{i + 1} av {rows.length}{rowSummary(fields, r) ? ` · ${rowSummary(fields, r)}` : ''}</Text>}>
-            <Stack gap="sm" pb={72}>
+            title={<Text fw={600}>{i + 1} av {rows.length} · {Object.values(r.values).some((v) => v && String(v).trim()) ? rowSummary(fields, r) : lumTable ? 'Ny armatur' : 'Ny rad'}</Text>}>
+            <Stack gap="sm" pb="md">
               {rowBody(r)}
               {!locked && <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />}
                 onClick={() => { setEditRow(rows[i + 1]?.id ?? rows[i - 1]?.id ?? null); setData((d) => ({ ...d!, rows: (d!.rows ?? []).filter((x) => x.id !== r.id) })); }}>{lumTable ? 'Slett armaturen' : 'Slett raden'}</Button>}
             </Stack>
-            <Group grow gap="xs" p="sm" bg="white" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, borderTop: `1px solid ${C.line}` }}>
+            <Group grow gap="xs" p="sm" mx={-16} mb={-16} bg="white" style={{ position: 'sticky', bottom: 0, zIndex: 2, borderTop: `1px solid ${C.line}` }}>
               <Button variant="default" disabled={i === 0} onClick={() => setEditRow(rows[i - 1].id)}>Forrige</Button>
               <Button variant="default" onClick={() => setEditRow(null)}>Til listen</Button>
               <Button variant="default" disabled={i === rows.length - 1} onClick={() => setEditRow(rows[i + 1].id)}>Neste</Button>
