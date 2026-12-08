@@ -45,6 +45,12 @@ export function FormPage() {
   const offered = (data.rows ?? []).find((r) => r.id === offerRow);
   // Nødlysliste: armaturregister (lokalt på telefonen), «+1 lik» og forslag fra listen
   const lumTable = form.kind === 'table' && isLuminaireTable(fields);
+  // Én linje per rad: nødlyslister, og tabeller som har «compact_keys» i malen (f.eks. aspirasjonsdetektorer)
+  const compactKeys = form.kind !== 'table' ? null
+    : form.definition.compact_keys?.filter((k) => fields.some((f) => f.key === k))
+      ?? (lumTable ? ['nr', 'etasje', 'etg', 'omrade', 'plassering', 'lystype'].filter((k) => fields.some((f) => f.key === k))
+        .filter((k, _i, a) => !(k === 'omrade' && a.some((x) => x === 'etasje' || x === 'etg'))) : null);
+  const compact = !!compactKeys?.length;
   const suggest: Record<string, string[]> = form.kind === 'table'
     ? Object.fromEntries(fields.filter((f) => f.type === 'text' && f.key !== 'nr').map((f) => [f.key, columnSuggestions(data.rows ?? [], f.key)]))
     : {};
@@ -115,11 +121,11 @@ export function FormPage() {
         )}
         {form.kind === 'table' && <>
           {hasPreset && <Text size="xs" c="dimmed">Rader som ikke fylles ut, regnes som ikke relevante og kommer ikke med i rapporten.</Text>}
-          {lumTable && <CompactRows fields={fields} rows={data.rows ?? []} labels={labels} locked={locked} onOpen={setEditRow}
+          {compact && <CompactRows keys={compactKeys!} fields={fields} rows={data.rows ?? []} labels={labels} locked={locked} onOpen={setEditRow}
             devRows={new Set(rowDevs.map((d) => d.form_row_id).filter((x): x is string => !!x))}
             onStatus={(rowId, status) => { setRow(rowId, { status }); if (status === 'avvik' && rowDevs.every((d) => d.form_row_id !== rowId)) setOfferRow(rowId); }}
             onAllOk={() => setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.status ? r : { ...r, status: 'ok' as RowStatus })) }))} />}
-          {!lumTable && (data.rows ?? []).map((r, idx) => (
+          {!compact && (data.rows ?? []).map((r, idx) => (
             <Box key={r.id} p={12} bg="white" style={{ opacity: hasPreset && !isRowFilled(form.definition, r) ? 0.75 : 1, borderRadius: 12, borderLeft: `4px solid ${r.status === 'avvik' ? C.avvik : r.status === 'ok' ? C.ok : r.status === 'ia' ? C.ia : C.line}` }}>
               <Group justify="space-between" mb={4}>
                 <Text fw={600} size="sm">{idx + 1}. {rowSummary(fields, r)}</Text>
@@ -129,7 +135,7 @@ export function FormPage() {
             </Box>
           ))}
           {!locked && <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => {
-            const nr = newRow(); setData((d) => ({ ...d!, rows: [...(d!.rows ?? []), nr] })); if (lumTable) setEditRow(nr.id);
+            const nr = newRow(); setData((d) => ({ ...d!, rows: [...(d!.rows ?? []), nr] })); if (compact) setEditRow(nr.id);
           }}>{lumTable ? 'Ny armatur' : 'Ny rad'}</Button>}
         </>}
 
@@ -157,7 +163,7 @@ export function FormPage() {
             <Stack gap="sm" pb={72}>
               {rowBody(r)}
               {!locked && <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />}
-                onClick={() => { setEditRow(rows[i + 1]?.id ?? rows[i - 1]?.id ?? null); setData((d) => ({ ...d!, rows: (d!.rows ?? []).filter((x) => x.id !== r.id) })); }}>Slett armaturen</Button>}
+                onClick={() => { setEditRow(rows[i + 1]?.id ?? rows[i - 1]?.id ?? null); setData((d) => ({ ...d!, rows: (d!.rows ?? []).filter((x) => x.id !== r.id) })); }}>{lumTable ? 'Slett armaturen' : 'Slett raden'}</Button>}
             </Stack>
             <Group grow gap="xs" p="sm" bg="white" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, borderTop: `1px solid ${C.line}` }}>
               <Button variant="default" disabled={i === 0} onClick={() => setEditRow(rows[i - 1].id)}>Forrige</Button>
@@ -190,20 +196,20 @@ export function FormPage() {
 }
 
 /** Nødlysliste i appen: én linje per armatur. Trykk på linjen for å redigere alt. */
-function CompactRows({ fields, rows, labels, locked, devRows, onOpen, onAllOk, onStatus }: {
-  fields: FormField[]; rows: FormRow[]; labels: Record<'ok' | 'avvik' | 'ia', string>; locked: boolean; devRows: Set<string>;
+function CompactRows({ keys, fields, rows, labels, locked, devRows, onOpen, onAllOk, onStatus }: {
+  keys: string[]; fields: FormField[]; rows: FormRow[]; labels: Record<'ok' | 'avvik' | 'ia', string>; locked: boolean; devRows: Set<string>;
   onOpen: (id: string) => void; onAllOk: () => void; onStatus: (id: string, st: RowStatus) => void;
 }) {
-  const keys = ['nr', 'etasje', 'etg', 'omrade', 'plassering', 'lystype'].filter((k) => fields.some((f) => f.key === k)).filter((k, _i, a) => !(k === 'omrade' && a.some((x) => x === 'etasje' || x === 'etg')));
   const label = (k: string) => fields.find((f) => f.key === k)?.label ?? k;
-  const width: Record<string, number | string> = { nr: 44, etasje: 34, etg: 34, omrade: 60, plassering: '1fr', lystype: 78 };
-  const grid = `${keys.map((k) => (typeof width[k] === 'number' ? `${width[k]}px` : width[k])).join(' ')} 68px`;
+  const width: Record<string, number | string> = { nr: 44, etasje: 34, etg: 34, omrade: 60, plassering: '1fr', lystype: 78, adresse: 70, type: '1fr' };
+  const grid = `${keys.map((k) => (typeof width[k] === 'number' ? `${width[k]}px` : width[k] ?? '1fr')).join(' ')} 68px`;
   const color = (st: RowStatus | null | undefined) => (st === 'ok' ? C.ok : st === 'avvik' ? C.avvik : st === 'ia' ? C.ia : C.line);
   const open = rows.filter((r) => !r.status).length;
+  const noun = keys.includes('lystype') ? 'armaturer' : 'rader';
   return (
     <>
       <Group justify="space-between">
-        <Text size="xs" c="dimmed">{rows.length} armaturer{open ? ` · ${open} ikke kontrollert` : ''}</Text>
+        <Text size="xs" c="dimmed">{rows.length} {noun}{open ? ` · ${open} ikke kontrollert` : ''}</Text>
         {!locked && open > 0 && <Button size="compact-xs" variant="light" color="green" onClick={onAllOk}>Sett resten til {labels.ok}</Button>}
       </Group>
       <Box bg="white" style={{ borderRadius: 12, overflow: 'hidden' }}>
@@ -228,7 +234,7 @@ function CompactRows({ fields, rows, labels, locked, devRows, onOpen, onAllOk, o
             </Group>
           </Box>
         ))}
-        {rows.length === 0 && <Text size="sm" c="dimmed" ta="center" py="md">Ingen armaturer ennå</Text>}
+        {rows.length === 0 && <Text size="sm" c="dimmed" ta="center" py="md">Ingen {noun} ennå</Text>}
       </Box>
     </>
   );

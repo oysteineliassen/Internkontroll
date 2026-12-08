@@ -366,6 +366,8 @@ export interface FormDefinition {
   preset_rows?: Record<string, string>[];
   /** Kolonner som er forhåndsutfylt. En rad med bare disse (og uten status) regnes som «ikke relevant» og kommer ikke i rapporten. */
   preset_keys?: string[];
+  /** Appen: vis tabellen som én linje per rad med disse kolonnene (trykk for å redigere). */
+  compact_keys?: string[];
   /** Egen overskrift og egne navn på statusvalgene, f.eks. «Resultat»: OK / Feil / Ikke testet. */
   status_label?: string;
   status_labels?: Partial<Record<'ok' | 'avvik' | 'ia', string>>;

@@ -432,14 +432,14 @@ select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
 -- ---------------------------------------------------------------- sjekkpunktbank
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 214, 'sjekkpunktbank: 214 punkter');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 219, 'sjekkpunktbank: 214 punkter + 5 aspirasjon');
 select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 214, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 219, 'sjekkpunktbank: ikke dobbelt');
 select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
 reset role;
 set role authenticated;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
-select pg_temp.assert((select count(*) from public.checkpoint_bank) = 214, 'tekniker ser egen orgs sjekkpunktbank');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 219, 'tekniker ser egen orgs sjekkpunktbank');
 insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
 values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
@@ -889,3 +889,9 @@ select pg_temp.assert(public.ik_brannsentral_bolker('{"fields": [{"key": "fabrik
 select pg_temp.assert((select count(*) from information_schema.columns where table_schema = 'public'
   and (table_name, column_name) in (('inspections', 'case_number'), ('buildings', 'report_email'), ('buildings', 'report_cc'),
        ('organizations', 'service_manager_ids'), ('organizations', 'report_mail_intro'), ('organizations', 'luminaire_dismissed'))) = 6, '34: nye kolonner finnes');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code like 'BA-ASP-%' and status = 'kandidat' and area = 'Aspirasjon')
+  = 5 * (select count(*) from public.organizations), '35: fem aspirasjonspunkter per firma');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code in ('BA-03', 'BA-07') and status = 'kandidat') = 0, '35: gamle aspirasjonspunkter utgått');
+select pg_temp.assert((select count(*) from public.form_templates where name = 'Aspirasjonsdetektorer' and auto_add = false
+  and definition->'compact_keys' = '["adresse", "plassering", "type"]'::jsonb) = (select count(*) from public.organizations), '35: mal Aspirasjonsdetektorer');
+select pg_temp.assert((select measurement_unit from public.checkpoint_bank where code = 'BA-ASP-02' limit 1) = 's', '35: røyktest har tid i sekunder');
