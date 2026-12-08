@@ -41,7 +41,7 @@ const bankFields: Field[] = [
   { key: 'guidance', label: 'Metode / hva som skal registreres', type: 'textarea' },
   { key: 'criterion', label: 'Akseptkriterium / vurderes mot', type: 'textarea', description: 'Hvor verdien hentes (anleggets grunnlag, produsent …). Ikke finn på tallgrenser.' },
   { key: 'regulation_ref', label: 'Referanse', type: 'text' },
-  { key: 'default_deviation_title', label: 'Forslag til avvikstittel', type: 'text' },
+  { key: 'default_deviation_title', label: 'Avvikstekst (påstand)', type: 'text' },
   { key: 'default_deviation_action', label: 'Forslag til tiltak', type: 'textarea' },
   { key: 'default_severity', label: 'Forslag til grad', type: 'select', options: SEVERITIES, clearable: true },
   { key: 'measurement_type', label: 'Måling', type: 'select', options: MEASUREMENT_TYPES, required: true },

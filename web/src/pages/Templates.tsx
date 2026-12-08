@@ -27,7 +27,7 @@ const itemFields: Field[] = [
   { key: 'text', label: 'Sjekkpunkt', type: 'textarea', required: true },
   { key: 'regulation_ref', label: 'Forskriftshenvisning', type: 'text', placeholder: 'F.eks. «FEL § 10 / NEK 400-4-41»' },
   { key: 'guidance', label: 'Veiledning til tekniker', type: 'textarea' },
-  { key: 'default_deviation_title', label: 'Standard avvikstittel', type: 'text', description: 'Fylles inn når tekniker oppretter avvik fra punktet' },
+  { key: 'default_deviation_title', label: 'Avvikstekst (påstand)', type: 'text', placeholder: 'F.eks. «Branndetektor er skadet»', description: 'Første linje når tekniker oppretter avvik fra punktet. Tom = sjekkpunktteksten brukes.' },
   { key: 'default_deviation_action', label: 'Standard tiltak', type: 'textarea' },
   { key: 'default_severity', label: 'Standard alvorlighetsgrad', type: 'select', options: SEVERITIES, clearable: true },
   { key: 'measurement_type', label: 'Måling', type: 'select', options: MEASUREMENT_TYPES, required: true },
@@ -39,10 +39,15 @@ const itemFields: Field[] = [
 const useItemCounts = () => useQuery({
   queryKey: ['template_item_counts'],
   queryFn: async () => {
-    const rows = await q<{ template_id: string }[]>(supabase.from('checklist_items').select('template_id').is('deleted_at', null));
+    const rows = await q<{ template_id: string; default_deviation_title: string | null }[]>(
+      supabase.from('checklist_items').select('template_id, default_deviation_title').is('deleted_at', null));
     const counts: Record<string, number> = {};
-    for (const r of rows) counts[r.template_id] = (counts[r.template_id] ?? 0) + 1;
-    return counts;
+    const missing: Record<string, number> = {};
+    for (const r of rows) {
+      counts[r.template_id] = (counts[r.template_id] ?? 0) + 1;
+      if (!r.default_deviation_title?.trim()) missing[r.template_id] = (missing[r.template_id] ?? 0) + 1;
+    }
+    return { counts, missing };
   },
 });
 
@@ -102,8 +107,11 @@ export function TemplatesPage() {
                   <Table.Tbody>
                     {g.list.map((t) => (
                       <Table.Tr key={t.id}>
-                        <Table.Td><Anchor component={Link} to={`/maler/${t.id}`} fw={500}>{t.name}</Anchor></Table.Td>
-                        <Table.Td w={110}><Text size="sm" c="dimmed">{counts.data?.[t.id] ?? 0} punkter</Text></Table.Td>
+                        <Table.Td>
+                          <Anchor component={Link} to={`/maler/${t.id}`} fw={500}>{t.name}</Anchor>
+                          {!!counts.data?.missing[t.id] && <Badge ml="xs" size="xs" color="orange" variant="light">{counts.data.missing[t.id]} mangler avvikstekst</Badge>}
+                        </Table.Td>
+                        <Table.Td w={110}><Text size="sm" c="dimmed">{counts.data?.counts[t.id] ?? 0} punkter</Text></Table.Td>
                         <Table.Td w={80}><Text size="sm" c="dimmed">v{t.version}</Text></Table.Td>
                         <Table.Td w={110}>
                           <Switch size="sm" label={t.is_active ? 'Aktiv' : 'Inaktiv'} checked={t.is_active} disabled={!isAdmin}
@@ -224,7 +232,7 @@ export function TemplateDetailPage() {
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w={40}>#</Table.Th><Table.Th>Sjekkpunkt</Table.Th><Table.Th>Henvisning</Table.Th>
-                <Table.Th>Måling</Table.Th><Table.Th>Standard avvik</Table.Th>{isAdmin && <Table.Th w={130} />}
+                <Table.Th>Måling</Table.Th><Table.Th>Avvikstekst</Table.Th>{isAdmin && <Table.Th w={130} />}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -251,7 +259,9 @@ export function TemplateDetailPage() {
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">{it.default_deviation_title ?? '–'}</Text>
+                      {it.default_deviation_title?.trim()
+                        ? <Text size="sm">{it.default_deviation_title}</Text>
+                        : <Badge size="xs" color="orange" variant="light">Mangler avvikstekst</Badge>}
                       {it.default_severity && <Text size="xs" c="dimmed">{severityLabel(it.default_severity)}</Text>}
                     </Table.Td>
                     {isAdmin && (
