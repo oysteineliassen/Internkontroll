@@ -895,3 +895,7 @@ select pg_temp.assert((select count(*) from public.checkpoint_bank where code in
 select pg_temp.assert((select count(*) from public.form_templates where name = 'Aspirasjonsdetektorer' and auto_add = false
   and definition->'compact_keys' = '["adresse", "plassering", "type"]'::jsonb) = (select count(*) from public.organizations), '35: mal Aspirasjonsdetektorer');
 select pg_temp.assert((select measurement_unit from public.checkpoint_bank where code = 'BA-ASP-02' limit 1) = 's', '35: røyktest har tid i sekunder');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where text like '%er avlest%' or text like '%er gjennomgått%' and code in ('NL-04','BA-15','SD-04')) = 0, '36: ingen «avlest/gjennomgått»-tekster igjen');
+select pg_temp.assert((select default_deviation_title from public.checkpoint_bank where code = 'UP-01' limit 1) like 'UPS har aktive alarmer%', '36: avvikstekst fylt ut');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code in ('BA-06', 'BA-08') and status <> 'utgatt') = 0, '36: BA-06 og BA-08 utgått');
+select pg_temp.assert((select text from public.checkpoint_bank where code = 'BA-12' limit 1) like '%innenfor produsentens verdier', '36: ny tekst BA-12');
