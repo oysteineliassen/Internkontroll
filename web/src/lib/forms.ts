@@ -208,3 +208,6 @@ export async function addInitialForms(orgId: string, inspectionId: string, insta
   if (error) throw new Error(error.message);
   return auto.length;
 }
+
+/** Termografitabell (har temperaturkolonne): bare her vises IR-bilde på radene. */
+export const isThermoTable = (columns: FormField[]) => columns.some((c) => c.key === 'temp' || c.key === 'ref_temp');

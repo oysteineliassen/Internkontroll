@@ -3,7 +3,7 @@ import { IconAlertCircle, IconBulb, IconCamera, IconCheck, IconCopy, IconPhoto, 
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
-import { asDetectors, columnOrder, fieldsOf, formKindLabel, isRowFilled, newRow, rowSummary, statusLabels } from '../lib/forms';
+import { asDetectors, columnOrder, fieldsOf, formKindLabel, isRowFilled, isThermoTable, newRow, rowSummary, statusLabels } from '../lib/forms';
 import { DetectorListEditor } from '../components/DetectorList';
 import type { ChecklistAnswer, Deviation, FormData, FormField, FormKind, FormRow, Inspection, InspectionForm, Luminaire, RowStatus } from '../lib/types';
 import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
@@ -88,7 +88,7 @@ export function FormPage() {
               <Button size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={() => addCopy(r)}>+1 lik</Button>
             </Group>
           )}
-          <RowPhotos formId={id} rowId={r.id} locked={locked} />
+          <RowPhotos formId={id} rowId={r.id} locked={locked} ir={isThermoTable(fields)} />
           {rowDevs.filter((d) => d.form_row_id === r.id).map((d) => (
             <Button key={d.id} size="xs" variant="subtle" color="red" justify="flex-start" leftSection={<IconAlertCircle size={14} />} onClick={() => nav(`/m/avvik/${d.id}`)}>
               Avvik {d.number != null ? `#${d.number}` : '(ny)'}: {d.title}
@@ -243,7 +243,7 @@ function CompactRows({ keys, fields, rows, labels, locked, devRows, onOpen, onAl
 }
 
 /** Foto og IR-bilde på en rad (termografi). */
-function RowPhotos({ formId, rowId, locked }: { formId: string; rowId: string; locked: boolean }) {
+function RowPhotos({ formId, rowId, locked, ir }: { formId: string; rowId: string; locked: boolean; ir: boolean }) {
   const all = usePhotos('inspection_form_id', formId) ?? [];
   const photos = all.filter((a) => a.form_row_id === rowId);
   const [openIr, irInput] = useFilePicker((f) => addPhoto({ table: 'inspection_forms', id: formId, rowId }, f, 'ir').catch(notifyError), false);
@@ -255,7 +255,7 @@ function RowPhotos({ formId, rowId, locked }: { formId: string; rowId: string; l
       {!locked && (
         <Group gap={6}>
           <Button size="xs" variant="default" leftSection={<IconCamera size={14} />} onClick={openCam}>Foto</Button>
-          <Button size="xs" variant="default" leftSection={<IconPhoto size={14} />} onClick={openIr}>IR-bilde fra galleri</Button>
+          {ir && <Button size="xs" variant="default" leftSection={<IconPhoto size={14} />} onClick={openIr}>IR-bilde fra galleri</Button>}
         </Group>
       )}
     </>

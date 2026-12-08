@@ -14,6 +14,7 @@ import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
   addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, isFormEmpty, isRowFilled, newRow,
   normalizeFlexDate, rowSummary, statusLabels, templatesFor,
+  isThermoTable,
 } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
@@ -319,6 +320,8 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
           <Stack>
             {(['ir', 'foto'] as const).map((kind) => {
               const list = (rowPhotos.data ?? []).filter((p) => p.form_row_id === photoRow.id && p.kind === kind);
+              // IR-bilder bare i termografitabeller (eldre IR-bilder vises fortsatt)
+              if (kind === 'ir' && !isThermoTable(fields) && !list.length) return null;
               return (
                 <div key={kind}>
                   <Group justify="space-between" mb={4}>
