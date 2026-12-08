@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
 import { asDetectors, columnOrder, fieldsOf, formKindLabel, isRowFilled, isThermoTable, newRow, rowSummary, statusLabels } from '../lib/forms';
 import { DetectorListEditor } from '../components/DetectorList';
-import type { ChecklistAnswer, Deviation, FormData, FormField, FormKind, FormRow, Inspection, InspectionForm, Luminaire, RowStatus } from '../lib/types';
+import type { ChecklistAnswer, Deviation, FormData, FormField, FormKind, FormRow, Inspection, InspectionForm, InspectionResult, Luminaire, RowStatus } from '../lib/types';
 import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
 import { LuminairePicker } from '../components/LuminairePicker';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
@@ -20,6 +20,8 @@ export function FormPage() {
   const form = useRow<Local<InspectionForm>>('inspection_forms', id);
   const inspection = useRow<Local<Inspection>>('inspections', form?.inspection_id);
   const rowDevs = useRows<Local<Deviation>>('deviations', 'form_id', id) ?? [];
+  const results = (useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', form?.inspection_id ?? '') ?? [])
+    .filter((r) => !r.deleted_at).sort((a, b) => a.sort_order - b.sort_order);
   const [data, setData] = useState<FormData | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [offerRow, setOfferRow] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export function FormPage() {
           ))}
           {!locked && rowDevs.every((d) => d.form_row_id !== r.id) && (
             <Button size="xs" variant="light" color="red" leftSection={<IconAlertCircle size={14} />}
-              onClick={async () => { try { await saveFormData(id, data); nav(`/m/avvik/${await createDeviationFromRow(id, r.id)}`); } catch (e) { notifyError(e); } }}>
+              onClick={() => setOfferRow(r.id)}>
               Opprett avvik fra raden
             </Button>
           )}
@@ -181,19 +183,52 @@ export function FormPage() {
         setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((x) => (x.id === rowId ? { ...x, values: valuesFromLuminaire(l, fields, x.values) } : x)) }));
         setPickRow(null);
       }} />
-      <Modal opened={!!offered} onClose={() => setOfferRow(null)} title="Opprette avvik?" centered zIndex={400}>
-        <Text size="sm" mb="md">Raden «{offered ? rowSummary(fields, offered) : ''}» er satt til «{labels.avvik}». Vil du opprette et avvik for den nå?</Text>
-        <Group justify="flex-end"><Button variant="default" onClick={() => setOfferRow(null)}>Ikke nå</Button>
-          <Button color="red" onClick={async () => {
-            const rowId = offerRow!; setOfferRow(null);
-            try { await saveFormData(id, data); nav(`/m/avvik/${await createDeviationFromRow(id, rowId)}`); } catch (e) { notifyError(e); }
-          }}>Opprett avvik</Button></Group>
-      </Modal>
+      <CheckpointPicker opened={!!offered} rowText={offered ? rowSummary(fields, offered) : ''} results={results}
+        onClose={() => setOfferRow(null)}
+        onPick={async (resultId) => {
+          const rowId = offerRow!; setOfferRow(null); setEditRow(null);
+          try { await saveFormData(id, data); nav(`/m/avvik/${await createDeviationFromRow(id, rowId, resultId)}`); } catch (e) { notifyError(e); }
+        }} />
       <Modal opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Slette vedlegget?" centered>
         <Group justify="flex-end"><Button variant="default" onClick={() => setConfirmDelete(false)}>Avbryt</Button>
           <Button color="red" onClick={() => deleteForm(form).then(() => nav(-1)).catch(notifyError)}>Slett</Button></Group>
       </Modal>
     </Screen>
+  );
+}
+
+/** Avvik fra en rad: velg sjekkpunktet avviket gjelder. Punktets standardtekst blir første linje i avviket. */
+function CheckpointPicker({ opened, rowText, results, onClose, onPick }: {
+  opened: boolean; rowText: string; results: Local<InspectionResult>[]; onClose: () => void; onPick: (resultId: string | null) => void;
+}) {
+  const [q, setQ] = useState('');
+  useEffect(() => { if (opened) setQ(''); }, [opened]);
+  const s = q.trim().toLowerCase();
+  const list = results.filter((r) => !s || `${r.section ?? ''} ${r.item_text}`.toLowerCase().includes(s));
+  const sections = [...new Set(list.map((r) => r.section ?? ''))];
+  return (
+    <Modal opened={opened} onClose={onClose} fullScreen zIndex={400} padding="md" title={<Text fw={600}>Hvilket sjekkpunkt gjelder avviket?</Text>}>
+      <Stack gap="sm" pb="md">
+        <Text size="sm" c="dimmed">{rowText}</Text>
+        <TextInput placeholder="Søk i sjekkpunktene" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+        {sections.map((sec) => (
+          <Stack key={sec} gap={6}>
+            {sec && <Text size="xs" fw={700} c="dimmed" tt="uppercase">{sec}</Text>}
+            {list.filter((r) => (r.section ?? '') === sec).map((r) => (
+              <Button key={r.id} variant="default" justify="flex-start" h="auto" py={10} onClick={() => onPick(r.id)}
+                styles={{ label: { whiteSpace: 'normal', textAlign: 'left', fontWeight: 400 } }}>
+                {r.item_text}{r.result === 'avvik' ? '  ·  har avvik' : ''}
+              </Button>
+            ))}
+          </Stack>
+        ))}
+        {list.length === 0 && <Text size="sm" c="dimmed">Ingen sjekkpunkter{s ? ' som passer søket' : ' på kontrollen'}.</Text>}
+      </Stack>
+      <Group grow gap="xs" p="sm" mx={-16} mb={-16} bg="white" style={{ position: 'sticky', bottom: 0, borderTop: `1px solid ${C.line}` }}>
+        <Button variant="default" onClick={onClose}>Ikke nå</Button>
+        <Button variant="light" color="red" onClick={() => onPick(null)}>Uten sjekkpunkt</Button>
+      </Group>
+    </Modal>
   );
 }
 

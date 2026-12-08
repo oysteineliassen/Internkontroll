@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DeviationTextField } from '../components/DeviationTextField';
 import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
@@ -104,7 +105,7 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   async function save() {
-    if (!form!.title?.trim()) { notifyError('Tittel må fylles ut'); return; }
+    if (!form!.title?.trim()) { notifyError('Første linje i avviket må fylles ut'); return; }
     setSaving(true);
     try {
       await updateRow('deviations', id, blanksToNull({ ...form! }));
@@ -137,8 +138,7 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
           <BigPhoto photo={photos.data?.before[0]} />
           <Card withBorder>
             <Stack gap="sm">
-              <TextInput label="Tittel" required value={form.title ?? ''} onChange={(e) => set('title', e.currentTarget.value)} />
-              <Textarea label="Beskrivelse" autosize minRows={3} value={form.description ?? ''} onChange={(e) => set('description', e.currentTarget.value)} />
+              <DeviationTextField title={form.title} description={form.description} onChange={(v) => { set('title', v.title); set('description', v.description ?? ''); }} />
               <Textarea label="Foreslått tiltak" autosize minRows={2} value={form.action_text ?? ''} onChange={(e) => set('action_text', e.currentTarget.value)} />
               <TextInput label="Lokasjon" value={form.location ?? ''} onChange={(e) => set('location', e.currentTarget.value)} />
               <Group grow>

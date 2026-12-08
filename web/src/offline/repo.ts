@@ -410,21 +410,43 @@ export async function saveFormData(formId: string, data: FormData) {
 
 export const deleteForm = (f: Local<InspectionForm>) => write((now) => save('inspection_forms', { ...f, deleted_at: now }, now));
 
-/** Avvik fra en rad i tabellvedlegg: raden settes til «avvik» og avviket kobles til raden. */
-export async function createDeviationFromRow(formId: string, rowId: string): Promise<string> {
+/**
+ * Avvik fra en rad i tabellvedlegg: raden settes til «avvik» og avviket kobles til raden.
+ * Med [resultId] kobles avviket også til et sjekkpunkt: punktets standardtekst blir første linje (tittel),
+ * radens opplysninger kommer under, og punktet settes til «Avvik».
+ */
+export async function createDeviationFromRow(formId: string, rowId: string, resultId?: string | null): Promise<string> {
   const form = (await db().t('inspection_forms').get(formId)) as unknown as Local<InspectionForm>;
   const insp = (await db().t('inspections').get(form.inspection_id)) as unknown as Inspection;
   const fields = fieldsOf(form.kind as FormKind, form.definition);
   const row = (form.data.rows ?? []).find((r) => r.id === rowId);
   if (!row) throw new Error('Raden finnes ikke');
+  const result = resultId ? ((await db().t('inspection_results').get(resultId)) as unknown as Local<InspectionResult> | undefined) : undefined;
+  const item = result && ((result.checklist_item_id ? ((await db().t('checklist_items').get(result.checklist_item_id)) as unknown as ChecklistItem | undefined) : undefined)
+    ?? (result.bank_item_id ? ((await db().t('checkpoint_bank').get(result.bank_item_id)) as unknown as CheckpointBankItem | undefined) : undefined));
+  const location = rowLocation(fields, row);
+  const nr = String(row.values.nr ?? '').trim();
+  // «Nødlysliste nr 2-02 – Etg 2 · Gang», deretter de andre feltene
+  const head = [`${form.title}${nr ? ` nr ${nr}` : ''}`, location].filter(Boolean).join(' – ');
+  const placeKeys = ['nr', 'etasje', 'etg', 'omrade', 'plassering'];
+  const lines = fields.filter((f) => !(result && placeKeys.includes(f.key)))
+    .map((f) => { const v = displayValue(f, row.values[f.key]); return v ? `${f.label}: ${v}` : null; }).filter(Boolean) as string[];
+  const severity = item?.default_severity ?? null;
+  const inst = (await db().t('installations').get(insp.installation_id)) as unknown as Installation | undefined;
   const id = newId();
   await write(async (now) => {
     const rows = (form.data.rows ?? []).map((r) => (r.id === rowId ? { ...r, status: 'avvik' as const } : r));
     await save('inspection_forms', { ...form, data: { ...form.data, rows } }, now);
+    if (result) await save('inspection_results', { ...result, result: 'avvik' }, now);
     await save('deviations', {
       id, org_id: form.org_id, installation_id: insp.installation_id, inspection_id: insp.id, form_id: formId, form_row_id: rowId,
-      kind: 'avvik', severity: null, status: 'apen', title: `${form.title}: ${rowSummary(fields, row)}`, location: rowLocation(fields, row),
-      description: fields.map((f) => { const v = displayValue(f, row.values[f.key]); return v ? `${f.label}: ${v}` : null; }).filter(Boolean).join('\n') || null,
+      ...(result ? { inspection_result_id: result.id } : {}),
+      kind: 'avvik', severity: result ? severity : null, status: 'apen',
+      ...(result && severity && usesAg(inst?.discipline) ? { grade_code: `AG${severity}` } : {}),
+      title: result ? (item?.default_deviation_title ?? result.item_text) : `${form.title}: ${rowSummary(fields, row)}`,
+      description: (result ? [head, ...lines] : lines).join('\n') || null,
+      action_text: result ? item?.default_deviation_action ?? null : null,
+      location,
       created_by: requireUserId(), created_at: now,
     }, now);
   });

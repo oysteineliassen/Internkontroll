@@ -8,6 +8,7 @@ import { addPhoto, deleteDeviation, deletePhoto, isLocked, type Local, registerA
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
+import { DeviationTextField } from '../components/DeviationTextField';
 import { notifyError, notifyOk } from './util';
 
 /** Avvik: felt kan endres til første synk (deretter bare på web); utbedring/status kan alltid registreres. */
@@ -53,8 +54,7 @@ export function DeviationPage({ userId }: { userId: string }) {
             {stored.status === 'apen' && <Button color="green" onClick={() => setActing('utbedret')}>Lukk avvik</Button>}
           </Group>
         </Box>
-        <Textarea label="Tittel" required autosize minRows={2} disabled={locked} value={d.title} onChange={(e) => set({ title: e.currentTarget.value })} />
-        <Textarea label="Beskrivelse" autosize minRows={2} disabled={locked} value={d.description ?? ''} onChange={(e) => set({ description: e.currentTarget.value || null })} />
+        <DeviationTextField title={d.title} description={d.description} disabled={locked} onChange={(v) => set(v)} />
         <Textarea label="Foreslått tiltak" autosize minRows={2} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
         <TextInput label="Lokasjon" disabled={locked} value={d.location ?? ''} onChange={(e) => set({ location: e.currentTarget.value || null })} />
         <Select label="Kategori / grad" disabled={locked} allowDeselect={false} value={choiceOf(d)} data={choiceGroups(place?.installation?.discipline)}
