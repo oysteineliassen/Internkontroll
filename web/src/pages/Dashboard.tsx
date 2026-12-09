@@ -1,7 +1,7 @@
 import { MediaOrMap, useBuildingPoints, CustomerLogo } from '../components/PlaceMedia';
-import { Anchor, Badge, Button, Card, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Button, Card, FileButton, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { IconPlus } from '@tabler/icons-react';
+import { IconCamera, IconPlus } from '@tabler/icons-react';
 import { FormModal } from '../components/FormModal';
 import { blanksToNull, insertRow } from '../lib/db';
 import { buildingFields, pick } from './Customers';
@@ -13,8 +13,8 @@ import { useOrders } from './Orders';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../components/Nav';
 import { QMark } from '../components/QMark';
-import { InspectionStatusBadge, Loading, inspectionEdge, inspectionRowBg, notifyOk } from '../components/Ui';
-import { useSignedUrls } from '../lib/photos';
+import { InspectionStatusBadge, Loading, inspectionEdge, inspectionRowBg, notifyError, notifyOk } from '../components/Ui';
+import { uploadPhoto, useSignedUrls } from '../lib/photos';
 import { useInspections } from './Inspections';
 import { ControlsChart, type MonthBucket } from '../components/ControlsChart';
 import { PageHeader, SeverityBadge } from '../components/Ui';
@@ -211,7 +211,8 @@ function CustomerHero({ id, onAddBuilding }: { id: string; onAddBuilding: () => 
 function BuildingHero({ id }: { id: string }) {
   const nav = useNavigate();
   const { setScope } = useScope();
-  const building = useQuery({ queryKey: ['building', id], queryFn: () => q<Building>(supabase.from('buildings').select('*').eq('id', id).single()) });
+  // Egen nøkkel: byggesiden bruker ['building', id] med kunden innebygd (samme nøkkel ga byggesiden data uten kunde → krasj)
+  const building = useQuery({ queryKey: ['building', id, 'hero'], queryFn: () => q<Building>(supabase.from('buildings').select('*').eq('id', id).single()) });
   const customer = useQuery({
     queryKey: ['customer', building.data?.customer_id], enabled: !!building.data,
     queryFn: () => q<Customer>(supabase.from('customers').select('*').eq('id', building.data!.customer_id).single()),
@@ -221,6 +222,16 @@ function BuildingHero({ id }: { id: string }) {
     queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', id).eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false })),
   });
   const urls = useSignedUrls(covers.data?.slice(0, 1));
+  const { orgId } = useMe();
+  const qc = useQueryClient();
+  const [uploading, setUploading] = useState(false);
+  /** Forsidebilde: komprimeres som andre bilder (lengste side 2000 px, JPEG). */
+  async function uploadCover(f: File | null) {
+    if (!f) return;
+    setUploading(true);
+    try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); await qc.invalidateQueries({ queryKey: ['covers', id] }); }
+    catch (e) { notifyError(e); } finally { setUploading(false); }
+  }
   const points = useBuildingPoints(building.data ? [building.data] : undefined);
   const profiles = useProfiles();
   const installations = useInstallationsWithPlace();
@@ -269,9 +280,21 @@ function BuildingHero({ id }: { id: string }) {
         nav(`/bygg/${id}`);
       }}>
       <QMark style={{ width: 300, height: 300, right: -30, top: -50 }} />
-      <MediaOrMap mediaLabel="Bilde" points={points.data} dark media={cover
-        ? <Image src={cover} w={260} h={150} radius="md" fit="cover" alt="Bygget" />
-        : <Paper withBorder w={260} h={150} radius="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Text size="sm" c="dimmed">Ingen forsidebilde</Text></Paper>} />
+      <MediaOrMap mediaLabel="Bilde" points={points.data} dark media={
+        <FileButton accept="image/*" onChange={uploadCover}>
+          {(props) => (
+            <UnstyledButton {...props} className="ik-cover" w={260} h={150} title={cover ? 'Bytt forsidebilde' : 'Last opp forsidebilde'}
+              style={{ position: 'relative', borderRadius: 'var(--mantine-radius-md)', overflow: 'hidden', display: 'block' }}>
+              {cover
+                ? <Image src={cover} w={260} h={150} radius="md" fit="cover" alt="Bygget" />
+                : <Paper withBorder w={260} h={150} radius="md" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <IconCamera size={22} color="var(--mantine-color-dimmed)" />
+                    <Text size="sm" c="dimmed">{uploading ? 'Laster opp …' : 'Last opp forsidebilde'}</Text>
+                  </Paper>}
+              {cover && <span className="ik-cover-hint">{uploading ? 'Laster opp …' : 'Bytt bilde'}</span>}
+            </UnstyledButton>
+          )}
+        </FileButton>} />
       <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
         <Title order={2} c="white">{b.name}</Title>
         <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>

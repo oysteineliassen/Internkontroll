@@ -23,6 +23,7 @@ import { TemplateDetailPage, TemplatesPage } from './pages/Templates';
 import { FormTemplateDetailPage } from './pages/FormTemplates';
 import { UsersPage } from './pages/Users';
 import { CompanyPage } from './pages/Company';
+import { PageErrorBoundary } from './components/ErrorBoundary';
 import { OrderDetailPage, OrdersPage } from './pages/Orders';
 import { BankPage } from './pages/Bank';
 import { LuminairesPage } from './pages/Luminaires';
@@ -122,6 +123,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
       </AppShell.Navbar>
       <AppShell.Main>
         {SCOPED_PATHS.includes(location.pathname) && <ScopeBar />}
+        <PageErrorBoundary key={location.pathname}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/avvik" element={<DeviationsPage />} />
@@ -145,6 +147,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        </PageErrorBoundary>
       </AppShell.Main>
     </AppShell>
   );

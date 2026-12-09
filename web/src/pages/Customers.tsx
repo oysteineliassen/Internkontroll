@@ -237,7 +237,7 @@ export function BuildingPage() {
 
   return (
     <>
-      <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers.name, to: `/kunder/${b.customer_id}` }]}
+      <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers?.name ?? 'Kunde', to: `/kunder/${b.customer_id}` }]}
         subtitle={[[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', '),
           (b.contact_name || b.contact_phone) && `Kontakt for bygget: ${[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}`,
           b.account_manager_id && `Kundeansvarlig: ${profileName(profilesB.data, b.account_manager_id)}`].filter(Boolean).join('  ·  ')}

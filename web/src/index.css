@@ -42,3 +42,7 @@
 .ik-seg-dark .mantine-SegmentedControl-label { color: #fff; }
 .ik-seg-dark .mantine-SegmentedControl-label[data-active],
 .ik-seg-dark .mantine-SegmentedControl-input:checked + .mantine-SegmentedControl-label { color: #1f2430; }
+
+/* Forsidebilde på Oversikt: klikk for å laste opp/bytte */
+.ik-cover-hint { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .15s; }
+.ik-cover:hover .ik-cover-hint, .ik-cover:focus-visible .ik-cover-hint { opacity: 1; }
