@@ -903,3 +903,30 @@ select pg_temp.assert((select count(*) from public.checkpoint_bank where status 
 select pg_temp.assert((select count(*) from public.checklist_items where deleted_at is null and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning')) = 0, '37: alle malpunkter er spørsmål (unntatt målepunktene)');
 select pg_temp.assert((select count(*) from public.checkpoint_bank where code in ('NL-26', 'NL-27')) = 2 * (select count(*) from public.organizations), '37: selvtestpunkter i banken');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name = 'Periodisk kontroll – nødlys' and i.section = 'Selvtest') = 2, '37: selvtest i nødlysmal');
+
+-- ============================================================================
+-- Migrasjon 38: dokumenter på bygg og kunde
+-- ============================================================================
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+insert into public.attachments (id, org_id, building_id, kind, category, storage_path, mime_type, caption)
+values ('aaaaaaaa-0000-4000-8000-0000000d0c01', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000b0b28', 'dokument', 'Brannkonsept',
+        'aaaaaaaa-0000-4000-8000-000000000000/buildings/aaaaaaaa-0000-4000-8000-0000000b0b28/d1.pdf', 'application/pdf', 'Brannkonsept');
+insert into public.attachments (id, org_id, customer_id, kind, category, storage_path, mime_type, caption)
+values ('aaaaaaaa-0000-4000-8000-0000000d0c02', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0c28', 'dokument', 'FDV/datablad',
+        'aaaaaaaa-0000-4000-8000-000000000000/customers/aaaaaaaa-0000-4000-8000-0000000c0c28/d2.pdf', 'application/pdf', 'FDV');
+select pg_temp.assert((select count(*) from public.attachments where id in ('aaaaaaaa-0000-4000-8000-0000000d0c01', 'aaaaaaaa-0000-4000-8000-0000000d0c02')) = 2, '38: tekniker laster opp dokument på bygg og kunde');
+do $$ begin
+  update public.attachments set deleted_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000d0c01';
+  raise exception 'TEST FEILET: tekniker slettet dokument';
+exception when insufficient_privilege then raise notice 'ok: 38: tekniker kan ikke slette dokument';
+end $$;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000f1');
+select pg_temp.assert((select count(*) from public.attachments where id in ('aaaaaaaa-0000-4000-8000-0000000d0c01', 'aaaaaaaa-0000-4000-8000-0000000d0c02')) = 2, '38: forvalter ser dokumentene');
+insert into public.attachments (org_id, customer_id, kind, category, storage_path, mime_type)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000c0c28', 'dokument', 'Annet', 'aaaaaaaa-0000-4000-8000-000000000000/customers/x/d3.pdf', 'application/pdf');
+select pg_temp.assert(true, '38: forvalter laster opp dokument');
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
+update public.attachments set deleted_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000d0c01';
+select pg_temp.assert((select deleted_at is not null from public.attachments where id = 'aaaaaaaa-0000-4000-8000-0000000d0c01'), '38: admin sletter dokument');
+reset role;

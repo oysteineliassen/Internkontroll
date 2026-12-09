@@ -287,6 +287,11 @@ export interface Attachment extends Common {
   installation_id: string | null;
   asset_item_id: string | null;
   building_id: string | null;
+  /** Dokument som gjelder alle kundens bygg (Dokumenter-fanen). */
+  customer_id?: string | null;
+  /** Dokumentkategori (Brannkonsept, Orienteringsplan …). */
+  category?: string | null;
+  file_name?: string | null;
   /** Bilde på en rad i et tabellvedlegg. */
   inspection_form_id: string | null;
   form_row_id: string | null;

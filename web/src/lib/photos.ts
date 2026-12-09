@@ -10,6 +10,7 @@ export type PhotoOwner =
   | { table: 'inspection_results'; id: string }
   | { table: 'installations'; id: string }
   | { table: 'buildings'; id: string }
+  | { table: 'customers'; id: string }
   | { table: 'inspection_forms'; id: string; rowId: string };
 
 const ownerColumn: Record<PhotoOwner['table'], string> = {
@@ -18,6 +19,7 @@ const ownerColumn: Record<PhotoOwner['table'], string> = {
   inspection_results: 'inspection_result_id',
   installations: 'installation_id',
   buildings: 'building_id',
+  customers: 'customer_id',
   inspection_forms: 'inspection_form_id',
 };
 
@@ -80,5 +82,31 @@ export async function uploadDocument(orgId: string, inspectionId: string, file: 
   return insertRow<Attachment>('attachments', orgId, {
     id, inspection_id: inspectionId, kind: 'dokument', storage_path: path, mime_type: mime,
     width, height, size_bytes: blob.size, caption: file.name.replace(/\.[^.]+$/, ''),
+  });
+}
+
+const DOC_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv', 'application/xml', 'text/xml',
+  'application/json', 'application/zip', 'application/x-bzip2']);
+
+/**
+ * Dokument på et bygg eller en kunde (Dokumenter-fanen). Filen lastes opp uendret, med opprinnelig filnavn.
+ * Plantegning som bilde på et bygg lagres som plantegning (komprimert), slik at den kan brukes i appen.
+ */
+export async function uploadOwnedDocument(orgId: string, owner: { table: 'buildings' | 'customers'; id: string }, file: File,
+  category: string, caption: string, planMaxSide: number): Promise<Attachment> {
+  if (category === 'Plantegning' && owner.table === 'buildings' && file.type.startsWith('image/')) {
+    return uploadPhoto(orgId, owner, file, 'plantegning', { caption, maxSide: planMaxSide });
+  }
+  const id = newId();
+  const ext = (file.name.match(/\.([A-Za-z0-9]{1,8})$/)?.[1] ?? 'bin').toLowerCase();
+  const mime = DOC_MIME.has(file.type) ? file.type : 'application/octet-stream';
+  const path = `${orgId}/${owner.table}/${owner.id}/${id}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: mime });
+  if (error) throw new Error(`Opplasting feilet: ${error.message}`);
+  return insertRow<Attachment>('attachments', orgId, {
+    id, [ownerColumn[owner.table]]: owner.id, kind: 'dokument', category, file_name: file.name,
+    storage_path: path, mime_type: mime, size_bytes: file.size, caption, taken_at: new Date().toISOString(),
   });
 }

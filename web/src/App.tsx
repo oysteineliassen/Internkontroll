@@ -26,12 +26,14 @@ import { CompanyPage } from './pages/Company';
 import { OrderDetailPage, OrdersPage } from './pages/Orders';
 import { BankPage } from './pages/Bank';
 import { LuminairesPage } from './pages/Luminaires';
+import { DocumentsPage } from './pages/Documents';
 
 const NAV = [
   { to: '/', label: 'Oversikt', exact: true, count: null },
   { to: '/kontroller', label: 'Kontroller', count: 'kontroller' },
   { to: '/avvik', label: 'Avvik', count: 'avvik' },
   { to: '/ordre', label: 'Ordre', count: 'ordre' },
+  { to: '/dokumenter', label: 'Dokumenter', count: null },
 ] as const;
 
 export function App() {
@@ -125,6 +127,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/avvik" element={<DeviationsPage />} />
           <Route path="/avvik/:id" element={<DeviationDetailPage />} />
           <Route path="/ordre" element={<OrdersPage />} />
+          <Route path="/dokumenter" element={<DocumentsPage />} />
           <Route path="/ordre/:id" element={<OrderDetailPage />} />
           <Route path="/kunder" element={<CustomersPage />} />
           <Route path="/kunder/:id" element={<CustomerPage />} />
