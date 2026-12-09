@@ -1,5 +1,5 @@
 import { ActionIcon, Box, Button, Group, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
-import { IconAlertCircle, IconBulb, IconCamera, IconCheck, IconCopy, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAlertCircle, IconArrowDown, IconArrowUp, IconBulb, IconCamera, IconCheck, IconCopy, IconPencil, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FieldInput } from '../components/Forms';
@@ -26,6 +26,7 @@ export function FormPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [offerRow, setOfferRow] = useState<string | null>(null);
   const [pickRow, setPickRow] = useState<string | null>(null);
+  const [arrange, setArrange] = useState(false);
   const [editRow, setEditRow] = useState<string | null>(null);
   // Ny rad i fullskjerm: start øverst
   useEffect(() => { if (editRow) requestAnimationFrame(() => document.querySelector('.mantine-Modal-content')?.scrollTo(0, 0)); }, [editRow]);
@@ -60,12 +61,10 @@ export function FormPage() {
     : {};
   const addCopy = (r: FormRow) => {
     recordUsage(r.values.armatur_id);
-    const copy = { ...newRow(), values: copyRowValues(r) };
-    setData((d) => {
-      const rows = d!.rows ?? [];
-      const at = rows.findIndex((x) => x.id === r.id);
-      return { ...d!, rows: [...rows.slice(0, at + 1), copy, ...rows.slice(at + 1)] };
-    });
+    const rows = data.rows ?? [];
+    const copy = { ...newRow(), values: copyRowValues(r, rows.map((x) => x.values.nr)) };
+    // Kopien legges nederst, med første ledige nummer i serien
+    setData((d) => ({ ...d!, rows: [...(d!.rows ?? []), copy] }));
     if (editRow) setEditRow(copy.id);
   };
   const rowBody = (r: FormRow) => (
@@ -128,7 +127,13 @@ export function FormPage() {
           {compact && <CompactRows keys={compactKeys!} fields={fields} rows={data.rows ?? []} labels={labels} locked={locked} onOpen={setEditRow}
             devRows={new Set(rowDevs.map((d) => d.form_row_id).filter((x): x is string => !!x))}
             onStatus={(rowId, status) => { setRow(rowId, { status }); if (status === 'avvik' && rowDevs.every((d) => d.form_row_id !== rowId)) setOfferRow(rowId); }}
-            onAllOk={() => setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.status ? r : { ...r, status: 'ok' as RowStatus })) }))} />}
+            onAllOk={() => setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.status ? r : { ...r, status: 'ok' as RowStatus })) }))}
+            arrange={arrange}
+            onMove={(id, dir) => setData((d) => {
+              const rows = [...(d!.rows ?? [])]; const i = rows.findIndex((x) => x.id === id); const j = i + dir;
+              if (i < 0 || j < 0 || j >= rows.length) return d; [rows[i], rows[j]] = [rows[j], rows[i]]; return { ...d!, rows };
+            })}
+            onDelete={(id) => setData((d) => ({ ...d!, rows: (d!.rows ?? []).filter((x) => x.id !== id) }))} />}
           {!compact && (data.rows ?? []).map((r, idx) => (
             <Box key={r.id} p={12} bg="white" style={{ opacity: hasPreset && !isRowFilled(form.definition, r) ? 0.75 : 1, borderRadius: 12, borderLeft: `4px solid ${r.status === 'avvik' ? C.avvik : r.status === 'ok' ? C.ok : r.status === 'ia' ? C.ia : C.line}` }}>
               <Group justify="space-between" mb={4}>
@@ -138,9 +143,13 @@ export function FormPage() {
               {rowBody(r)}
             </Box>
           ))}
-          {!locked && <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => {
+          {!locked && !arrange && <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => {
             const nr = newRow(); setData((d) => ({ ...d!, rows: [...(d!.rows ?? []), nr] })); if (compact) setEditRow(nr.id);
           }}>{lumTable ? 'Ny armatur' : 'Ny rad'}</Button>}
+          {!locked && compact && (data.rows ?? []).length > 0 && (
+            <Button variant={arrange ? 'filled' : 'subtle'} leftSection={arrange ? <IconCheck size={16} /> : <IconPencil size={16} />}
+              onClick={() => setArrange((a) => !a)}>{arrange ? 'Ferdig' : 'Rediger'}</Button>
+          )}
         </>}
 
         {form.kind === 'checklist' && (form.definition.items ?? []).map((it) => {
@@ -183,7 +192,7 @@ export function FormPage() {
         setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((x) => (x.id === rowId ? { ...x, values: valuesFromLuminaire(l, fields, x.values) } : x)) }));
         setPickRow(null);
       }} />
-      <CheckpointPicker opened={!!offered} rowText={offered ? rowSummary(fields, offered) : ''} results={results}
+      <CheckpointPicker opened={!!offered} rowText={offered && Object.values(offered.values).some((v) => v && String(v).trim()) ? rowSummary(fields, offered) : ''} results={results}
         onClose={() => setOfferRow(null)}
         onPick={async (resultId) => {
           const rowId = offerRow!; setOfferRow(null); setEditRow(null);
@@ -209,7 +218,7 @@ function CheckpointPicker({ opened, rowText, results, onClose, onPick }: {
   return (
     <Modal opened={opened} onClose={onClose} fullScreen zIndex={400} padding="md" title={<Text fw={600}>Hvilket sjekkpunkt gjelder avviket?</Text>}>
       <Stack gap="sm" pb="md">
-        <Text size="sm" c="dimmed">{rowText}</Text>
+        {rowText && <Text size="sm" c="dimmed">{rowText}</Text>}
         <TextInput placeholder="Søk i sjekkpunktene" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
         {sections.map((sec) => (
           <Stack key={sec} gap={6}>
@@ -233,13 +242,14 @@ function CheckpointPicker({ opened, rowText, results, onClose, onPick }: {
 }
 
 /** Nødlysliste i appen: én linje per armatur. Trykk på linjen for å redigere alt. */
-function CompactRows({ keys, fields, rows, labels, locked, devRows, onOpen, onAllOk, onStatus }: {
+function CompactRows({ keys, fields, rows, labels, locked, devRows, onOpen, onAllOk, onStatus, arrange, onMove, onDelete }: {
   keys: string[]; fields: FormField[]; rows: FormRow[]; labels: Record<'ok' | 'avvik' | 'ia', string>; locked: boolean; devRows: Set<string>;
   onOpen: (id: string) => void; onAllOk: () => void; onStatus: (id: string, st: RowStatus) => void;
+  arrange: boolean; onMove: (id: string, dir: -1 | 1) => void; onDelete: (id: string) => void;
 }) {
   const label = (k: string) => fields.find((f) => f.key === k)?.label ?? k;
   const width: Record<string, number | string> = { nr: 44, etasje: 34, etg: 34, omrade: 60, plassering: '1fr', lystype: 78, adresse: 70, type: '1fr' };
-  const grid = `${keys.map((k) => (typeof width[k] === 'number' ? `${width[k]}px` : width[k] ?? '1fr')).join(' ')} 68px`;
+  const grid = `${keys.map((k) => (typeof width[k] === 'number' ? `${width[k]}px` : width[k] ?? '1fr')).join(' ')} ${arrange ? 96 : 68}px`;
   const color = (st: RowStatus | null | undefined) => (st === 'ok' ? C.ok : st === 'avvik' ? C.avvik : st === 'ia' ? C.ia : C.line);
   const open = rows.filter((r) => !r.status).length;
   const noun = keys.includes('lystype') ? 'armaturer' : 'rader';
@@ -247,19 +257,23 @@ function CompactRows({ keys, fields, rows, labels, locked, devRows, onOpen, onAl
     <>
       <Group justify="space-between">
         <Text size="xs" c="dimmed">{rows.length} {noun}{open ? ` · ${open} ikke kontrollert` : ''}</Text>
-        {!locked && open > 0 && <Button size="compact-xs" variant="light" color="green" onClick={onAllOk}>Sett resten til {labels.ok}</Button>}
+        {!locked && !arrange && open > 0 && <Button size="compact-xs" variant="light" color="green" onClick={onAllOk}>Sett resten til {labels.ok}</Button>}
       </Group>
       <Box bg="white" style={{ borderRadius: 12, overflow: 'hidden' }}>
         <Box px={10} py={6} style={{ display: 'grid', gridTemplateColumns: grid, gap: 6, borderBottom: `1px solid ${C.line}` }}>
           {keys.map((k) => <Text key={k} size="xs" fw={600} c="dimmed" truncate>{label(k)}</Text>)}
-          <Text size="xs" fw={600} c="dimmed" ta="center">{labels.ok}/{labels.avvik}</Text>
+          <Text size="xs" fw={600} c="dimmed" ta="center">{arrange ? 'Flytt / slett' : `${labels.ok}/${labels.avvik}`}</Text>
         </Box>
-        {rows.map((r) => (
-          <Box key={r.id} role="button" tabIndex={0} onClick={() => onOpen(r.id)} px={10} py={5}
+        {rows.map((r, idx) => (
+          <Box key={r.id} role="button" tabIndex={0} onClick={() => { if (!arrange) onOpen(r.id); }} px={10} py={5}
             style={{ display: 'grid', gridTemplateColumns: grid, gap: 6, alignItems: 'center', borderBottom: `1px solid ${C.line}`, borderLeft: `4px solid ${color(r.status)}` }}>
             {keys.map((k) => <Text key={k} size="sm" truncate fw={k === 'nr' ? 600 : 400}>{r.values[k] || '–'}</Text>)}
             <Group gap={4} justify="flex-end" wrap="nowrap" onClick={(e) => e.stopPropagation()}>
-              {r.status === 'ia' ? <Text size="xs" fw={600} c="dimmed" w={60} ta="center" onClick={() => onOpen(r.id)}>{labels.ia}</Text> : <>
+              {arrange ? <>
+                <ActionIcon size={28} variant="subtle" color="gray" disabled={idx === 0} aria-label="Flytt opp" onClick={() => onMove(r.id, -1)}><IconArrowUp size={18} /></ActionIcon>
+                <ActionIcon size={28} variant="subtle" color="gray" disabled={idx === rows.length - 1} aria-label="Flytt ned" onClick={() => onMove(r.id, 1)}><IconArrowDown size={18} /></ActionIcon>
+                <ActionIcon size={28} variant="subtle" color="red" aria-label="Slett rad" onClick={() => onDelete(r.id)}><IconTrash size={18} /></ActionIcon>
+              </> : r.status === 'ia' ? <Text size="xs" fw={600} c="dimmed" w={60} ta="center" onClick={() => onOpen(r.id)}>{labels.ia}</Text> : <>
                 <ActionIcon size={30} radius="xl" disabled={locked} aria-label={labels.ok}
                   variant={r.status === 'ok' ? 'filled' : 'outline'} color={r.status === 'ok' ? 'green' : 'gray'}
                   onClick={() => onStatus(r.id, r.status === 'ok' ? null : 'ok')}><IconCheck size={18} /></ActionIcon>

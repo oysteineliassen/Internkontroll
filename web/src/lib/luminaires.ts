@@ -96,11 +96,19 @@ export function nextNumber(nr: string | undefined): string {
   return `${m[1]}${n}${m[3]}`;
 }
 
-/** Kopi av raden med neste nummer; status, plassering og kommentar nullstilles. */
-export function copyRowValues(row: FormRow): Record<string, string> {
+/** Første ledige nummer etter `nr` i samme serie (1-01 → 1-02, eller 1-04 hvis 1-02 og 1-03 finnes). */
+export function firstFreeNumber(nr: string | undefined, taken: Iterable<string | undefined>): string {
+  const used = new Set([...taken].map((t) => String(t ?? '').trim().toLowerCase()).filter(Boolean));
+  let next = nextNumber(nr);
+  for (let i = 0; next && used.has(next.toLowerCase()) && i < 10000; i++) next = nextNumber(next);
+  return next;
+}
+
+/** Kopi av raden med første ledige nummer; status, plassering og kommentar nullstilles. */
+export function copyRowValues(row: FormRow, taken: Iterable<string | undefined> = []): Record<string, string> {
   const { plassering: _p, kommentar: _k, ...rest } = row.values;
   void _p; void _k;
-  return { ...rest, ...(row.values.nr !== undefined ? { nr: nextNumber(row.values.nr) } : {}) };
+  return { ...rest, ...(row.values.nr !== undefined ? { nr: firstFreeNumber(row.values.nr, taken) } : {}) };
 }
 
 // ---------------------------------------------------------------- forslag til registeret

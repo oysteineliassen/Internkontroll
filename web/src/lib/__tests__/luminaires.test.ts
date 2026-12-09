@@ -34,6 +34,7 @@ describe('armaturregister', () => {
     expect(nextNumber('A-07')).toBe('A-08');
     expect(nextNumber('1.09')).toBe('1.10');
     expect(copyRowValues({ id: '1', status: 'ok', values: { nr: '9', armatur: 'X', plassering: 'Gang' } })).toEqual({ nr: '10', armatur: 'X' });
+    expect(copyRowValues({ id: '1', status: null, values: { nr: '1-01' } }, ['1-01', '1-02', '1-03', '1-05']).nr).toBe('1-04');
   });
 });
 
