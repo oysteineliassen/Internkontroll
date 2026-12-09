@@ -1,5 +1,6 @@
 import { withUnit } from '../lib/multiValue';
-import { ActionIcon, Box, Button, Chip, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Chip, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core';
+import { isOutside, measurementPlan, measurementPrefill } from '../lib/measurements';
 import { IconArrowRight, IconCheck, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { MultiValueEditor } from '../components/MultiValueEditor';
@@ -7,7 +8,7 @@ import { lineKey } from '../lib/history';
 import { defaultLines, lineKindFor, linesText, type MultiValue, readMulti } from '../lib/multiValue';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
-import { createStandaloneDeviation, deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
+import { createDeviationFrom, createStandaloneDeviation, deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
 import { localDb } from '../offline/localdb';
 import { C, DarkHeader, Screen } from './ui';
 import { useBatteryCapacity, useInstallationHistory, useRows } from './data';
@@ -45,6 +46,8 @@ export function MeasurementPage() {
   const [mv, setMv] = useState<MultiValue | null>(null);
   const capacity = useBatteryCapacity(inspectionId);
   const siblings = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
+  const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
+  const [result, setResult] = useState<Local<InspectionResult> | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -52,11 +55,14 @@ export function MeasurementPage() {
       const existing = id ? ((await db.t('inspection_measurements').get(id)) as unknown as Local<InspectionMeasurement> | undefined) : undefined;
       const insp = (await db.t('inspections').get(inspectionId)) as unknown as Inspection | undefined;
       setInstallationId(insp?.installation_id ?? null);
-      const mm = existing ?? (insp ? newMeasurement(insp, resultId) : null);
+      const rid = existing?.inspection_result_id ?? resultId;
+      const r = rid ? ((await db.t('inspection_results').get(rid)) as unknown as Local<InspectionResult> | undefined) : undefined;
+      // Ny måling fra et målepunkt i sjekklisten: type, enhet og grenseverdier fra malen
+      const mm = existing ?? (insp ? { ...newMeasurement(insp, resultId), ...(r ? measurementPrefill(r) : {}) } : null);
       setM(mm);
       setMv(readMulti(mm?.result_values));
-      const rid = mm?.inspection_result_id;
-      setItemText(rid ? (((await db.t('inspection_results').get(rid)) as unknown as InspectionResult | undefined)?.item_text ?? null) : null);
+      setResult(r ?? null);
+      setItemText(r?.item_text ?? null);
     })().catch(notifyError);
     // location.key: «Lagre og ny måling» åpner samme side på nytt – start da med en tom måling
   }, [id, inspectionId, resultId, location.key]);
@@ -78,9 +84,13 @@ export function MeasurementPage() {
   // «Neste måling»: lagre og gå til neste i listen, eller en ny hvis dette var den siste (erstatter i historikken,
   // så «tilbake» går til Målinger-fanen)
   const saveAndNext = () => store().then(() => {
-    const idx = siblings.findIndex((x) => x.id === m.id);
-    const next = idx >= 0 ? siblings[idx + 1] : undefined;
-    nav(next ? `/m/maling?id=${next.id}&inspectionId=${inspectionId}` : `/m/maling?inspectionId=${inspectionId}`, { replace: true });
+    // Neste i Målinger-fanen: neste måling, eller neste målepunkt som ikke er målt, ellers en ny generell måling
+    const plan = measurementPlan(results, siblings);
+    const idx = plan.findIndex((p) => (p.measurement ? p.measurement.id === m.id : false));
+    const next = idx >= 0 ? plan[idx + 1] : plan.find((p) => !p.measurement && p.result?.id !== m.inspection_result_id);
+    nav(next?.measurement ? `/m/maling?id=${next.measurement.id}&inspectionId=${inspectionId}`
+      : next?.result ? `/m/maling?inspectionId=${inspectionId}&resultId=${next.result.id}`
+        : `/m/maling?inspectionId=${inspectionId}`, { replace: true });
   }).catch(notifyError);
   const addDeviation = () => store().then(async () => {
     if (!installationId) return;
@@ -90,8 +100,17 @@ export function MeasurementPage() {
     });
     nav(`/m/avvik/${dId}`);
   }).catch(notifyError);
-  const isNew = !siblings.some((x) => x.id === m.id);
-  const hasNext = !isNew && siblings.findIndex((x) => x.id === m.id) < siblings.length - 1;
+  const plan = measurementPlan(results, siblings);
+  const pos = plan.findIndex((p) => p.measurement?.id === m.id);
+  const hasNext = pos >= 0 ? pos < plan.length - 1 : plan.some((p) => !p.measurement && p.result?.id !== m.inspection_result_id);
+  // Utenfor grenseverdi: tilby avvik på sjekkpunktet (ingenting skjer automatisk)
+  const lines = mv ?? null;
+  const outside = isOutside({ ...m, result: multi && lines ? linesText(lines.lines, m.unit) : m.result, result_values: lines ?? undefined });
+  const markDeviation = () => store().then(async () => {
+    if (!result) return;
+    const dId = await createDeviationFrom(result, 'avvik');
+    nav(`/m/avvik/${dId}`);
+  }).catch(notifyError);
 
   return (
     <Screen
@@ -130,6 +149,14 @@ export function MeasurementPage() {
           {/* Forrige måling av samme element og type på anlegget */}
           <PreviousValue trend={history?.trends.get(measurementKey(m))} />
         </>}
+        {outside && (
+          <Alert color="red" variant="light" title="Utenfor grenseverdi">
+            {result ? <>
+              <Text size="sm">Vil du registrere avvik på sjekkpunktet? Målingen tas med i avviksteksten.</Text>
+              {result.result !== 'avvik' && <Button mt="xs" size="xs" color="red" onClick={markDeviation}>Registrer avvik</Button>}
+            </> : <Text size="sm">Målingen er ikke knyttet til et sjekkpunkt.</Text>}
+          </Alert>
+        )}
         <Group grow gap="sm">
           <TextInput label="Min resultat" value={m.min_result ?? ''} onChange={(e) => set('min_result', e.currentTarget.value)} />
           <TextInput label="Maks resultat" value={m.max_result ?? ''} onChange={(e) => set('max_result', e.currentTarget.value)} />

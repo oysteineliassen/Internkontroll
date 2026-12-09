@@ -20,6 +20,7 @@ import { QuickDeviationSheet } from './QuickAnswer';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk } from './util';
 import { measurementText } from './Measurement';
+import { isOutside, measurementPlan } from '../lib/measurements';
 
 export const kindTitle = (k: string) => (k === 'observasjon' ? 'Observasjoner' : k === 'anbefaling' ? 'Anbefalinger' : 'Avvik');
 const NO_GROUP = 'Ingen gruppe';
@@ -31,6 +32,9 @@ export function InspectionPage() {
   const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
   const deviations = useRows<Local<Deviation>>('deviations', 'inspection_id', id) ?? [];
   const measurements = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
+  // Målinger-fanen: målepunktene fra sjekklisten («ikke målt» til de er målt) + generelle målinger
+  const plan = measurementPlan(results, measurements);
+  const notMeasured = plan.filter((p) => !p.measurement || !(p.measurement.result ?? '').trim()).length;
   const forms = useRows<Local<InspectionForm>>('inspection_forms', 'inspection_id', id, (a, b) => a.sort_order - b.sort_order) ?? [];
   const formTemplates = useTable<FormTemplate>('form_templates') ?? [];
   const docs = (useRows<Local<Attachment>>('attachments', 'inspection_id', id, (a, b) => String(a.created_at).localeCompare(String(b.created_at))) ?? [])
@@ -96,7 +100,7 @@ export function InspectionPage() {
           <Tabs.List grow>
             <Tabs.Tab value="sjekkliste" c={tab === 'sjekkliste' ? 'white' : undefined}>Sjekkliste</Tabs.Tab>
             <Tabs.Tab value="vedlegg" c={tab === 'vedlegg' ? 'white' : undefined}>Vedlegg {forms.length + docs.length}</Tabs.Tab>
-            <Tabs.Tab value="malinger" c={tab === 'malinger' ? 'white' : undefined}>Målinger {measurements.length}</Tabs.Tab>
+            <Tabs.Tab value="malinger" c={tab === 'malinger' ? 'white' : undefined}>Målinger {notMeasured ? `${plan.length - notMeasured}/${plan.length}` : measurements.length}</Tabs.Tab>
           </Tabs.List>
         </Tabs>
         </Box>
@@ -185,16 +189,24 @@ export function InspectionPage() {
       </>}
 
       {tab === 'malinger' && <>
-        {measurements.map((m) => (
+        {plan.map(({ result: r, measurement: m }) => (m ? (
           <Row key={m.id} onClick={() => nav(`/m/maling?id=${m.id}&inspectionId=${id}`)}>
-            <IconGauge size={20} color={C.maling} />
+            <IconGauge size={20} color={isOutside(m) ? C.avvik : C.maling} />
             <Box style={{ flex: 1, minWidth: 0 }}>
-              <Text fw={500}>{measurementText(m)}</Text>
-              <Text size="xs" c="dimmed" lineClamp={2}>{results.find((r) => r.id === m.inspection_result_id)?.item_text ?? 'Generell måling'}</Text>
+              <Text fw={500} c={isOutside(m) ? C.avvik : undefined}>{measurementText(m)}</Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>{r?.item_text ?? 'Generell måling'}</Text>
             </Box>
           </Row>
-        ))}
-        {measurements.length === 0 && <Empty>Ingen målinger. Legg til fra et sjekkpunkt (… → Ny måling) eller her.</Empty>}
+        ) : (
+          <Row key={`plan-${r!.id}`} onClick={() => !locked && nav(`/m/maling?inspectionId=${id}&resultId=${r!.id}`)}>
+            <IconGauge size={20} color="#ADB5BD" />
+            <Box style={{ flex: 1, minWidth: 0 }}>
+              <Text fw={500} c="dimmed">Ikke målt</Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>{r!.item_text}</Text>
+            </Box>
+          </Row>
+        )))}
+        {plan.length === 0 && <Empty>Ingen målinger. Legg til fra et sjekkpunkt (… → Ny måling) eller her.</Empty>}
         {!locked && <Box p="md"><Button variant="default" leftSection={<IconGauge size={16} />} onClick={() => nav(`/m/maling?inspectionId=${id}`)}>Ny måling</Button></Box>}
       </>}
 

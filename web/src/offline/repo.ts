@@ -1,3 +1,4 @@
+import { measurementLinesFor } from '../lib/measurements';
 import { compressImage } from '../lib/images';
 import { usesAg } from '../lib/labels';
 import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary, rowLocation } from '../lib/forms';
@@ -183,13 +184,17 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
   // Brannalarm bruker AG-skalaen: grad 1–3 fra malen lagres som AG1–AG3 (ellers vises «2 – Må utbedres»)
   const inst = (await db().t('installations').get(insp.installation_id)) as unknown as Installation | undefined;
   const agCode = !opts.grade && kind === 'avvik' && severity && usesAg(inst?.discipline) ? { grade_code: `AG${severity}` } : {};
+  // Målingene på sjekkpunktet (Målinger-fanen) tas med i avviksteksten
+  const ms = (await db().t('inspection_measurements').where('inspection_result_id').equals(r.id).toArray()) as unknown as InspectionMeasurement[];
+  const measured = measurementLinesFor(r.id, ms);
+  const title = opts.title ?? (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text;
   await write(async (now) => {
     if (kind === 'avvik' && !opts.keepResult) await save('inspection_results', { ...r, result: 'avvik' }, now);
     await save('deviations', {
       id, org_id: r.org_id, installation_id: insp.installation_id, inspection_id: insp.id, inspection_result_id: r.id,
-      title: opts.title ?? (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text,
-      description: [opts.comment, r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
-        r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim(), r.comment].filter(Boolean).join('\n'),
+      title,
+      description: [opts.comment, title !== r.item_text && r.item_text, r.regulation_ref && `Henvisning: ${r.regulation_ref}`,
+        ...(measured.length ? measured : [r.measured_value != null && `Målt: ${r.measured_value} ${r.measurement_unit ?? ''}`.trim()]), r.comment].filter(Boolean).join('\n'),
       ...(opts.cost != null ? { cost_estimate: opts.cost } : {}),
       ...(opts.planMarker ? { plan_marker: opts.planMarker } : {}),
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,

@@ -1,13 +1,12 @@
-import { Badge, Button, Group, NumberInput, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Badge, Button, Group, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/multiValue';
-import { MultiValueEditor } from './MultiValueEditor';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, updateRow } from '../lib/db';
 import { RESULTS } from '../lib/labels';
-import type { Deviation, InspectionResult, ResultValue } from '../lib/types';
+import type { Deviation, InspectionMeasurement, InspectionResult, ResultValue } from '../lib/types';
+import { hasMeasurement, isOutside, measurementLine, measurementLinesFor } from '../lib/measurements';
 import { notifyError } from './Ui';
 
 const ORDER: ResultValue[] = ['ok', 'avvik', 'ia', 'ik'];
@@ -48,48 +47,13 @@ export function ResultButtons({ r, inspectionId, readOnly }: { r: InspectionResu
   );
 }
 
-/** Måling (tall eller tekst), lagres når feltet forlates. Utenfor grenseverdi markeres rødt. */
-export function MeasurementCell({ r, inspectionId, readOnly, capacity }: { r: InspectionResult; inspectionId: string; readOnly: boolean; capacity?: number | null }) {
-  const kind = r.measurement_type === 'number' ? lineKindFor(r.item_text) : null;
-  if (kind) return <MultiCell r={r} inspectionId={inspectionId} readOnly={readOnly} kind={kind} capacity={capacity ?? null} />;
-  return <SingleMeasurementCell r={r} inspectionId={inspectionId} readOnly={readOnly} />;
-}
-
-/** Batterispenning / strømtrekk: én verdi per batteri eller Hvile/Alarm, med kalkulator. Lagres litt etter siste endring. */
-function MultiCell({ r, inspectionId, readOnly, kind, capacity }: {
-  r: InspectionResult; inspectionId: string; readOnly: boolean; kind: NonNullable<ReturnType<typeof lineKindFor>>; capacity: number | null;
-}) {
-  const save = useSaveResult(inspectionId);
-  const [mv, setMv] = useState<MultiValue | null>(() => readMulti(r.measured_values));
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (!mv) return;
-    const t = setTimeout(() => { void save(r, { measured_values: mv, measured_value: firstNumber(mv.lines) }); }, 700);
-    return () => clearTimeout(t);
-  }, [mv]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <MultiValueEditor compact value={mv} kind={kind} unit={r.measurement_unit} onChange={setMv} readOnly={readOnly} capacityFromForm={capacity} />;
-}
-
-function SingleMeasurementCell({ r, inspectionId, readOnly }: { r: InspectionResult; inspectionId: string; readOnly: boolean }) {
-  const save = useSaveResult(inspectionId);
-  const [num, setNum] = useState<string | number>(r.measured_value ?? '');
-  const [txt, setTxt] = useState(r.measured_text ?? '');
-  useEffect(() => { setNum(r.measured_value ?? ''); setTxt(r.measured_text ?? ''); }, [r.measured_value, r.measured_text]);
-  if (r.measurement_type === 'none') return null;
-  const n = typeof num === 'number' ? num : num === '' ? null : Number(String(num).replace(',', '.'));
-  const outside = n != null && ((r.limit_min != null && n < r.limit_min) || (r.limit_max != null && n > r.limit_max));
-  if (readOnly) {
-    const shown = r.measurement_type === 'number' ? (r.measured_value != null ? `${r.measured_value} ${r.measurement_unit ?? ''}` : '–') : (r.measured_text ?? '–');
-    return <Text size="sm" c={outside ? 'red' : undefined}>{shown}</Text>;
-  }
-  return r.measurement_type === 'number'
-    ? <NumberInput size="xs" hideControls decimalSeparator="," value={num} onChange={setNum} error={outside ? ' ' : undefined}
-        rightSection={r.measurement_unit ? <Text size="xs" c="dimmed">{r.measurement_unit}</Text> : null} rightSectionWidth={r.measurement_unit ? 46 : undefined}
-        title={[r.limit_min != null && `min ${r.limit_min}`, r.limit_max != null && `maks ${r.limit_max}`].filter(Boolean).join(' · ') || undefined}
-        onBlur={() => { if ((n ?? null) !== (r.measured_value ?? null)) void save(r, { measured_value: n }); }} />
-    : <TextInput size="xs" value={txt} onChange={(e) => setTxt(e.currentTarget.value)}
-        onBlur={() => { if ((txt || null) !== (r.measured_text || null)) void save(r, { measured_text: txt || null }); }} />;
+/** Målingene på sjekkpunktet (føres under «Målinger»). Eldre kontroller kan ha verdien på selve punktet. */
+export function MeasurementCell({ r, measurements }: { r: InspectionResult; measurements: InspectionMeasurement[] }) {
+  const ms = measurements.filter((m) => m.inspection_result_id === r.id && (m.result ?? '').trim());
+  if (ms.length) return <>{ms.map((m) => <Text key={m.id} size="sm" c={isOutside(m) ? 'red' : undefined}>{measurementLine(m)}</Text>)}</>;
+  if (r.measured_value != null) return <Text size="sm">{r.measured_value} {r.measurement_unit ?? ''}</Text>;
+  if (r.measured_text) return <Text size="sm">{r.measured_text}</Text>;
+  return hasMeasurement(r) ? <Text size="xs" c="dimmed">Ikke målt</Text> : null;
 }
 
 /** Kommentar, lagres når feltet forlates. */
@@ -103,7 +67,7 @@ export function CommentCell({ r, inspectionId, readOnly }: { r: InspectionResult
 }
 
 /** «Opprett avvik» for et sjekkpunkt besvart med Avvik som ikke har avvik ennå. */
-export function CreateDeviationButton({ r, installationId, deviations }: { r: InspectionResult; installationId: string; deviations: Deviation[] }) {
+export function CreateDeviationButton({ r, installationId, deviations, measurements = [] }: { r: InspectionResult; installationId: string; deviations: Deviation[]; measurements?: InspectionMeasurement[] }) {
   const { orgId } = useMe();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -117,7 +81,8 @@ export function CreateDeviationButton({ r, installationId, deviations }: { r: In
       try {
         const d = await insertRow<Deviation>('deviations', orgId, {
           installation_id: installationId, inspection_id: r.inspection_id, inspection_result_id: r.id,
-          title: r.item_text, description: r.comment, kind: 'avvik', status: 'apen',
+          title: r.item_text, kind: 'avvik', status: 'apen',
+          description: [...measurementLinesFor(r.id, measurements), r.comment].filter(Boolean).join('\n') || null,
         });
         qc.invalidateQueries({ queryKey: ['deviations'] });
         nav(`/avvik/${d.id}`);

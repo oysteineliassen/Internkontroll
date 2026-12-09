@@ -10,7 +10,7 @@ import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
-import { MeasurementsCard } from '../components/Measurements';
+import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -19,8 +19,7 @@ import { updateRow } from '../lib/db';
 import { devNumber, fmtDateTime } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
-import type { Attachment, Deviation, Inspection, InspectionForm, InspectionResult, InstallationWithPlace } from '../lib/types';
-import { parseCapacityAh } from '../lib/multiValue';
+import type { Attachment, Deviation, Inspection, InspectionResult, InstallationWithPlace } from '../lib/types';
 
 export function InspectionPage() {
   const { id = '' } = useParams();
@@ -38,14 +37,10 @@ export function InspectionPage() {
     queryKey: ['inspection_results', id],
     queryFn: () => q<InspectionResult[]>(supabase.from('inspection_results').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order')),
   });
+  const measurements = useMeasurements(id);
   const deviations = useQuery({
     queryKey: ['deviations', 'inspection', id],
     queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('inspection_id', id).is('deleted_at', null)),
-  });
-  // Samme spørring som vedleggskortet (delt cache)
-  const forms = useQuery({
-    queryKey: ['inspection_forms', id],
-    queryFn: () => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order').order('created_at')),
   });
   const photos = useQuery({
     queryKey: ['inspection_photos', id],
@@ -74,7 +69,6 @@ export function InspectionPage() {
   rs.forEach((r) => { counts[r.result ?? 'none']++; });
   let lastSection: string | null = null;
   // Batterikapasitet fra vedlegget «Brannalarmsentral» (til kalkulatoren for strømtrekk)
-  const capacity = (forms.data ?? []).map((f) => (f.kind === 'fields' ? parseCapacityAh(f.data?.values?.batterikapasitet ?? null) : null)).find((x) => x != null) ?? null;
   // Sjekkpunkter kan fylles ut her når kontrollen pågår (planlagt må startes, fullført må gjenåpnes)
   const readOnly = k.status !== 'utkast';
 
@@ -189,10 +183,10 @@ export function InspectionPage() {
                       <Text size="sm">{r.item_text}</Text>
                       {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
                       {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} /></div>}
-                      {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} />}
+                      {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} measurements={measurements.data ?? []} />}
                     </Table.Td>
                     <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
-                    <Table.Td><MeasurementCell r={r} inspectionId={id} readOnly={readOnly} capacity={capacity} /></Table.Td>
+                    <Table.Td><MeasurementCell r={r} measurements={measurements.data ?? []} /></Table.Td>
                     <Table.Td><CommentCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
                   </Table.Tr>,
                 ];

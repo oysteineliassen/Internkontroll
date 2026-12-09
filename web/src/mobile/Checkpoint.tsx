@@ -1,4 +1,4 @@
-import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Group, Modal, Progress, Stack, Tabs, Text, Textarea, UnstyledButton } from '@mantine/core';
 import {
   IconAlertCircle, IconArrowLeft, IconArrowRight, IconCamera, IconChevronRight, IconCircleMinus, IconDownload, IconEye, IconGauge,
   IconQuestionMark, IconThumbUp, IconTrash,
@@ -242,9 +242,9 @@ function Texts({ r, locked, previous, previousLine, onLowBattery }: {
   r: Local<InspectionResult>; locked: boolean; previous?: Trend; previousLine?: (label: string) => Trend | undefined; onLowBattery?: () => void;
 }) {
   // Batterispenning (Batteri 1, 2 …) og strømtrekk (Hvile/Alarm + kalkulator): flere verdier i samme punkt
-  const kind = r.measurement_type === 'number' ? lineKindFor(r.item_text) : null;
-  if (kind) return <MultiTexts r={r} locked={locked} kind={kind} previousLine={previousLine} onLowBattery={onLowBattery} />;
-  return <SingleTexts r={r} locked={locked} previous={previous} />;
+  // Måleverdier føres i Målinger-fanen; sjekkpunktet har bare svar og kommentar
+  void previousLine; void onLowBattery; void previous; void MultiTexts;
+  return <SingleTexts r={r} locked={locked} />;
 }
 
 function MultiTexts({ r, locked, kind, previousLine, onLowBattery }: {
@@ -278,9 +278,9 @@ function MultiTexts({ r, locked, kind, previousLine, onLowBattery }: {
   );
 }
 
-function SingleTexts({ r, locked, previous }: { r: Local<InspectionResult>; locked: boolean; previous?: Trend }) {
+function SingleTexts({ r, locked }: { r: Local<InspectionResult>; locked: boolean }) {
   const [comment, setComment] = useState(r.comment ?? '');
-  const [measured, setMeasured] = useState(r.measurement_type === 'number' ? (r.measured_value?.toString() ?? '') : (r.measured_text ?? ''));
+  const [measured] = useState(r.measurement_type === 'number' ? (r.measured_value?.toString() ?? '') : (r.measured_text ?? ''));
   const latest = useRef(r);
   latest.current = r;
   useEffect(() => {
@@ -303,12 +303,7 @@ function SingleTexts({ r, locked, previous }: { r: Local<InspectionResult>; lock
   const limits = [r.limit_min != null && `≥ ${r.limit_min}`, r.limit_max != null && `≤ ${r.limit_max}`].filter(Boolean).join(', ');
   return (
     <>
-      {r.measurement_type !== 'none' && (
-        <TextInput mt="sm" label={`Måling${r.measurement_unit ? ` (${r.measurement_unit})` : ''}`} disabled={locked} value={measured}
-          inputMode={r.measurement_type === 'number' ? 'decimal' : 'text'} onChange={(e) => setMeasured(e.currentTarget.value)}
-          error={outside ? 'Utenfor grenseverdi – vurder avvik' : undefined} description={!outside && limits ? `Grense: ${limits} ${r.measurement_unit ?? ''}` : undefined} />
-      )}
-      {r.measurement_type === 'number' && <PreviousValue trend={previous} />}
+      {r.measured_value != null && <Text size="sm" mt="sm" c={outside ? C.avvik : undefined}>Målt tidligere: {r.measured_value} {r.measurement_unit ?? ''}{limits ? ` (grense ${limits})` : ''}</Text>}
       <Textarea mt="sm" label="Kommentar" autosize minRows={1} disabled={locked} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
     </>
   );
