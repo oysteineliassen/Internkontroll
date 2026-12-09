@@ -846,8 +846,8 @@ reset role;
 -- ---------------------------------------------------------------- migrasjon 31: Styringer og Utstyr med ferdige rader
 select pg_temp.assert((select count(*) from public.form_templates where name = 'Styringer' and deleted_at is null)
   = (select count(*) from public.organizations), '31: alle org har malen Styringer');
-select pg_temp.assert((select jsonb_array_length(definition->'preset_rows') from public.form_templates
-  where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') >= 10, '31: Styringer har ferdige rader');
+select pg_temp.assert((select not (definition ? 'preset_rows') and not (definition ? 'preset_keys') from public.form_templates
+  where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000'), '40: Styringer har ingen ferdige rader');
 select pg_temp.assert((select definition->'status_labels'->>'avvik' from public.form_templates
   where name = 'Styringer' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 'Feil', '31: Styringer bruker OK/Feil/Ikke testet');
 select pg_temp.assert((select definition->'preset_keys' from public.form_templates
@@ -930,3 +930,19 @@ select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ad');
 update public.attachments set deleted_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000d0c01';
 select pg_temp.assert((select deleted_at is not null from public.attachments where id = 'aaaaaaaa-0000-4000-8000-0000000d0c01'), '38: admin sletter dokument');
 reset role;
+
+-- ============================================================================
+-- Migrasjon 40: Styringer uten ferdige rader – ubrukte ferdige rader fjernes på åpne kontroller
+-- ============================================================================
+update public.inspections set status = 'utkast' where id = 'aaaaaaaa-0000-4000-8000-00000000f001';
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, definition, data)
+values ('aaaaaaaa-0000-4000-8000-0000000f0f40', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000f001', 'Styringer', 'table',
+        '{"columns":[{"key":"styring","label":"Styring","type":"text"}],"preset_keys":["styring"]}',
+        '{"rows":[{"id":"a","values":{"styring":"Porter"},"status":null},
+                  {"id":"b","values":{"styring":"Heis (nedkjøring)","adresse":"3.012"},"status":null},
+                  {"id":"c","values":{"styring":"Alarmoverføring"},"status":"ok"},
+                  {"id":"d","values":{"styring":"Egen styring"},"status":null}]}');
+\ir ../migrations/20261230000040_styringer_uten_ferdige_rader.sql
+select pg_temp.assert((select string_agg(r->>'id', ',' order by o) from public.inspection_forms f,
+  jsonb_array_elements(f.data->'rows') with ordinality x(r, o) where f.id = 'aaaaaaaa-0000-4000-8000-0000000f0f40') = 'b,c,d', '40: bare ubrukte ferdige rader fjernes');
+select pg_temp.assert((select not (definition ? 'preset_keys') from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000f0f40'), '40: vedlegget mister preset_keys');
