@@ -148,8 +148,7 @@ const createFields: Field[] = [
 ];
 const editFields: Field[] = [
   { key: 'full_name', label: 'Navn', type: 'text', required: true },
-  { key: 'job_title', label: 'Stilling', type: 'text', placeholder: 'F.eks. Servicetekniker', description: 'Vises i e-postsignaturen' },
-  { key: 'phone', label: 'Telefon', type: 'text', description: 'Vises i e-postsignaturen' },
+  { key: 'phone', label: 'Telefon', type: 'text' },
   { key: 'certificate_no', label: 'Sertifikat / godkjenning', type: 'text', placeholder: 'F.eks. NEMKO-sertifikat nr 804.15-6564', description: 'Vises i kontrollrapporten' },
   { key: 'role', label: 'Rolle', type: 'select', options: ROLES, required: true, help: <RolesHelp small /> },
   { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Forvaltere ser bare interne brukere' },
@@ -262,7 +261,7 @@ export function UsersPage() {
           }
         }} />
       <FormModal opened={editing != null} onClose={() => setEditing(null)} title="Rediger bruker" fields={editFields}
-        initial={{ full_name: editing?.full_name ?? '', job_title: editing?.job_title ?? '', phone: editing?.phone ?? '', certificate_no: editing?.certificate_no ?? '', role: editing?.role, user_type: editing?.user_type ?? 'intern', active: editing?.active }}
+        initial={{ full_name: editing?.full_name ?? '', phone: editing?.phone ?? '', certificate_no: editing?.certificate_no ?? '', role: editing?.role, user_type: editing?.user_type ?? 'intern', active: editing?.active }}
         onSubmit={async (v) => {
           if (editing?.id === me?.id && (v.role !== 'admin' || !v.active)) throw new Error('Du kan ikke fjerne din egen admin-tilgang.');
           await updateRow('profiles', editing!.id, blanksToNull(v));

@@ -10,7 +10,7 @@ import { updateRow } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, controlNumber, disciplineLabel, fmtDate, intervalLabel, plannedLabel } from '../lib/labels';
 import { useMe } from '../lib/auth';
 import { placeLabel, profileName, q, useProfiles } from '../lib/queries';
-import { BUCKET, supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import type { Building, Customer, Organization } from '../lib/types';
 import { downloadFile, toXlsx } from '../lib/sheet';
 import type { InspectionWithPlace } from '../pages/Inspections';
@@ -36,7 +36,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   selected: InspectionWithPlace[]; all: InspectionWithPlace[]; setSelected: (ids: string[]) => void;
 }) {
   const qc = useQueryClient();
-  const { orgId, userId } = useMe();
+  const { orgId } = useMe();
   const profiles = useProfiles();
   const [editing, setEditing] = useState(false);
   const [printing, setPrinting] = useState<{ done: number; total: number } | null>(null);
@@ -90,20 +90,6 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
       const cIds = [...new Set(buildings.map((b) => b.customer_id))];
       const customers = cIds.length ? await q<Customer[]>(supabase.from('customers').select('*').in('id', cIds)) : [];
       const org = await q<Organization>(supabase.from('organizations').select('*').eq('id', orgId).single());
-      const me = (profiles.data ?? []).find((p) => p.id === userId);
-      // Signaturbilder (firmalogo og banner) legges inn i e-posten som innebygde bilder
-      const img = async (path: string | null | undefined) => {
-        if (!path) return null;
-        const { data } = await supabase.storage.from(BUCKET).download(path);
-        return data ?? null;
-      };
-      const [logoBlob, bannerBlob] = await Promise.all([org.mail_logo !== false ? img(org.logo_path).catch(() => null) : null, img(org.mail_banner_path).catch(() => null)]);
-      const inline = [...(logoBlob ? [{ cid: 'signatur-logo', blob: logoBlob }] : []), ...(bannerBlob ? [{ cid: 'signatur-bilde', blob: bannerBlob }] : [])];
-      const sig = {
-        template: org.mail_signature, footer: org.mail_footer,
-        vars: { navn: me?.full_name || me?.email || '', stilling: me?.job_title ?? '', epost: me?.email ?? '', telefon: me?.phone ?? '', firma: org.name },
-        images: { logo: logoBlob ? 'cid:signatur-logo' : null, banner: bannerBlob ? 'cid:signatur-bilde' : null },
-      };
       let done = 0;
       let missingTo = 0;
       for (const [bId, ks] of byBuilding) {
@@ -125,9 +111,9 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           caseNumbers: [...new Set(ordered.map((k) => k.case_number?.trim()).filter((x): x is string => !!x))],
           disciplines: ordered.map((k) => k.installations?.discipline ?? ''),
           titles: ordered.map((k) => k.title),
-          intro: org.report_mail_intro, outro: org.report_mail_outro, signature: sig,
+          intro: org.report_mail_intro, outro: org.report_mail_outro,
         });
-        const eml = await mail.reportMailEml({ ...rcp, ...m, files, inline });
+        const eml = await mail.reportMailEml({ ...rcp, ...m, files });
         downloadFile(`E-post - ${(b?.name ?? 'rapporter').replace(/[\\/:*?"<>|]+/g, ' ')}.eml`, eml, 'message/rfc822');
         await new Promise((r) => setTimeout(r, 400));
       }

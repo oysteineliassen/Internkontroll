@@ -1,13 +1,13 @@
-import { Alert, Button, Card, Checkbox, FileButton, Grid, Group, Image, MultiSelect, Paper, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { Alert, Button, Card, FileButton, Grid, Group, Image, MultiSelect, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { LookupInput } from '../components/LookupInput';
-import { useAuth, useMe } from '../lib/auth';
+import { useMe } from '../lib/auth';
 import { blanksToNull, updateRow } from '../lib/db';
 import { q, useProfiles } from '../lib/queries';
-import { DEFAULT_INTRO, DEFAULT_OUTRO, DEFAULT_SIGNATURE, signature } from '../lib/reportMail';
+import { DEFAULT_INTRO, DEFAULT_OUTRO } from '../lib/reportMail';
 import { BUCKET, supabase } from '../lib/supabase';
 import type { Organization } from '../lib/types';
 
@@ -98,34 +98,7 @@ function ReportMailSettings({ org }: { org: Organization }) {
   const [ids, setIds] = useState<string[]>(org.service_manager_ids ?? []);
   const [intro, setIntro] = useState(org.report_mail_intro ?? DEFAULT_INTRO);
   const [outro, setOutro] = useState(org.report_mail_outro ?? DEFAULT_OUTRO);
-  const [sig, setSig] = useState(org.mail_signature ?? DEFAULT_SIGNATURE);
-  const [footer, setFooter] = useState(org.mail_footer ?? '');
-  const [withLogo, setWithLogo] = useState(org.mail_logo !== false);
-  const [banner, setBanner] = useState(org.mail_banner_path ?? null);
   const [busy, setBusy] = useState(false);
-  const { profile: me } = useAuth();
-  const signed = (path: string | null | undefined) => ({
-    queryKey: ['signed', path], enabled: !!path,
-    queryFn: async () => (await supabase.storage.from(BUCKET).createSignedUrl(path!, 3600)).data?.signedUrl ?? null,
-  });
-  const logoUrl = useQuery(signed(org.logo_path));
-  const bannerUrl = useQuery(signed(banner));
-  const preview = signature(sig, footer, {
-    navn: me?.full_name || 'Navn Navnesen', stilling: me?.job_title || 'Stilling', epost: me?.email || 'navn@firma.no', telefon: me?.phone || '+47 900 00 000', firma: org.name,
-  }, { logo: withLogo ? logoUrl.data : null, banner: banner ? bannerUrl.data : null });
-
-  async function uploadBanner(file: File | null) {
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/gif'].includes(file.type)) { notifyError('Bildet må være PNG, JPG eller GIF'); return; }
-    if (file.size > 1024 * 1024) { notifyError('Bildet er for stort (maks 1 MB) – store bilder gjør e-posten tung'); return; }
-    try {
-      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/gif' ? 'gif' : 'jpg';
-      const path = `${org.id}/organizations/${org.id}/signatur-${Date.now()}.${ext}`;
-      const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
-      if (error) throw new Error(error.message);
-      setBanner(path);
-    } catch (e) { notifyError(e); }
-  }
   const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter' && p.email)
     .map((p) => ({ value: p.id, label: `${p.full_name || p.email} (${p.email})` }));
   return (
@@ -140,34 +113,7 @@ function ReportMailSettings({ org }: { org: Organization }) {
         <Textarea label="Tekst før listen over rapporter" autosize minRows={3} value={intro} onChange={(e) => setIntro(e.currentTarget.value)} />
         <Text size="xs" c="dimmed">Deretter én linje per rapport, f.eks. «Rapport fra årskontroll nødlys» eller «Rapport fra internkontroll elbillading».</Text>
         <Textarea label="Tekst etter listen" autosize minRows={2} value={outro} onChange={(e) => setOutro(e.currentTarget.value)} />
-        <Grid mt="xs">
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Stack gap="sm">
-              <Textarea label="Signatur" autosize minRows={7} value={sig} onChange={(e) => setSig(e.currentTarget.value)}
-                description="Navn, stilling, e-post og telefon hentes fra brukeren som sender: {navn} {stilling} {epost} {telefon}. {firma} = firmanavnet. Resten skriver dere inn her (avdeling, adresse, nettside)." />
-              <Text size="xs" c="dimmed">«# » først på linjen gir stor, fet skrift (brukes til navnet). **tekst** gir fet skrift. Linjer der feltet er tomt hos brukeren, tas bort. Stilling og telefon settes på brukeren under Brukere.</Text>
-              <Checkbox label="Ta med firmalogoen (samme som i rapportene)" checked={withLogo} onChange={(e) => setWithLogo(e.currentTarget.checked)} disabled={!org.logo_path}
-                description={org.logo_path ? undefined : 'Last opp logo øverst på siden først'} />
-              <Textarea label="Liten tekst under logoen" autosize minRows={2} value={footer} onChange={(e) => setFooter(e.currentTarget.value)} placeholder="F.eks. om konsernet" />
-              <div>
-                <Text size="sm" fw={500}>Bilde nederst (valgfritt)</Text>
-                <Text size="xs" c="dimmed" mb={4}>F.eks. et kampanjebanner. PNG, JPG eller GIF, maks 1 MB. Vises opptil 480 px bredt.</Text>
-                <Group gap="xs">
-                  <FileButton onChange={uploadBanner} accept="image/png,image/jpeg,image/gif">
-                    {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconUpload size={14} />}>{banner ? 'Bytt bilde' : 'Last opp bilde'}</Button>}
-                  </FileButton>
-                  {banner && <Button size="xs" variant="subtle" color="red" onClick={() => setBanner(null)}>Fjern bildet</Button>}
-                </Group>
-              </div>
-            </Stack>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Text size="sm" fw={500} mb={4}>Forhåndsvisning (med dine opplysninger)</Text>
-            <Paper withBorder p="md" bg="white" style={{ overflow: 'hidden' }}>
-              <div dangerouslySetInnerHTML={{ __html: preview.html }} />
-            </Paper>
-          </Grid.Col>
-        </Grid>
+        <Text size="xs" c="dimmed">Ingen signatur legges til – legg inn din egen Outlook-signatur før du sender.</Text>
         <Group justify="flex-end">
           <Button loading={busy} onClick={async () => {
             setBusy(true);
@@ -176,10 +122,6 @@ function ReportMailSettings({ org }: { org: Organization }) {
                 service_manager_ids: ids,
                 report_mail_intro: intro.trim() && intro.trim() !== DEFAULT_INTRO ? intro.trim() : null,
                 report_mail_outro: outro.trim() && outro.trim() !== DEFAULT_OUTRO ? outro.trim() : null,
-                mail_signature: sig.trim() && sig.trim() !== DEFAULT_SIGNATURE ? sig.trim() : null,
-                mail_footer: footer.trim() || null,
-                mail_logo: withLogo,
-                mail_banner_path: banner,
               });
               notifyOk('Lagret');
               qc.invalidateQueries({ queryKey: ['organization'] });
