@@ -75,6 +75,11 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 } },
 });
 
+// Filer som slippes et sted uten slippfelt skal ikke åpnes i fanen (nettleseren forlater da appen)
+for (const t of ['dragover', 'drop'] as const) {
+  window.addEventListener(t, (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={theme} defaultColorScheme="light">

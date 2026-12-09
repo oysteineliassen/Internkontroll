@@ -185,6 +185,17 @@ function UploadModal({ opened, onClose, buildings, customers, scopeBuilding, sco
   const target = level === 'customer' ? (c ? { table: 'customers' as const, id: c } : null) : (b ? { table: 'buildings' as const, id: b } : null);
   const buildingOptions = buildings.filter((x) => !scopeCustomer || x.customer_id === scopeCustomer)
     .map((x) => ({ value: x.id, label: `${x.name}${scopeCustomer ? '' : ` · ${customers.find((k) => k.id === x.customer_id)?.name ?? ''}`}` }));
+  // Mens vinduet er åpent: filer sluppet hvor som helst (også utenfor slippfeltet) legges i listen
+  useEffect(() => {
+    if (!opened) return;
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      add(Array.from(e.dataTransfer.files));
+    };
+    window.addEventListener('drop', onDrop);
+    return () => window.removeEventListener('drop', onDrop);
+  }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (key: string, patch: Partial<PendingFile>) => setItems((cur) => cur.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const missingCat = items.filter((x) => !x.category).length;
   const tooBig = items.filter((x) => x.file.size > MAX_BYTES);
