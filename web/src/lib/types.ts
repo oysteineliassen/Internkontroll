@@ -68,6 +68,8 @@ export interface Profile extends Omit<Common, 'org_id'> {
   active: boolean;
   /** Sertifikat/godkjenning, vises i kontrollrapporten. */
   certificate_no: string | null;
+  /** Stilling – vises i e-postsignaturen. */
+  job_title?: string | null;
   /** Intern/ekstern – kun til oversikt. */
   user_type?: 'intern' | 'ekstern';
   /** Tilgang til alle kunder (admin ser alltid alt). */
@@ -91,6 +93,12 @@ export interface Organization extends Omit<Common, 'org_id'> {
   /** Standardtekst i e-posten med rapporter: før og etter listen. */
   report_mail_intro?: string | null;
   report_mail_outro?: string | null;
+  /** Signaturmal ({navn} {stilling} {epost} {telefon} {firma}); null = standard. */
+  mail_signature?: string | null;
+  /** Liten grå tekst under logoen i signaturen. */
+  mail_footer?: string | null;
+  mail_logo?: boolean;
+  mail_banner_path?: string | null;
   /** Armaturforslag som er avvist (normalisert tekst). */
   luminaire_dismissed?: string[];
 }
