@@ -24,9 +24,9 @@ import type {
 } from '../lib/types';
 import { PhotoGrid, confirmDelete, notifyError, notifyOk } from './Ui';
 import { DetectorListEditor } from './DetectorList';
-import { coverage, mergeImport } from '../lib/detectors';
-import { PanelImportButton, panelImportTarget } from './PanelImport';
-import { newId } from '../lib/db';
+import { coverage } from '../lib/detectors';
+import { PanelImportButton, panelImportTarget, type OtherForm } from './PanelImport';
+import { applyImport as applyPanelImport } from '../lib/panelImport/apply';
 import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
 import { LuminairePicker } from './LuminairePicker';
 
@@ -123,6 +123,10 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
     enabled: !!form && form.kind === 'table' && isLuminaireTable(fieldsOf(form.kind, form.definition)),
     queryFn: () => q<Luminaire[]>(supabase.from('luminaires').select('*').is('deleted_at', null).order('produsent').order('modell')),
   });
+  const siblings = useQuery({
+    queryKey: ['inspection_forms', inspection.id],
+    queryFn: () => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', inspection.id).is('deleted_at', null).order('sort_order').order('created_at')),
+  });
   const linked = useQuery({
     queryKey: ['deviations', 'form', form?.id],
     enabled: !!form && form.kind === 'table',
@@ -189,26 +193,20 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
   const setValue = (k: string, v: string) => setData((d) => ({ ...d, values: { ...(d.values ?? {}), [k]: v } }));
   // Innlesing fra sentralfil (Beta): fyller vedlegget, brukeren lagrer selv etterpå
   const importTarget = panelImportTarget(form.kind, fields);
+  // Andre vedlegg på samme kontroll som samme sentralfil kan fylle (lagres med en gang)
+  const otherForms: OtherForm[] = (siblings.data ?? []).filter((f) => f.id !== form.id).flatMap((f) => {
+    const ff = fieldsOf(f.kind, f.definition);
+    const t = panelImportTarget(f.kind, ff);
+    return t ? [{ id: f.id, title: f.title, target: t, fields: ff, data: f.data ?? {} }] : [];
+  });
+  async function applyOthers(items: { id: string; data: FormData; count: number; title: string }[]) {
+    for (const it of items) await updateRow('inspection_forms', it.id, { data: it.data });
+    qc.invalidateQueries({ queryKey: ['inspection_forms', inspection.id] });
+    notifyOk(`Lagret i ${items.map((i) => `«${i.title}» (${i.count})`).join(', ')}`);
+  }
   function applyImport(rows: Record<string, string>[]) {
-    if (importTarget === 'panel') {
-      setData((d) => ({ ...d, values: { ...(d.values ?? {}), ...Object.fromEntries(rows.map((r) => [r.key, r.value])) } }));
-    } else if (importTarget === 'detectors') {
-      setData((d) => {
-        const cur = asDetectors(d);
-        const incoming = rows.map((values) => ({ id: newId(), values, tested: false, last_tested: null }));
-        return { ...d, rows: mergeImport(cur.rows, incoming) as unknown as FormRow[] };
-      });
-    } else if (importTarget === 'controls') {
-      setData((d) => {
-        const out = [...(d.rows ?? [])];
-        for (const values of rows) {
-          const i = values.adresse ? out.findIndex((r) => (r.values.adresse ?? '').trim() === values.adresse) : -1;
-          if (i >= 0) out[i] = { ...out[i], values: { ...out[i].values, ...values } };
-          else out.push({ ...newRow(), values });
-        }
-        return { ...d, rows: out };
-      });
-    }
+    if (!importTarget) return;
+    setData((d) => applyPanelImport(importTarget, d, rows));
     notifyOk(`Fylt inn fra sentralfil (${rows.length}). Se over og trykk «Lagre».`);
   }
   const setRow = (id: string, patch: Partial<FormRow>) =>
@@ -220,7 +218,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
     <Modal opened onClose={() => (dirty ? confirmLeave(onClose) : onClose())} size={form.kind === 'table' ? '100%' : 'xl'}
       title={<Group gap="xs"><Text fw={600}>{form.title}</Text><Badge variant="light">{formKindLabel(form.kind)}</Badge></Group>}>
       {importTarget && (
-        <PanelImportButton target={importTarget} fields={fields} current={data.values} onApply={applyImport} />
+        <PanelImportButton target={importTarget} fields={fields} current={data.values} onApply={applyImport} others={otherForms} onApplyOthers={applyOthers} />
       )}
       {form.kind === 'fields' && (
         <Grid>

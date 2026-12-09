@@ -1,7 +1,8 @@
 import { Alert, Badge, Button, Checkbox, FileButton, Group, Loader, Modal, ScrollArea, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconFileImport, IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
-import type { FormField } from '../lib/types';
+import type { FormData, FormField } from '../lib/types';
+import { applyImport, importRows, TARGET_NOUN, type PanelImportTarget } from '../lib/panelImport/apply';
 import type { PanelImport } from '../lib/panelImport';
 import { notifyError } from './Ui';
 
@@ -9,10 +10,14 @@ import { notifyError } from './Ui';
  * Innlesing fra sentralfil (Beta). Filen leses lokalt i nettleseren – ingenting sendes noe sted.
  * Viser en forhåndsvisning der man kan endre og velge bort rader før de fylles inn i vedlegget.
  */
-export type PanelImportTarget = 'detectors' | 'controls' | 'panel';
+export type { PanelImportTarget } from '../lib/panelImport/apply';
+export { panelImportTarget } from '../lib/panelImport/apply';
 
 type Rec = Record<string, string>;
 interface Preview { result: PanelImport; rows: (Rec & { __on: string })[] }
+
+/** Andre vedlegg på kontrollen som samme fil kan fylle. */
+export interface OtherForm { id: string; title: string; target: PanelImportTarget; fields: FormField[]; data: FormData }
 
 const TARGET_TEXT: Record<PanelImportTarget, string> = {
   detectors: 'Rader med samme sløyfe og adresse som finnes fra før oppdateres (testet-dato beholdes). Nye rader legges til.',
@@ -20,30 +25,16 @@ const TARGET_TEXT: Record<PanelImportTarget, string> = {
   panel: 'Bare feltene som er krysset av fylles inn.',
 };
 
-const PANEL_KEYS: { key: string; from: (r: PanelImport) => string | undefined; replace?: boolean }[] = [
-  { key: 'fabrikat', from: (r) => r.panel.fabrikat, replace: true },
-  { key: 'sentraltype', from: (r) => r.panel.sentraltype, replace: true },
-  { key: 'programvareversjon', from: (r) => r.panel.programvareversjon, replace: true },
-  { key: 'antall_sloyfer', from: (r) => r.panel.antall_sloyfer },
-  { key: 'antall_detektorer', from: (r) => r.panel.antall_detektorer },
-  { key: 'antall_manuelle', from: (r) => r.panel.antall_manuelle },
-  { key: 'konfig_lagret', from: () => 'ja' },
-];
-
-/** Avgjør om vedlegget kan fylles fra sentralfil (detektorliste, Styringer eller Brannalarmsentral). */
-export function panelImportTarget(kind: string, fields: FormField[]): PanelImportTarget | null {
-  const has = (k: string) => fields.some((f) => f.key === k);
-  if (kind === 'detectors') return 'detectors';
-  if (kind === 'table' && has('styring') && has('utlost_av')) return 'controls';
-  if (kind === 'fields' && has('fabrikat') && has('sentraltype')) return 'panel';
-  return null;
-}
-
-export function PanelImportButton({ target, fields, current, onApply }: {
+export function PanelImportButton({ target, fields, current, onApply, others = [], onApplyOthers }: {
   target: PanelImportTarget; fields: FormField[]; current?: Rec; onApply: (rows: Rec[]) => void;
+  /** Andre vedlegg som kan fylles samtidig; de lagres med en gang. */
+  others?: OtherForm[]; onApplyOthers?: (items: { id: string; data: FormData; count: number; title: string }[]) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [alsoIds, setAlsoIds] = useState<string[]>([]);
+  // Hvor mange rader/felt filen gir for hvert av de andre vedleggene (0 = ikke aktuelt)
+  const otherCounts = preview ? others.map((o) => ({ o, n: importRows(o.target, preview.result, o.fields, o.data.values).filter((r) => r.__on).length })).filter((x) => x.n > 0) : [];
 
   async function read(file: File | null) {
     if (!file) return;
@@ -51,17 +42,8 @@ export function PanelImportButton({ target, fields, current, onApply }: {
     try {
       const [{ parsePanelFile }, { browserPanelDeps }] = await Promise.all([import('../lib/panelImport'), import('../lib/panelImport/browserDeps')]);
       const result = await parsePanelFile(file.name, new Uint8Array(await file.arrayBuffer()), browserPanelDeps);
-      let rows: Preview['rows'];
-      if (target === 'detectors') rows = result.detectors.map((d) => ({ ...d, __on: '1' }));
-      else if (target === 'controls') rows = result.controls.map((c) => ({ ...c, __on: '1' }));
-      else {
-        rows = PANEL_KEYS.filter((p) => fields.some((f) => f.key === p.key)).map((p) => {
-          const v = p.from(result) ?? '';
-          const cur = current?.[p.key] ?? '';
-          const on = v !== '' && v !== cur && (p.replace || cur === '');
-          return { key: p.key, value: v, __on: on ? '1' : '' };
-        });
-      }
+      const rows = importRows(target, result, fields, current);
+      setAlsoIds(others.filter((o) => importRows(o.target, result, o.fields, o.data.values).some((r) => r.__on)).map((o) => o.id));
       setPreview({ result, rows });
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
@@ -141,14 +123,36 @@ export function PanelImportButton({ target, fields, current, onApply }: {
               </ScrollArea.Autosize>
             )}
 
+            {otherCounts.length > 0 && (
+              <Alert color="blue" variant="light" p="sm" title="Fyll også inn i de andre vedleggene på kontrollen">
+                <Stack gap={4}>
+                  {otherCounts.map(({ o, n }) => (
+                    <Checkbox key={o.id} checked={alsoIds.includes(o.id)} label={`${o.title} (${n} ${TARGET_NOUN[o.target]})`}
+                      onChange={(e) => { const on = e.currentTarget.checked; setAlsoIds((cur) => (on ? [...cur, o.id] : cur.filter((x) => x !== o.id))); }} />
+                  ))}
+                  <Text size="xs" c="dimmed">Disse lagres med en gang. Endringene du gjør i tabellen over, gjelder bare dette vedlegget og vedlegg av samme slag.</Text>
+                </Stack>
+              </Alert>
+            )}
+
             <Group justify="space-between">
               <Text size="sm" c="dimmed">{chosen.length} av {preview.rows.length} valgt</Text>
               <Group gap="xs">
                 <Button variant="default" onClick={() => setPreview(null)}>Avbryt</Button>
-                <Button disabled={!chosen.length} onClick={() => {
-                  onApply(chosen.map(({ __on: _, ...rest }) => rest));
+                <Button disabled={!chosen.length && !alsoIds.length} loading={busy} onClick={async () => {
+                  const mine = chosen.map(({ __on: _, ...rest }) => rest);
+                  const extra = otherCounts.filter(({ o }) => alsoIds.includes(o.id)).map(({ o }) => {
+                    const rows = o.target === target && target !== 'panel' ? mine
+                      : importRows(o.target, preview.result, o.fields, o.data.values).filter((r) => r.__on).map(({ __on: _, ...rest }) => rest);
+                    return { id: o.id, title: o.title, count: rows.length, data: applyImport(o.target, o.data, rows) };
+                  });
+                  if (extra.length && onApplyOthers) {
+                    setBusy(true);
+                    try { await onApplyOthers(extra); } catch (e) { notifyError(e); return; } finally { setBusy(false); }
+                  }
+                  if (mine.length) onApply(mine);
                   setPreview(null);
-                }}>Fyll inn{chosen.length ? ` (${chosen.length})` : ''}</Button>
+                }}>Fyll inn{chosen.length ? ` (${chosen.length})` : ''}{alsoIds.length ? ` + ${alsoIds.length} vedlegg` : ''}</Button>
               </Group>
             </Group>
           </Stack>
