@@ -1,5 +1,6 @@
 -- =============================================================================
--- 41: «Periodisk kontroll – brannalarmanlegg» bygges fra sjekkpunktbanken.
+-- 41: Malene bygges fra sjekkpunktbanken: «Periodisk kontroll – brannalarmanlegg» og nødlys
+--     (delt i «… (sentralisert)» og «… (desentralisert)», nye bankpunkter NL-28 – NL-30).
 --  * checklist_items.bank_item_id: malpunktet kommer fra banken (kode, hake i «Legg til sjekkpunkt»).
 --  * Nye bankpunkter (brannalarm) for det startmalen hadde og banken manglet, pluss noen
 --    vanlige kontrollpunkter: BA-17 – BA-33. Egen tekst, status «kandidat» (til godkjenning).
@@ -90,7 +91,34 @@ end;
 $$;
 revoke execute on function public.seed_brannalarm_bank_41(uuid) from public, anon, authenticated;
 
-/** Bygger «Periodisk kontroll – brannalarmanlegg» fra banken. Startmalens punkter erstattes; egne punkter beholdes. */
+-- Fyller en mal fra banken: p_old = startmalens punkter som fjernes, p_items = [[rekkefølge, gruppe, kode], …].
+-- Egne punkter i malen beholdes (sist). Hoppes over hvis malen allerede har bankpunkter.
+create or replace function public.ik_template_from_bank_41(p_tpl uuid, p_old text[], p_items jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_org uuid;
+begin
+  select org_id into v_org from public.checklist_templates where id = p_tpl;
+  if exists (select 1 from public.checklist_items i where i.template_id = p_tpl and i.bank_item_id is not null and i.deleted_at is null) then
+    return;
+  end if;
+  update public.checklist_items set deleted_at = now(), updated_at = now(), client_updated_at = clock_timestamp()
+   where template_id = p_tpl and deleted_at is null and text = any(p_old);
+  update public.checklist_items set sort_order = 2000 + sort_order, updated_at = now(), client_updated_at = clock_timestamp()
+   where template_id = p_tpl and deleted_at is null and sort_order < 2000;
+  insert into public.checklist_items (org_id, template_id, sort_order, section, text, regulation_ref, guidance,
+    default_deviation_title, default_deviation_action, default_severity, measurement_type, measurement_unit, limit_min, limit_max, bank_item_id)
+  select v_org, p_tpl, (x->>0)::int * 10, x->>1, b.text, b.regulation_ref,
+         nullif(concat_ws(E'\n', 'Gjelder: ' || b.applies_when, b.guidance, 'Vurderes mot: ' || b.criterion), ''),
+         b.default_deviation_title, b.default_deviation_action, b.default_severity, b.measurement_type, b.measurement_unit, b.limit_min, b.limit_max, b.id
+  from jsonb_array_elements(p_items) x
+  join public.checkpoint_bank b on b.org_id = v_org and b.code = x->>2 and b.deleted_at is null and b.status <> 'utgatt';
+  update public.checklist_templates set updated_at = now(), client_updated_at = clock_timestamp() where id = p_tpl;
+end;
+$$;
+revoke execute on function public.ik_template_from_bank_41(uuid, text[], jsonb) from public, anon, authenticated;
+
+/** Bygger «Periodisk kontroll – brannalarmanlegg» fra banken. */
 create or replace function public.rebuild_brannalarm_template_41(p_org uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare
@@ -98,11 +126,8 @@ declare
 begin
   for t in select id from public.checklist_templates
             where org_id = p_org and name = 'Periodisk kontroll – brannalarmanlegg' and deleted_at is null
-              and not exists (select 1 from public.checklist_items i where i.template_id = checklist_templates.id and i.bank_item_id is not null and i.deleted_at is null)
   loop
-    -- Startmalens punkter (slik de står etter migrasjon 37) fjernes
-    update public.checklist_items set deleted_at = now(), updated_at = now(), client_updated_at = clock_timestamp()
-     where template_id = t.id and deleted_at is null and text in (
+    perform public.ik_template_from_bank_41(t.id, array[
        'Er brannalarmsentralen uten feil eller utkoblinger, og er hendelsesloggen gjennomgått?',
        'Er kontrolljournal/driftsjournal ført og tilgjengelig?',
        'Er orienteringsplaner/branntegninger ved sentralen oppdatert?',
@@ -113,48 +138,102 @@ begin
        'Er overføring til alarmmottak/110-sentral testet og bekreftet?',
        'Fungerer styringene ved alarm (branndører, ventilasjon, heis, adgang)?',
        'Er spenning og alder på batteri/nødstrøm i orden?',
-       'Nettspenning', 'Batterispenning', 'Ladespenning', 'Strømtrekk');
-
-    -- Egne punkter dere har lagt til, flyttes bak de nye
-    update public.checklist_items set sort_order = 2000 + sort_order, updated_at = now(), client_updated_at = clock_timestamp()
-     where template_id = t.id and deleted_at is null and sort_order < 2000;
-
-    insert into public.checklist_items (org_id, template_id, sort_order, section, text, regulation_ref, guidance,
-      default_deviation_title, default_deviation_action, default_severity, measurement_type, measurement_unit, limit_min, limit_max, bank_item_id)
-    select p_org, t.id, v.ord * 10, v.section, b.text, b.regulation_ref,
-           nullif(concat_ws(E'\n', 'Gjelder: ' || b.applies_when, b.guidance, 'Vurderes mot: ' || b.criterion), ''),
-           b.default_deviation_title, b.default_deviation_action, b.default_severity, b.measurement_type, b.measurement_unit, b.limit_min, b.limit_max, b.id
-    from (values
-      (1, 'Oppstart', 'FE-01'), (2, 'Oppstart', 'FE-02'), (3, 'Oppstart', 'FE-03'), (4, 'Oppstart', 'FE-04'),
-      (5, 'Oppstart', 'FE-05'), (6, 'Oppstart', 'FE-06'), (7, 'Oppstart', 'FE-11'),
-      (10, 'Dokumentasjon', 'BA-28'), (11, 'Dokumentasjon', 'BA-13'),
-      (20, 'Sentral', 'BA-24'), (21, 'Sentral', 'BA-15'), (22, 'Sentral', 'BA-01'), (23, 'Sentral', 'BA-16'),
-      (24, 'Sentral', 'BA-25'), (25, 'Sentral', 'BA-26'), (26, 'Sentral', 'BA-27'), (27, 'Sentral', 'BA-02'), (28, 'Sentral', 'BA-14'),
-      (30, 'Overføring', 'BA-05'), (31, 'Overføring', 'BA-04'),
-      (35, 'Sprinkler', 'BA-10'), (36, 'Sprinkler', 'BA-11'),
-      (40, 'Detektorer og meldere', 'BA-17'), (41, 'Detektorer og meldere', 'BA-18'), (42, 'Detektorer og meldere', 'BA-19'), (43, 'Detektorer og meldere', 'BA-20'),
-      (50, 'Alarmorganer', 'BA-21'), (51, 'Alarmorganer', 'BA-22'), (52, 'Alarmorganer', 'BA-23'),
-      (60, 'Styringer', 'BS-13'), (61, 'Styringer', 'BS-14'),
-      (70, 'Nødstrøm', 'BA-29'),
-      (90, 'Målinger', 'BA-30'), (91, 'Målinger', 'BA-31'), (92, 'Målinger', 'BA-32'), (93, 'Målinger', 'BA-33'),
-      (150, 'Avslutning', 'FE-07'), (151, 'Avslutning', 'FE-08'), (152, 'Avslutning', 'FE-09'),
-      (153, 'Avslutning', 'FE-10'), (154, 'Avslutning', 'FE-12'), (155, 'Avslutning', 'FE-13')
-    ) as v(ord, section, code)
-    join public.checkpoint_bank b on b.org_id = p_org and b.code = v.code and b.deleted_at is null and b.status <> 'utgatt';
-
-    update public.checklist_templates set updated_at = now(), client_updated_at = clock_timestamp() where id = t.id;
+       'Nettspenning', 'Batterispenning', 'Ladespenning', 'Strømtrekk'],
+      '[[1,"Oppstart","FE-01"],[2,"Oppstart","FE-02"],[3,"Oppstart","FE-03"],[4,"Oppstart","FE-04"],[5,"Oppstart","FE-05"],[6,"Oppstart","FE-06"],[7,"Oppstart","FE-11"],
+        [10,"Dokumentasjon","BA-28"],[11,"Dokumentasjon","BA-13"],
+        [20,"Sentral","BA-24"],[21,"Sentral","BA-15"],[22,"Sentral","BA-01"],[23,"Sentral","BA-16"],[24,"Sentral","BA-25"],[25,"Sentral","BA-26"],[26,"Sentral","BA-27"],[27,"Sentral","BA-02"],[28,"Sentral","BA-14"],
+        [30,"Overføring","BA-05"],[31,"Overføring","BA-04"],
+        [35,"Sprinkler","BA-10"],[36,"Sprinkler","BA-11"],
+        [40,"Detektorer og meldere","BA-17"],[41,"Detektorer og meldere","BA-18"],[42,"Detektorer og meldere","BA-19"],[43,"Detektorer og meldere","BA-20"],
+        [50,"Alarmorganer","BA-21"],[51,"Alarmorganer","BA-22"],[52,"Alarmorganer","BA-23"],
+        [60,"Styringer","BS-13"],[61,"Styringer","BS-14"],
+        [70,"Nødstrøm","BA-29"],
+        [90,"Målinger","BA-30"],[91,"Målinger","BA-31"],[92,"Målinger","BA-32"],[93,"Målinger","BA-33"],
+        [150,"Avslutning","FE-07"],[151,"Avslutning","FE-08"],[152,"Avslutning","FE-09"],[153,"Avslutning","FE-10"],[154,"Avslutning","FE-12"],[155,"Avslutning","FE-13"]]'::jsonb);
   end loop;
 end;
 $$;
 revoke execute on function public.rebuild_brannalarm_template_41(uuid) from public, anon, authenticated;
 
+-- -----------------------------------------------------------------------------
+-- Nødlys: to maler – desentralisert (armaturer med eget batteri, selvtest) og sentralisert
+-- (sentralt batterisystem / nødlyssentral). Dagens mal blir «(desentralisert)», og
+-- «(sentralisert)» lages som kopi av den. Bare sentralisert har sentralpunktene.
+-- -----------------------------------------------------------------------------
+create or replace function public.seed_nodlys_bank_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.checkpoint_bank (org_id, code, fag, area, sort_order, text, applies_when, guidance, criterion, regulation_ref,
+    default_deviation_title, default_deviation_action, default_severity, measurement_type, keywords, origin, source, status)
+  select p_org, v.code, 'nodlys', v.area, v.ord, v.text, v.applies, v.guidance, null, 'NS-EN 50172',
+         v.dev, v.act, v.sev, 'none', v.kw, 'N', 'Avitell – startmal nødlys (omskrevet)', 'kandidat'
+  from (values
+    ('NL-28', 'Visuell kontroll', 2800, 'Er armaturene merket med nummer som i nødlyslisten?', null::text, null::text,
+     'Armaturer mangler nummer', 'Merke armaturene som i nødlyslisten', 1::smallint, 'nummer merking armaturliste'),
+    ('NL-29', 'Sentral', 2810, 'Er nødlyssentralen uten alarmer og feil?', 'Sentralisert nødlysanlegg (sentralt batterisystem)', 'Gå gjennom status og hendelseslogg på sentralen.',
+     'Alarm eller feil på nødlyssentralen', 'Feilsøke og utbedre', 2::smallint, 'nødlyssentral sentral batterisystem alarm feil'),
+    ('NL-30', 'Sentral', 2820, 'Er batteriene i nødlyssentralen innenfor levetiden og merket med dato?', 'Sentralisert nødlysanlegg (sentralt batterisystem)', 'Les dato på batteriene.',
+     'Batteriene i nødlyssentralen er for gamle eller umerket', 'Skifte batterier', 2::smallint, 'batteri alder levetid dato sentral')
+  ) as v(code, area, ord, text, applies, guidance, dev, act, sev, kw)
+  where not exists (select 1 from public.checkpoint_bank b where b.org_id = p_org and b.code = v.code and b.deleted_at is null);
+end;
+$$;
+revoke execute on function public.seed_nodlys_bank_41(uuid) from public, anon, authenticated;
+
+create or replace function public.rebuild_nodlys_templates_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  t record;
+  v_sent uuid;
+  v_old text[] := array[
+    'Er nødlysliste og logg for funksjonstester oppdatert?',
+    'Virker alle armaturer ved funksjonstest?',
+    'Oppnår armaturene full brenntid ved fullvarighetstest?',
+    'Har nødlysarmaturene selvtestfunksjon, og er alle signaler OK?',
+    'Er signaldioden for batterifeil OK?',
+    'Er ledelysene synlige og riktig plassert, og viser de riktig retning?',
+    'Er belysningsstyrken på senterlinjen i rømningsvei tilstrekkelig?',
+    'Er armaturene hele, rene og merket med nummer?',
+    'Er sentralt batterisystem/nødlyssentral uten alarmer, og er batteridatoen kontrollert?'];
+  v_common jsonb := '[[1,"Oppstart","FE-01"],[2,"Oppstart","FE-02"],[3,"Oppstart","FE-03"],[4,"Oppstart","FE-04"],[5,"Oppstart","FE-05"],[6,"Oppstart","FE-06"],[7,"Oppstart","FE-11"],
+    [10,"Dokumentasjon","NL-01"],[11,"Dokumentasjon","NL-02"],[12,"Dokumentasjon","NL-03"],[13,"Dokumentasjon","NL-04"],
+    [20,"Visuell kontroll","NL-05"],[21,"Visuell kontroll","NL-20"],[22,"Visuell kontroll","NL-06"],[23,"Visuell kontroll","NL-28"],[24,"Visuell kontroll","NL-24"],
+    [25,"Visuell kontroll","NL-07"],[26,"Visuell kontroll","NL-16"],[27,"Visuell kontroll","NL-19"],[28,"Visuell kontroll","NL-25"],
+    [40,"Funksjon","NL-09"],[41,"Funksjon","NL-10"],[42,"Funksjon","NL-11"],[43,"Funksjon","NL-12"],[44,"Funksjon","NL-13"],[45,"Funksjon","NL-14"],[46,"Funksjon","NL-22"],
+    [150,"Avslutning","FE-07"],[151,"Avslutning","FE-08"],[152,"Avslutning","FE-09"],[153,"Avslutning","FE-10"],[154,"Avslutning","FE-12"],[155,"Avslutning","FE-13"]]'::jsonb;
+begin
+  for t in select * from public.checklist_templates
+            where org_id = p_org and name = 'Periodisk kontroll – nødlys' and discipline = 'nodlys' and deleted_at is null
+  loop
+    -- Sentralisert: kopi av malen (uten punkter)
+    if not exists (select 1 from public.checklist_templates where org_id = p_org and name = 'Periodisk kontroll – nødlys (sentralisert)' and deleted_at is null) then
+      insert into public.checklist_templates (org_id, discipline, name, description, is_active)
+      values (p_org, 'nodlys', 'Periodisk kontroll – nødlys (sentralisert)',
+              coalesce(t.description || E'\n', '') || 'Sentralisert anlegg: sentralt batterisystem / nødlyssentral.', t.is_active)
+      returning id into v_sent;
+      perform public.ik_template_from_bank_41(v_sent, v_old,
+        v_common || '[[60,"Sentral","NL-29"],[61,"Sentral","NL-30"],[62,"Sentral","NL-15"],[63,"Sentral","NL-23"]]'::jsonb);
+    end if;
+    -- Desentralisert: dagens mal, med selvtest
+    update public.checklist_templates set name = 'Periodisk kontroll – nødlys (desentralisert)', updated_at = now(), client_updated_at = clock_timestamp()
+     where id = t.id;
+    perform public.ik_template_from_bank_41(t.id, v_old,
+      v_common || '[[50,"Selvtest","NL-26"],[51,"Selvtest","NL-27"]]'::jsonb);
+  end loop;
+end;
+$$;
+revoke execute on function public.rebuild_nodlys_templates_41(uuid) from public, anon, authenticated;
+
 select public.seed_brannalarm_bank_41(id) from public.organizations;
 select public.rebuild_brannalarm_template_41(id) from public.organizations;
+select public.seed_nodlys_bank_41(id) from public.organizations;
+select public.rebuild_nodlys_templates_41(id) from public.organizations;
 
 create or replace function public.ik_seed_brannalarm_bank_41_new_org()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   perform public.seed_brannalarm_bank_41(new.id);
+  perform public.seed_nodlys_bank_41(new.id);
   return null;
 end;
 $$;

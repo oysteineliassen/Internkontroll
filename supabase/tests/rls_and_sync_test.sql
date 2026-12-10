@@ -432,14 +432,14 @@ select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
 -- ---------------------------------------------------------------- sjekkpunktbank
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 238, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm (41)');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 241, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys (41)');
 select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 238, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 241, 'sjekkpunktbank: ikke dobbelt');
 select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
 reset role;
 set role authenticated;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
-select pg_temp.assert((select count(*) from public.checkpoint_bank) = 238, 'tekniker ser egen orgs sjekkpunktbank');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 241, 'tekniker ser egen orgs sjekkpunktbank');
 insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
 values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
@@ -965,3 +965,19 @@ select pg_temp.assert((select count(*) from public.checklist_items i join public
 select public.rebuild_brannalarm_template_41(id) from public.organizations;
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
   where t.name = 'Periodisk kontroll – brannalarmanlegg' and t.org_id = '00000000-0000-4000-8000-000000000001' and i.deleted_at is null and i.text = 'Nettspenning') = 1, '41: ombygging er idempotent');
+select public.seed_nodlys_bank_41(id) from public.organizations;
+select public.rebuild_nodlys_templates_41(id) from public.organizations;
+select pg_temp.assert((select count(*) from public.checklist_templates where org_id = '00000000-0000-4000-8000-000000000001' and deleted_at is null
+  and name in ('Periodisk kontroll – nødlys (sentralisert)', 'Periodisk kontroll – nødlys (desentralisert)')) = 2, '41: to nødlysmaler');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id join public.checkpoint_bank b on b.id = i.bank_item_id
+  where t.name = 'Periodisk kontroll – nødlys (sentralisert)' and i.deleted_at is null and b.code in ('NL-29', 'NL-30', 'NL-15', 'NL-23')) = 4
+  and (select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id join public.checkpoint_bank b on b.id = i.bank_item_id
+  where t.name = 'Periodisk kontroll – nødlys (sentralisert)' and i.deleted_at is null and b.code in ('NL-26', 'NL-27')) = 0, '41: sentralisert har sentralpunkter, ikke selvtest');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id join public.checkpoint_bank b on b.id = i.bank_item_id
+  where t.name = 'Periodisk kontroll – nødlys (desentralisert)' and i.deleted_at is null and b.code in ('NL-26', 'NL-27')) = 2
+  and (select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id join public.checkpoint_bank b on b.id = i.bank_item_id
+  where t.name = 'Periodisk kontroll – nødlys (desentralisert)' and i.deleted_at is null and b.code in ('NL-29', 'NL-30', 'NL-15', 'NL-23')) = 0, '41: desentralisert har selvtest, ikke sentralpunkter');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name like 'Periodisk kontroll – nødlys (%' and i.deleted_at is null and i.bank_item_id is null) = 0, '41: nødlysmalene består av bankpunkter');
+select public.rebuild_nodlys_templates_41(id) from public.organizations;
+select pg_temp.assert((select count(*) from public.checklist_templates where name like 'Periodisk kontroll – nødlys%' and deleted_at is null and org_id = '00000000-0000-4000-8000-000000000001') = 2, '41: nødlys idempotent');
