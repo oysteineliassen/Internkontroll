@@ -324,6 +324,52 @@ end;
 $$;
 revoke execute on function public.rebuild_innbrudd_template_41(uuid) from public, anon, authenticated;
 
+-- -----------------------------------------------------------------------------
+-- Adgangskontroll: «Periodisk kontroll – adgangskontroll». Nye bankpunkter AD-13–AD-15.
+-- -----------------------------------------------------------------------------
+create or replace function public.seed_adgang_bank_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.checkpoint_bank (org_id, code, fag, area, sort_order, text,
+    default_deviation_title, default_deviation_action, default_severity, measurement_type, keywords, origin, source, status)
+  select p_org, v.code, 'adgang', 'Adgangskontroll', v.ord, v.text, v.dev, v.act, v.sev, 'none', v.kw, 'N', 'Avitell – startmal adgangskontroll (omskrevet)', 'kandidat'
+  from (values
+    ('AD-13', 1660, 'Låses dører i rømningsvei opp ved brannalarm?', 'Dør i rømningsvei låses ikke opp ved brannalarm', 'Utbedre styring fra brannalarm', 1::smallint, 'rømning brannalarm opplåsing styring'),
+    ('AD-14', 1670, 'Er brukerliste og tilgangsnivåer gjennomgått med kunden, og er sluttede brukere fjernet?', 'Brukerlisten er ikke oppdatert', 'Gjennomgå brukere med kunden og fjern sluttede', 2::smallint, 'brukere tilgangsnivå brukerliste kort'),
+    ('AD-15', 1680, 'Går klokken i systemet riktig (synkronisert)?', 'Feil klokke i systemet', 'Still/synkroniser klokken', 3::smallint, 'klokke tid synkronisering')
+  ) as v(code, ord, text, dev, act, sev, kw)
+  where not exists (select 1 from public.checkpoint_bank b where b.org_id = p_org and b.code = v.code and b.deleted_at is null);
+end;
+$$;
+revoke execute on function public.seed_adgang_bank_41(uuid) from public, anon, authenticated;
+
+create or replace function public.rebuild_adgang_template_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  t record;
+begin
+  for t in select id from public.checklist_templates
+            where org_id = p_org and name = 'Periodisk kontroll – adgangskontroll' and deleted_at is null
+  loop
+    perform public.ik_template_from_bank_41(t.id, array[
+      'Fungerer kortlesere/kodelesere på alle dører?',
+      'Lukker og låser elektrisk lås/sluttstykke og dørlukker døren?',
+      'Åpner dører i rømningsvei ved brannalarm og strømbrudd?',
+      'Er nødstrøm/UPS for sentral og låser i orden?',
+      'Er brukerliste og tilgangsnivåer gjennomgått med kunden?',
+      'Fungerer hendelsesloggen, og er klokken synkronisert?'],
+      '[[1,"Oppstart","FE-01"],[2,"Oppstart","FE-02"],[3,"Oppstart","FE-03"],[4,"Oppstart","FE-04"],[5,"Oppstart","FE-05"],[6,"Oppstart","FE-06"],[7,"Oppstart","FE-11"],
+        [10,"Dokumentasjon","AD-11"],
+        [20,"Dører","AD-01"],[21,"Dører","AD-02"],[22,"Dører","AD-10"],[23,"Dører","AD-03"],
+        [30,"Rømning","AD-13"],[31,"Rømning","AD-07"],
+        [40,"System","AD-04"],[41,"System","AD-15"],[42,"System","AD-14"],[43,"System","AD-06"],[44,"System","AD-12"],
+        [50,"Nødstrøm","AD-05"],
+        [150,"Avslutning","FE-07"],[151,"Avslutning","FE-08"],[152,"Avslutning","FE-09"],[153,"Avslutning","FE-10"],[154,"Avslutning","FE-12"],[155,"Avslutning","FE-13"]]'::jsonb);
+  end loop;
+end;
+$$;
+revoke execute on function public.rebuild_adgang_template_41(uuid) from public, anon, authenticated;
+
 select public.seed_brannalarm_bank_41(id) from public.organizations;
 select public.rebuild_brannalarm_template_41(id) from public.organizations;
 select public.seed_nodlys_bank_41(id) from public.organizations;
@@ -332,6 +378,8 @@ select public.seed_elektro_bank_41(id) from public.organizations;
 select public.rebuild_elektro_template_41(id) from public.organizations;
 select public.seed_innbrudd_bank_41(id) from public.organizations;
 select public.rebuild_innbrudd_template_41(id) from public.organizations;
+select public.seed_adgang_bank_41(id) from public.organizations;
+select public.rebuild_adgang_template_41(id) from public.organizations;
 
 create or replace function public.ik_seed_brannalarm_bank_41_new_org()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -340,6 +388,7 @@ begin
   perform public.seed_nodlys_bank_41(new.id);
   perform public.seed_elektro_bank_41(new.id);
   perform public.seed_innbrudd_bank_41(new.id);
+  perform public.seed_adgang_bank_41(new.id);
   return null;
 end;
 $$;
