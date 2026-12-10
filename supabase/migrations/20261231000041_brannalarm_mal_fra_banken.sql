@@ -1,6 +1,7 @@
 -- =============================================================================
 -- 41: Malene bygges fra sjekkpunktbanken: «Periodisk kontroll – brannalarmanlegg» og nødlys
---     (delt i «… (sentralisert)» og «… (desentralisert)», nye bankpunkter NL-28 – NL-30).
+--     (delt i «… (sentralisert)» og «… (desentralisert)», nye bankpunkter NL-28 – NL-30)
+--     og «Periodisk kontroll – elektrisk anlegg» (nye bankpunkter EL-43, EL-44).
 --  * checklist_items.bank_item_id: malpunktet kommer fra banken (kode, hake i «Legg til sjekkpunkt»).
 --  * Nye bankpunkter (brannalarm) for det startmalen hadde og banken manglet, pluss noen
 --    vanlige kontrollpunkter: BA-17 – BA-33. Egen tekst, status «kandidat» (til godkjenning).
@@ -224,16 +225,69 @@ end;
 $$;
 revoke execute on function public.rebuild_nodlys_templates_41(uuid) from public, anon, authenticated;
 
+-- -----------------------------------------------------------------------------
+-- Elektro: «Periodisk kontroll – elektrisk anlegg». Nye bankpunkter EL-43, EL-44.
+-- Bolig/hotellrom, elektrokjele, snøsmelting og nødstopp holdes utenfor (legges til ved behov).
+-- -----------------------------------------------------------------------------
+create or replace function public.seed_elektro_bank_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.checkpoint_bank (org_id, code, fag, area, sort_order, text, regulation_ref,
+    default_deviation_title, default_deviation_action, default_severity, measurement_type, keywords, origin, source, status)
+  select p_org, v.code, 'elektro', v.area, v.ord, v.text, 'FEL / NEK 400', v.dev, v.act, v.sev, 'none', v.kw, 'N', 'Avitell – startmal elektro (omskrevet)', 'kandidat'
+  from (values
+    ('EL-43', 'Dokumentasjon', 4300, 'Foreligger risikovurdering for el-anlegget?', 'Risikovurdering for el-anlegget mangler', 'Eier må få utarbeidet risikovurdering', 2::smallint, 'risikovurdering dokumentasjon fel'),
+    ('EL-44', 'Drift', 4310, 'Har eier rutiner for drift og vedlikehold av el-anlegget?', 'Rutiner for drift og vedlikehold mangler', 'Eier må etablere rutiner (internkontroll)', 2::smallint, 'internkontroll drift vedlikehold rutiner eier')
+  ) as v(code, area, ord, text, dev, act, sev, kw)
+  where not exists (select 1 from public.checkpoint_bank b where b.org_id = p_org and b.code = v.code and b.deleted_at is null);
+end;
+$$;
+revoke execute on function public.seed_elektro_bank_41(uuid) from public, anon, authenticated;
+
+create or replace function public.rebuild_elektro_template_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  t record;
+begin
+  for t in select id from public.checklist_templates
+            where org_id = p_org and name = 'Periodisk kontroll – elektrisk anlegg' and deleted_at is null
+  loop
+    perform public.ik_template_from_bank_41(t.id, array[
+      'Foreligger dokumentasjon av anlegget (samsvarserklæring, risikovurdering, kursfortegnelse)?',
+      'Er kursfortegnelsen oppdatert og i samsvar med anlegget?',
+      'Er tilstand, merking og berøringsbeskyttelse (dekklokk/blindlokk) i fordelingstavlen i orden?',
+      'Er vern og ledertverrsnitt riktig dimensjonert (overbelastning/kortslutning)?',
+      'Er anlegget uten tegn til varmgang, misfarging eller løse forbindelser?',
+      'Løser jordfeilbryteren ut innen kravet ved IΔn?',
+      'Er isolasjonsresistansen på hovedkurs tilfredsstillende?',
+      'Har beskyttelsesleder og utjevningsforbindelser kontinuitet?',
+      'Er stikkontakter, brytere, armaturer og kabler uten synlige skader?',
+      'Har eier rutiner for drift og vedlikehold av el-anlegget (internkontroll)?'],
+      '[[1,"Oppstart","FE-01"],[2,"Oppstart","FE-02"],[3,"Oppstart","FE-03"],[4,"Oppstart","FE-04"],[5,"Oppstart","FE-05"],[6,"Oppstart","FE-06"],[7,"Oppstart","FE-11"],
+        [10,"Dokumentasjon","EL-01"],[11,"Dokumentasjon","EL-02"],[12,"Dokumentasjon","EL-43"],[13,"Dokumentasjon","EL-03"],
+        [20,"Fordelinger","EL-34"],[21,"Fordelinger","EL-04"],[22,"Fordelinger","EL-30"],[23,"Fordelinger","EL-05"],[24,"Fordelinger","EL-06"],[25,"Fordelinger","EL-07"],[26,"Fordelinger","EL-31"],[27,"Fordelinger","EL-32"],
+        [40,"Installasjon","EL-08"],[41,"Installasjon","EL-09"],[42,"Installasjon","EL-33"],[43,"Installasjon","EL-10"],[44,"Installasjon","EL-11"],[45,"Installasjon","EL-12"],[46,"Installasjon","EL-35"],[47,"Installasjon","EL-36"],
+        [60,"Måling og vern","EL-13"],[61,"Måling og vern","EL-14"],[62,"Måling og vern","EL-15"],[63,"Måling og vern","EL-37"],[64,"Måling og vern","EL-16"],[65,"Måling og vern","EL-38"],[66,"Måling og vern","EL-17"],
+        [80,"Drift","EL-44"],
+        [150,"Avslutning","FE-07"],[151,"Avslutning","FE-08"],[152,"Avslutning","FE-09"],[153,"Avslutning","FE-10"],[154,"Avslutning","FE-12"],[155,"Avslutning","FE-13"]]'::jsonb);
+  end loop;
+end;
+$$;
+revoke execute on function public.rebuild_elektro_template_41(uuid) from public, anon, authenticated;
+
 select public.seed_brannalarm_bank_41(id) from public.organizations;
 select public.rebuild_brannalarm_template_41(id) from public.organizations;
 select public.seed_nodlys_bank_41(id) from public.organizations;
 select public.rebuild_nodlys_templates_41(id) from public.organizations;
+select public.seed_elektro_bank_41(id) from public.organizations;
+select public.rebuild_elektro_template_41(id) from public.organizations;
 
 create or replace function public.ik_seed_brannalarm_bank_41_new_org()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   perform public.seed_brannalarm_bank_41(new.id);
   perform public.seed_nodlys_bank_41(new.id);
+  perform public.seed_elektro_bank_41(new.id);
   return null;
 end;
 $$;
