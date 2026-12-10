@@ -432,14 +432,14 @@ select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
 -- ---------------------------------------------------------------- sjekkpunktbank
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 243, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro (41)');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 246, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro + 3 innbrudd (41)');
 select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 243, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 246, 'sjekkpunktbank: ikke dobbelt');
 select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
 reset role;
 set role authenticated;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
-select pg_temp.assert((select count(*) from public.checkpoint_bank) = 243, 'tekniker ser egen orgs sjekkpunktbank');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 246, 'tekniker ser egen orgs sjekkpunktbank');
 insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
 values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
@@ -987,3 +987,9 @@ select pg_temp.assert((select count(*) from public.checklist_items i join public
   where t.name = 'Periodisk kontroll – elektrisk anlegg' and t.org_id = '00000000-0000-4000-8000-000000000001' and i.deleted_at is null and i.bank_item_id is not null) = 41
   and (select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
   where t.name = 'Periodisk kontroll – elektrisk anlegg' and i.deleted_at is null and i.bank_item_id is null) = 0, '41: elektromalen har 41 bankpunkter');
+select public.seed_innbrudd_bank_41(id) from public.organizations;
+select public.rebuild_innbrudd_template_41(id) from public.organizations;
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name = 'Periodisk kontroll – innbruddsalarm' and t.org_id = '00000000-0000-4000-8000-000000000001' and i.deleted_at is null and i.bank_item_id is not null) = 26
+  and (select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+  where t.name = 'Periodisk kontroll – innbruddsalarm' and i.deleted_at is null and i.bank_item_id is null) = 0, '41: innbruddsmalen har 26 bankpunkter');
