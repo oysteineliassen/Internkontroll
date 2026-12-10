@@ -370,6 +370,50 @@ end;
 $$;
 revoke execute on function public.rebuild_adgang_template_41(uuid) from public, anon, authenticated;
 
+-- -----------------------------------------------------------------------------
+-- Termografering: «Termografering – elektrisk anlegg». Nye bankpunkter TG-07–TG-09.
+-- -----------------------------------------------------------------------------
+create or replace function public.seed_termografi_bank_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.checkpoint_bank (org_id, code, fag, area, sort_order, text, regulation_ref,
+    default_deviation_title, default_deviation_action, default_severity, measurement_type, measurement_unit, keywords, origin, source, status)
+  select p_org, v.code, 'termografi', 'Termografering', v.ord, v.text, 'NEK 405-1', v.dev, v.act, v.sev, v.mt, v.unit, v.kw, 'N', 'Avitell – startmal termografering (omskrevet)', 'kandidat'
+  from (values
+    ('TG-07', 620, 'Er omgivelsestemperaturen registrert?', 'Omgivelsestemperatur mangler', 'Registrer omgivelsestemperatur', 3::smallint, 'number', '°C', 'omgivelsestemperatur temperatur'),
+    ('TG-08', 630, 'Er kamerainnstillingene (emissivitet, reflektert temperatur) dokumentert?', 'Kamerainnstillinger mangler', 'Dokumenter kamerainnstillinger', 3::smallint, 'text', null, 'emissivitet kamera reflektert temperatur'),
+    ('TG-09', 640, 'Er alle tavler i avtalt omfang termografert?', 'Ikke alle tavler i omfanget er termografert', 'Termografer gjenstående tavler', 2::smallint, 'none', null, 'omfang tavler fordelinger')
+  ) as v(code, ord, text, dev, act, sev, mt, unit, kw)
+  where not exists (select 1 from public.checkpoint_bank b where b.org_id = p_org and b.code = v.code and b.deleted_at is null);
+end;
+$$;
+revoke execute on function public.seed_termografi_bank_41(uuid) from public, anon, authenticated;
+
+create or replace function public.rebuild_termografi_template_41(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  t record;
+begin
+  for t in select id from public.checklist_templates
+            where org_id = p_org and name = 'Termografering – elektrisk anlegg' and deleted_at is null
+  loop
+    perform public.ik_template_from_bank_41(t.id, array[
+      'Var belastningen på anlegget tilstrekkelig under målingen?',
+      'Er omgivelsestemperaturen registrert?',
+      'Er emissivitet og kamerainnstillinger dokumentert?',
+      'Er alle fordelinger, vern og koblingspunkter termografert?',
+      'Er største temperaturdifferanse (ΔT) innenfor akseptabelt nivå?',
+      'Er hvert funn dokumentert med IR-bilde og vanlig foto?'],
+      '[[1,"Oppstart","FE-01"],[2,"Oppstart","FE-02"],[3,"Oppstart","FE-03"],[4,"Oppstart","FE-04"],[5,"Oppstart","FE-05"],[6,"Oppstart","FE-06"],[7,"Oppstart","FE-11"],
+        [10,"Forutsetninger","TG-06"],[11,"Forutsetninger","TG-07"],[12,"Forutsetninger","TG-08"],[13,"Forutsetninger","TG-01"],
+        [20,"Måling","TG-09"],[21,"Måling","TG-03"],[22,"Måling","TG-05"],[23,"Måling","TG-04"],
+        [30,"Dokumentasjon","TG-02"],
+        [150,"Avslutning","FE-07"],[151,"Avslutning","FE-08"],[152,"Avslutning","FE-09"],[153,"Avslutning","FE-10"],[154,"Avslutning","FE-12"],[155,"Avslutning","FE-13"]]'::jsonb);
+  end loop;
+end;
+$$;
+revoke execute on function public.rebuild_termografi_template_41(uuid) from public, anon, authenticated;
+
 select public.seed_brannalarm_bank_41(id) from public.organizations;
 select public.rebuild_brannalarm_template_41(id) from public.organizations;
 select public.seed_nodlys_bank_41(id) from public.organizations;
@@ -380,6 +424,8 @@ select public.seed_innbrudd_bank_41(id) from public.organizations;
 select public.rebuild_innbrudd_template_41(id) from public.organizations;
 select public.seed_adgang_bank_41(id) from public.organizations;
 select public.rebuild_adgang_template_41(id) from public.organizations;
+select public.seed_termografi_bank_41(id) from public.organizations;
+select public.rebuild_termografi_template_41(id) from public.organizations;
 
 create or replace function public.ik_seed_brannalarm_bank_41_new_org()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -389,6 +435,7 @@ begin
   perform public.seed_elektro_bank_41(new.id);
   perform public.seed_innbrudd_bank_41(new.id);
   perform public.seed_adgang_bank_41(new.id);
+  perform public.seed_termografi_bank_41(new.id);
   return null;
 end;
 $$;
