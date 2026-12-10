@@ -37,4 +37,12 @@ describe('søk i sjekkpunktbanken', () => {
     const codes = searchBank(bank, '', 'elbillading', 999).map((h) => h.item.fag);
     expect(new Set(codes)).toEqual(new Set(['elbillading', 'felles']));
   });
+  it('uten søk: sortert etter kode, tall som tall', () => {
+    const codes = searchBank(bank, '', 'brannalarm', 999).map((h) => h.item.code as string);
+    const ba = codes.filter((c) => c.startsWith('BA-'));
+    expect(ba.slice(0, 3)).toEqual(['BA-01', 'BA-02', 'BA-03']);
+    expect(codes.indexOf('BA-01')).toBeLessThan(codes.findIndex((c) => c.startsWith('FE-')));
+    const mix = [{ code: 'BA-10' }, { code: null }, { code: 'BA-2' }].map((x, i) => ({ ...bank[0], ...x, id: String(i), fag: 'brannalarm' }) as unknown as CheckpointBankItem);
+    expect(searchBank(mix, '', 'brannalarm').map((h) => h.item.code)).toEqual(['BA-2', 'BA-10', null]);
+  });
 });
