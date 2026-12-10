@@ -158,6 +158,8 @@ export interface ChecklistTemplate extends Common {
 
 export interface ChecklistItem extends Common {
   template_id: string;
+  /** Punktet kommer fra sjekkpunktbanken (kode og hake i «Legg til sjekkpunkt»). */
+  bank_item_id?: string | null;
   sort_order: number;
   section: string | null;
   text: string;

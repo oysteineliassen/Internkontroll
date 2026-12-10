@@ -46,7 +46,7 @@ export async function createPlannedInspection(orgId: string, v: PlanValues): Pro
     const now = nowIso();
     const rows = items.map((it) => ({
       id: newId(), org_id: orgId, created_at: now, client_updated_at: now,
-      inspection_id: inspection.id, checklist_item_id: it.id, sort_order: it.sort_order, section: it.section,
+      inspection_id: inspection.id, checklist_item_id: it.id, bank_item_id: it.bank_item_id ?? null, sort_order: it.sort_order, section: it.section,
       item_text: it.text, regulation_ref: it.regulation_ref, measurement_type: it.measurement_type,
       measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max,
     }));

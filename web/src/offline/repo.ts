@@ -133,7 +133,7 @@ export async function startInspection(installationId: string, templateId: string
     }, now);
     for (const it of items) {
       await save('inspection_results', {
-        id: newId(), org_id: orgId, inspection_id: id, checklist_item_id: it.id, sort_order: it.sort_order, section: it.section,
+        id: newId(), org_id: orgId, inspection_id: id, checklist_item_id: it.id, bank_item_id: it.bank_item_id ?? null, sort_order: it.sort_order, section: it.section,
         item_text: it.text, regulation_ref: it.regulation_ref, measurement_type: it.measurement_type,
         measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max, result: null, created_at: now,
       }, now);
@@ -509,7 +509,7 @@ export async function addFromTemplate(inspection: Pick<Inspection, 'id' | 'org_i
   const id = newId();
   const sort = await nextSort(inspection.id);
   await write((now) => save('inspection_results', {
-    id, org_id: inspection.org_id, inspection_id: inspection.id, checklist_item_id: it.id, sort_order: sort,
+    id, org_id: inspection.org_id, inspection_id: inspection.id, checklist_item_id: it.id, bank_item_id: it.bank_item_id ?? null, sort_order: sort,
     section: ADDED_SECTION, item_text: it.text, regulation_ref: it.regulation_ref, measurement_type: it.measurement_type,
     measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max, result: null,
     added_from: templateName, created_at: now,
