@@ -292,7 +292,7 @@ function SingleTexts({ r, locked }: { r: Local<InspectionResult>; locked: boolea
         ? { ...cur, comment: c, measured_value: m != null ? Number(m.replace(',', '.')) : null }
         : { ...cur, comment: c, measured_text: m };
       const nan = cur.measurement_type === 'number' && m != null && Number.isNaN(next.measured_value);
-      if (!nan && (next.comment !== cur.comment || next.measured_value !== cur.measured_value || next.measured_text !== cur.measured_text)) {
+      if (!nan && (next.comment !== (cur.comment ?? null) || (next.measured_value ?? null) !== (cur.measured_value ?? null) || (next.measured_text ?? null) !== (cur.measured_text ?? null))) {
         saveResult(next).catch(notifyError);
       }
     }, 600);

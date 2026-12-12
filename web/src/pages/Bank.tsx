@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { FormModal, type Field } from '../components/FormModal';
 import { PageHeader, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
-import { searchBank } from '../lib/bank';
+import { byCode, searchBank } from '../lib/bank';
 import { blanksToNull, insertRow, updateRow } from '../lib/db';
 import { BANK_FAG, BANK_STATUS, MEASUREMENT_TYPES, SEVERITIES, bankFagLabel } from '../lib/labels';
 import { profileName, q, useProfiles } from '../lib/queries';
@@ -16,7 +16,7 @@ import type { ChecklistItem, CheckpointBankItem } from '../lib/types';
 export const useBankItems = () =>
   useQuery({
     queryKey: ['checkpoint_bank'],
-    queryFn: () => q<CheckpointBankItem[]>(supabase.from('checkpoint_bank').select('*').is('deleted_at', null).order('sort_order')),
+    queryFn: () => q<CheckpointBankItem[]>(supabase.from('checkpoint_bank').select('*').is('deleted_at', null).order('sort_order')).then((l) => [...l].sort(byCode)),
   });
 
 /** Hvor ofte hvert bankpunkt er lagt til i kontroller (tips: ofte brukte tillegg bør inn i standardmalen). */

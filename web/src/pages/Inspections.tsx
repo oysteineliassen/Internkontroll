@@ -93,7 +93,7 @@ export function InspectionsPage() {
                     onChange={() => setSelIds(allSel ? [] : rows.map((k) => k.id))} />
                 </Table.Th>
                 <Table.Th>Kontroll</Table.Th><Table.Th>Sted</Table.Th><Table.Th>Status</Table.Th>
-                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th ta="right">Avvik</Table.Th><Table.Th>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
+                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th ta="right">Avvik</Table.Th><Table.Th style={{ whiteSpace: 'nowrap' }}>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (

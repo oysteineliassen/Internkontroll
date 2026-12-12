@@ -46,7 +46,7 @@ export async function localDataLost(userId: string): Promise<boolean> {
 // ---------------------------------------------------------------- automatisk sending
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 /** Send lokale endringer om litt (samler flere lagringer til én sending). */
-export function schedulePush(delayMs = 15_000) {
+export function schedulePush(delayMs = 3_000) {
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => { pushTimer = null; void pushNow(); }, delayMs);
 }
@@ -58,13 +58,17 @@ async function pushNow() {
   const e = getEngine();
   if ((await e.pendingCount()) === 0 && (await localDb().t('attachments').where('_file').anyOf(['LOCAL_PENDING', 'FAILED']).count()) === 0) return;
   set({ running: true });
+  let progressed = false;
   try {
     const r = await e.pushOnly();
+    progressed = r.pushed > 0 || r.uploads > 0;
     if (r.pushed || r.uploads || r.outcome !== 'OK') await saveRun({ ...r, message: r.message ?? 'Sendt automatisk' });
     set({ last: r, authProblem: r.outcome === 'AUTH_ERROR' });
   } catch { /* prøver igjen neste gang */ } finally {
     set({ running: false });
   }
+  // Endret mens vi sendte → send resten også (bare når forrige runde kom noen vei, så feil ikke gir evig løkke)
+  if (progressed && (await e.pendingCount()) > 0) schedulePush();
 }
 
 let started = false;
@@ -73,7 +77,12 @@ export function startAutoPush() {
   if (started) return;
   started = true;
   onAfterWrite(() => schedulePush());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedulePush(2_000); });
+  // Synlig igjen → send om litt. Legges i bakgrunnen → send med en gang (telefonen kan stanse/rydde appen etterpå).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') schedulePush(2_000);
+    else { if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } void pushNow(); }
+  });
+  window.addEventListener('pagehide', () => { void pushNow(); });
   window.addEventListener('online', () => schedulePush(3_000));
   schedulePush(3_000);
 }
@@ -136,6 +145,8 @@ export async function claimDevice(userId: string) {
   const owner = await db.getMeta<string>('owner');
   if (owner && owner !== userId) await db.clearAll();
   await db.setMeta('owner', userId);
+  // Be om varig lagring med en gang (ikke først etter første synk)
+  void navigator.storage?.persist?.();
 }
 
 /** Last ned ett bilde ved behov (trykk på et bilde som ikke er på telefonen). Krever nett. */

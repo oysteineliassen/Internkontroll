@@ -1,4 +1,4 @@
-import { Alert, Badge, Box, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
+import { Badge, Box, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconCopy, IconMail, IconMailForward, IconPlus } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -206,10 +206,6 @@ export function UsersPage() {
           </Button>
           <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>Ny bruker</Button>
         </>} />
-      <Alert color="gray" mb="md">
-        Info-e-posten inneholder en lenke der brukeren velger passord selv. Er e-post ikke satt opp ennå, bruker du «Info-tekst» og sender teksten selv.
-        Deaktiverte brukere mister tilgang til data. Nye brukere (unntatt admin) starter uten tilgang – gi tilgang under «Tilgang».
-      </Alert>
       {profiles.isLoading ? <Loading what="brukere" /> : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={700}>

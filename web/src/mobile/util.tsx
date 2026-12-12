@@ -14,7 +14,7 @@ export function notifyOk(message: string) {
 export function notifySync(r: SyncReport) {
   const parts = syncSummary(r);
   const body = parts.length ? parts.join('\n') : 'Alt er oppdatert – ingenting nytt å sende eller hente.';
-  if (r.outcome === 'OK') notifications.show({ color: 'green', position: 'top-center', autoClose: 6000, title: 'Synkronisert', message: <Text size="sm" style={{ whiteSpace: 'pre-line' }}>{body}</Text> });
+  if (r.outcome === 'OK') notifications.show({ color: 'green', position: 'top-center', autoClose: 4000, title: 'Synkronisert', message: <Text size="sm" style={{ whiteSpace: 'pre-line' }}>{body}</Text> });
   else if (r.outcome === 'PARTIAL') notifications.show({ color: 'orange', position: 'top-center', title: 'Synket, men noe feilet (se Synkstatus)', message: <Text size="sm" style={{ whiteSpace: 'pre-line' }}>{body}</Text> });
   else if (r.outcome === 'NETWORK_ERROR') notifications.show({ color: 'orange', position: 'top-center', message: 'Ingen nettforbindelse. Endringene er lagret på telefonen – prøv igjen når du har nett.' });
   else if (r.outcome === 'AUTH_ERROR') notifyError(new Error('Innloggingen er utløpt. Logg inn på nytt (endringene er lagret på telefonen).'));

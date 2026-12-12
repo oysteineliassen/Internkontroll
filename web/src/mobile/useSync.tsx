@@ -52,6 +52,11 @@ export function useSyncAction() {
   const run = useSyncRunner();
   return async (opts: { skipReview?: boolean; title?: string } = {}) => {
     if (opts.skipReview) return run(opts);
+    // Ingenting å sende → bare hent, uten å spørre først
+    if (!opts.title) {
+      const o = await outgoing();
+      if (Object.keys(o.by).length === 0 && o.files === 0) return run(opts);
+    }
     setRequest({ title: opts.title });
   };
 }

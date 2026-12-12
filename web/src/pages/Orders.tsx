@@ -1,3 +1,4 @@
+import { IconSearch } from '@tabler/icons-react';
 import { useOrderInScope } from '../components/Nav';
 import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
@@ -118,8 +119,8 @@ export function OrdersPage() {
     <>
       <PageHeader title="Ordre" subtitle="Utbedring av avvik. Opprett ordre ved å merke avvik under «Avvik»." />
       <Paper withBorder p="sm" mb="md">
-        <Group align="flex-end">
-          <TextInput label="Søk" value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
+        <Group>
+          <TextInput placeholder="Søk nr, tittel, utførende …" leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={280} />
           <SegmentedControl value={status} onChange={setStatus}
             data={[{ value: 'apen', label: 'Åpne' }, { value: 'lukket', label: 'Lukket' }, { value: 'alle', label: 'Alle' }]} />
         </Group>
@@ -215,7 +216,7 @@ export function OrderDetailPage() {
   return (
     <>
       <PageHeader title={`${orderNumber(o)} ${o.title}`} crumbs={[{ label: 'Ordre', to: '/ordre' }]}
-        subtitle={`Utførende: ${profileName(profiles.data, o.assignee_id)} · opprettet ${fmtDateTime(o.created_at)} av ${profileName(profiles.data, o.created_by)}`}
+        subtitle={`Utførende: ${profileName(profiles.data, o.assignee_id)} · opprettet ${fmtDateTime(o.created_at)}${o.created_by ? ` av ${profileName(profiles.data, o.created_by)}` : ''}`}
         actions={<>
           <Badge color={ORDER_STATUS[o.status].color}>{ORDER_STATUS[o.status].label}</Badge>
           <Button size="xs" variant="default" onClick={() => setEditing(true)}>Endre</Button>

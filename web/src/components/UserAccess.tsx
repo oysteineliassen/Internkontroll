@@ -152,6 +152,9 @@ export function RolesHelp({ small }: { small?: boolean } = {}) {
           <Text size="sm" fw={600}>Tilgang</Text>
           <Text size="sm">Alle unntatt admin starter uten tilgang. Under «Tilgang» krysser du av «Tilgang til alle kunder», eller legger til kunder én og én – med alle kundens bygg eller bare utvalgte bygg.</Text>
           <Text size="sm">Intern/ekstern: forvaltere ser bare interne brukere (f.eks. hvem som er teknikere), aldri eksterne brukere eller andre forvaltere.</Text>
+          <Text size="sm">Deaktiverte brukere mister tilgang til alle data.</Text>
+          <Text size="sm" fw={600} mt="xs">Info-e-post</Text>
+          <Text size="sm">Info-e-posten inneholder en lenke der brukeren velger passord selv. Er e-post ikke satt opp ennå, bruker du «Info-tekst» og sender teksten selv.</Text>
         </Stack>
       </Modal>
     </>

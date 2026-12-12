@@ -26,7 +26,8 @@ export const theme = createTheme({
   components: {
     Card: { defaultProps: { withBorder: true, padding: 'md' } },
     Table: { defaultProps: { verticalSpacing: 'sm', horizontalSpacing: 'md' } },
-    Badge: { defaultProps: { radius: 'xl' } },
+    // Merkelapper kuttes ikke («TEKNI…»): kolonnen blir heller bredere
+    Badge: { defaultProps: { radius: 'xl' }, styles: { root: { flexShrink: 0, maxWidth: 'none', overflow: 'visible' }, label: { overflow: 'visible', textOverflow: 'clip' } } },
     Modal: { defaultProps: { radius: 'lg', overlayProps: { blur: 2 } } },
     // Dagens dato markeres i alle kalendere
     DateInput: DateInput.extend({ defaultProps: { highlightToday: true } }),
