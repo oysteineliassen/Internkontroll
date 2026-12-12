@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { addressPatch, companyPatch } from '../lib/lookup';
 import { LookupInput } from './LookupInput';
 import { useProfiles } from '../lib/queries';
+import { notifyOk, okShown } from './Ui';
 
 export type Field =
   | { key: string; label: string; type: 'text' | 'textarea'; required?: boolean; placeholder?: string; description?: string }
@@ -55,8 +56,10 @@ export function FormModal({
     setBusy(true);
     setError(null);
     try {
+      const before = okShown.n;
       await onSubmit(values);
       onClose();
+      if (okShown.n === before) notifyOk('Lagret');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

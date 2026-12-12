@@ -43,7 +43,10 @@ export const SeverityBadge = ({ d }: { d: { kind?: string | null; severity: numb
 export function notifyError(e: unknown) {
   notifications.show({ color: 'red', title: 'Feil', message: e instanceof Error ? e.message : String(e) });
 }
+/** Teller opp for hver bekreftelse, så FormModal kan la være å vise «Lagret» to ganger. */
+export const okShown = { n: 0 };
 export function notifyOk(message: string) {
+  okShown.n++;
   notifications.show({ color: 'green', message });
 }
 
@@ -53,7 +56,7 @@ export function confirmDelete(what: string, onConfirm: () => Promise<unknown>) {
     children: <Text size="sm">Raden markeres som slettet og forsvinner for alle brukere, også i appen ved neste synk.</Text>,
     labels: { confirm: 'Slett', cancel: 'Avbryt' },
     confirmProps: { color: 'red' },
-    onConfirm: () => { onConfirm().catch(notifyError); },
+    onConfirm: () => { const before = okShown.n; onConfirm().then(() => { if (okShown.n === before) notifyOk('Slettet'); }, notifyError); },
   });
 }
 
