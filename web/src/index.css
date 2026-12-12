@@ -46,3 +46,20 @@
 /* Forsidebilde på Oversikt: klikk for å laste opp/bytte */
 .ik-cover-hint { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .15s; }
 .ik-cover:hover .ik-cover-hint, .ik-cover:focus-visible .ik-cover-hint { opacity: 1; }
+
+/* Tabeller som kort på smal skjerm (CardTable) */
+@media (max-width: 48em) {
+  .ik-cards .mantine-TableScrollContainer-scrollContainerInner { min-width: 0 !important; }
+  .ik-cards .mantine-ScrollArea-viewport > div { display: block !important; min-width: 0 !important; }
+  .ik-cards tbody td { max-width: 100%; overflow-wrap: anywhere; }
+  .ik-cards table, .ik-cards tbody { display: block; width: 100%; }
+  .ik-cards thead { display: none; }
+  .ik-cards tbody tr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; padding: 10px 12px; border-bottom: 1px solid var(--mantine-color-default-border); }
+  .ik-cards tbody td { display: block; border: none !important; padding: 0 !important; }
+  .ik-cards tbody tr::after { content: ''; flex-basis: 100%; height: 0; order: -1; }
+  .ik-cards tbody td[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--mantine-color-dimmed); }
+  .ik-cards tbody td.ik-primary { flex: 1 1 0; min-width: 0; order: -1; font-weight: 600; }
+  .ik-cards tbody td.ik-primary::before { display: none !important; }
+  .ik-cards tbody td[data-label=''] { order: -2; }
+  .ik-cards tbody td[data-label=''] ~ td[data-label=''] { order: 99; margin-left: auto; }
+}

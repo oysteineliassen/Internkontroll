@@ -114,7 +114,7 @@ function BankRow({ item, added, open, onToggle, onAdd }: { item: CheckpointBankI
           {item.text}
         </Text>
         <Group gap={6} mt={2}>
-          <Text size="xs" c="dimmed">{bankFagLabel(item.fag)}{item.area ? ` · ${item.area}` : ''}</Text>
+          <Text size="xs" c="dimmed">{bankFagLabel(item.fag)}{item.area && item.area !== bankFagLabel(item.fag) ? ` · ${item.area}` : ''}</Text>
           {item.status !== 'godkjent' && <Badge size="xs" variant="light" color={st?.color}>{st?.label}</Badge>}
         </Group>
         {open && help && <Text size="xs" mt={6} style={{ whiteSpace: 'pre-line' }}>{help}</Text>}

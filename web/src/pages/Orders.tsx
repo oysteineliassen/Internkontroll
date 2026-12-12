@@ -1,4 +1,5 @@
 import { IconSearch } from '@tabler/icons-react';
+import { CardTable } from '../components/CardTable';
 import { useOrderInScope } from '../components/Nav';
 import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
@@ -127,7 +128,7 @@ export function OrdersPage() {
       </Paper>
       {orders.isLoading ? <Loading what="ordre" /> : (
         <Paper withBorder>
-          <Table.ScrollContainer minWidth={700}>
+          <CardTable minWidth={700}>
             <Table highlightOnHover striped>
               <Table.Thead><Table.Tr>
                 <Table.Th w={70}>Nr</Table.Th><Table.Th>Ordre</Table.Th><Table.Th>Utførende</Table.Th>
@@ -147,7 +148,7 @@ export function OrdersPage() {
                 {rows.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">Ingen ordre</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         </Paper>
       )}
     </>
@@ -239,7 +240,7 @@ export function OrderDetailPage() {
       </Card>
       <Card withBorder p={0}>
         <Title order={4} p="sm">Avvik i ordren</Title>
-        <Table.ScrollContainer minWidth={700}>
+        <CardTable minWidth={700}>
           <Table>
             <Table.Thead><Table.Tr><Table.Th w={60}>Nr</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Status</Table.Th><Table.Th>Siste utbedring</Table.Th><Table.Th w={90} /></Table.Tr></Table.Thead>
             <Table.Tbody>
@@ -260,7 +261,7 @@ export function OrderDetailPage() {
               {list.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">Ingen avvik i ordren</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
           </Table>
-        </Table.ScrollContainer>
+        </CardTable>
       </Card>
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Endre ordre"
         fields={[

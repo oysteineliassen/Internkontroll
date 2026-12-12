@@ -119,15 +119,15 @@ export function TitleWithPlace({ title, place }: { title: ReactNode; place: Inst
 export function ListRow({ left, title, sub, right, onClick }: { left?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) {
   return (
     <UnstyledButton onClick={onClick} className={classes.listRow}>
-      <Group gap="sm" wrap="nowrap" justify="space-between">
-        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+      <Group gap="sm" wrap="wrap" justify="space-between">
+        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: '1 1 180px' }}>
           {left}
           <div style={{ minWidth: 0 }}>
             <Text size="sm" fw={500} truncate>{title}</Text>
             {sub && <Text size="xs" c="dimmed" truncate>{sub}</Text>}
           </div>
         </Group>
-        {right && <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>{right}</Group>}
+        {right && <Group gap={6} wrap="nowrap" ml="auto" style={{ flexShrink: 0 }}>{right}</Group>}
       </Group>
     </UnstyledButton>
   );

@@ -216,7 +216,7 @@ export function BankPickerModal({ opened, onClose, templateId, discipline, exist
                   onChange={(e) => { const on = e.currentTarget.checked; setPicked((s) => on ? [...s, b.id] : s.filter((x) => x !== b.id)); }} />
                 <div style={{ minWidth: 0 }}>
                   <Text size="sm"><b>{b.code}</b> {b.text}</Text>
-                  <Text size="xs" c="dimmed">{bankFagLabel(b.fag)}{b.area ? ` · ${b.area}` : ''}{done ? ' · finnes allerede i malen' : ''}</Text>
+                  <Text size="xs" c="dimmed">{bankFagLabel(b.fag)}{b.area && b.area !== bankFagLabel(b.fag) ? ` · ${b.area}` : ''}{done ? ' · finnes allerede i malen' : ''}</Text>
                 </div>
                 {b.status !== 'godkjent' && <Badge size="xs" variant="light" color={BANK_STATUS[b.status]?.color} ml="auto">{BANK_STATUS[b.status]?.label}</Badge>}
               </Group>

@@ -1,4 +1,5 @@
 import { Anchor, Button, Card, Checkbox, Chip, Grid, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { CardTable } from '../components/CardTable';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -85,7 +86,7 @@ export function InspectionsPage() {
       </Chip.Group>
       {inspections.isLoading ? <Loading what="kontroller" /> : (
         <Card withBorder p={0}>
-          <Table.ScrollContainer minWidth={900}>
+          <CardTable minWidth={900}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
                 <Table.Th w={40}>
@@ -119,7 +120,7 @@ export function InspectionsPage() {
                 {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">{shown.length ? 'Ingen kontroller' : 'Huk av hvilke kontroller som skal vises'}</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         </Card>
       )}
       <PlanInspectionModal opened={creating} onClose={() => setCreating(false)} />

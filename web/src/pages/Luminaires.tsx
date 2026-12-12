@@ -1,3 +1,4 @@
+import { CardTable } from '../components/CardTable';
 import {
   ActionIcon, Alert, Badge, Button, Card, Code, Group, Modal, MultiSelect, NumberInput, Stack, Switch, Table, Text, TextInput, Textarea, Tooltip,
 } from '@mantine/core';
@@ -62,7 +63,7 @@ export function LuminairesPage() {
         <Alert color="orange">Armaturregisteret finnes ikke i databasen ennå. Kjør migrasjon 32 (armaturregister) i Supabase.</Alert>
       ) : (
         <Card withBorder p={0}>
-          <Table.ScrollContainer minWidth={760}>
+          <CardTable minWidth={760}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
                 <Table.Th>Produsent</Table.Th><Table.Th>Modell</Table.Th><Table.Th>Art.nr</Table.Th><Table.Th>Lystype</Table.Th><Table.Th>Batteri</Table.Th><Table.Th w={80} />
@@ -87,7 +88,7 @@ export function LuminairesPage() {
                 {rows.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">Ingen armaturer</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         </Card>
       )}
       {edit && <EditModal draft={edit} readOnly={!isAdmin} onClose={() => setEdit(null)} onSave={save} />}

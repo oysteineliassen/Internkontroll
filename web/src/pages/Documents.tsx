@@ -1,4 +1,5 @@
 import { ActionIcon, Anchor, Badge, Button, Chip, FileButton, Group, Modal, Paper, Radio, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core';
+import { CardTable } from '../components/CardTable';
 import { IconDownload, IconFileText, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -111,7 +112,7 @@ export function DocumentsPage() {
         <Paper withBorder p="xl"><Text c="dimmed" ta="center">Ingen dokumenter{scope.kind !== 'all' ? ` for ${scope.label}` : ''}. Last opp med knappen øverst.</Text></Paper>
       ) : (
         <Paper withBorder>
-          <Table.ScrollContainer minWidth={640}>
+          <CardTable minWidth={640}>
             <Table highlightOnHover striped>
               <Table.Thead><Table.Tr>
                 <Table.Th>Dokument</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Gjelder</Table.Th><Table.Th>Lastet opp</Table.Th><Table.Th w={80} />
@@ -143,7 +144,7 @@ export function DocumentsPage() {
                 ))}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         </Paper>
       )}
       <UploadModal opened={upload} onClose={() => { setUpload(false); setDropped([]); }} buildings={buildings.data ?? []} customers={customers.data ?? []}
@@ -247,7 +248,7 @@ function UploadModal({ opened, onClose, buildings, customers, scopeBuilding, sco
         </FileButton>
 
         {items.length > 0 && (
-          <Table.ScrollContainer minWidth={620}>
+          <CardTable minWidth={620}>
             <Table verticalSpacing={4}>
               <Table.Thead>
                 <Table.Tr><Table.Th>Fil</Table.Th><Table.Th>Navn</Table.Th><Table.Th w={190}>Kategori</Table.Th><Table.Th w={36} /></Table.Tr>
@@ -273,7 +274,7 @@ function UploadModal({ opened, onClose, buildings, customers, scopeBuilding, sco
                 ))}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         )}
         {items.length > 1 && (
           <Group gap="xs">

@@ -1,4 +1,5 @@
 import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } from '../components/PlaceMedia';
+import { CardTable } from '../components/CardTable';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -115,7 +116,7 @@ export function CustomersPage() {
       <TextInput leftSection={<IconSearch size={16} />} placeholder="Søk kunde" value={search} onChange={(e) => setSearch(e.currentTarget.value)} mb="md" maw={360} />
       {customers.isLoading ? <Loading what="kunder" /> : (
         <Card withBorder p={0}>
-          <Table.ScrollContainer minWidth={420}><Table highlightOnHover>
+          <CardTable minWidth={420}><Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Org.nr</Table.Th><Table.Th>Kontakt</Table.Th><Table.Th>Telefon</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {list.map((c) => (
@@ -126,7 +127,7 @@ export function CustomersPage() {
               ))}
               {list.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" py="md">Ingen kunder</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
-          </Table></Table.ScrollContainer>
+          </Table></CardTable>
         </Card>
       )}
       <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny kunde" fields={customerFields} initial={pick(null, customerFields)}
@@ -187,7 +188,7 @@ export function CustomerPage() {
               <Title order={4}>Bygg</Title>
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt bygg</Button>
             </Group>
-            <Table.ScrollContainer minWidth={420}><Table highlightOnHover>
+            <CardTable minWidth={420}><Table highlightOnHover>
               <Table.Tbody>
                 {(buildings.data ?? []).map((b) => (
                   <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/bygg/${b.id}`)}>
@@ -197,7 +198,7 @@ export function CustomerPage() {
                 ))}
                 {(buildings.data ?? []).length === 0 && <Table.Tr><Table.Td><Text c="dimmed" size="sm">Ingen bygg</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
-            </Table></Table.ScrollContainer>
+            </Table></CardTable>
           </Card>
         </Grid.Col>
       </Grid>
@@ -267,7 +268,7 @@ export function BuildingPage() {
           <Title order={4}>Anlegg</Title>
           <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt anlegg</Button>
         </Group>
-        <Table.ScrollContainer minWidth={420}><Table highlightOnHover>
+        <CardTable minWidth={420}><Table highlightOnHover>
           <Table.Thead><Table.Tr><Table.Th>Fag</Table.Th><Table.Th>Navn</Table.Th><Table.Th>Produsent/modell</Table.Th><Table.Th>Plassering</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {(installations.data ?? []).map((i) => (
@@ -280,7 +281,7 @@ export function BuildingPage() {
             ))}
             {(installations.data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen anlegg</Text></Table.Td></Table.Tr>}
           </Table.Tbody>
-        </Table></Table.ScrollContainer>
+        </Table></CardTable>
       </Card>
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger bygg" fields={buildingFields} initial={pick(b, buildingFields)}
         onSubmit={async (v) => { await updateRow('buildings', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['building', id] }); }} />

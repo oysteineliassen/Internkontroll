@@ -1,3 +1,4 @@
+import { CardTable } from '../components/CardTable';
 import { MediaOrMap, useBuildingPoints, CustomerLogo } from '../components/PlaceMedia';
 import { Anchor, Badge, Button, Card, FileButton, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -361,7 +362,7 @@ function RecentInspections() {
     <>
       <Title order={4} mb="xs">Siste kontroller</Title>
       <Paper withBorder mb="lg" style={{ overflow: 'hidden' }}>
-        <Table.ScrollContainer minWidth={600}><Table highlightOnHover verticalSpacing={6}>
+        <CardTable minWidth={600}><Table highlightOnHover verticalSpacing={6}>
           <Table.Thead><Table.Tr><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th><Table.Th>Dato</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Utført av</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {rows.map((k) => (
@@ -377,7 +378,7 @@ function RecentInspections() {
               </Table.Tr>
             ))}
           </Table.Tbody>
-        </Table></Table.ScrollContainer>
+        </Table></CardTable>
       </Paper>
     </>
   );
@@ -507,12 +508,12 @@ function OurWork({ devs, tasks }: { devs: DeviationWithPlace[]; tasks: NonNullab
             {g.lines.length === 0 && <Text size="sm" c="dimmed">{g.empty}</Text>}
             {g.lines.slice(0, SHOW).map((l) => (
               <UnstyledButton key={l.key} onClick={l.onClick} w="100%" py={6} style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}>
-                <Group justify="space-between" wrap="nowrap" gap="sm">
-                  <div style={{ minWidth: 0 }}>
+                <Group justify="space-between" wrap="wrap" gap="sm">
+                  <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                     <Text size="sm" fw={500} truncate>{l.title}</Text>
                     <Text size="xs" c="dimmed" truncate>{l.sub}</Text>
                   </div>
-                  <Group gap={6} wrap="nowrap">
+                  <Group gap={6} wrap="nowrap" ml="auto">
                     {l.when && <Text size="xs" c={l.late ? 'red.7' : 'dimmed'} fw={l.late ? 600 : 400} style={{ whiteSpace: 'nowrap' }}>{l.late ? 'Forfalt ' : ''}{fmtDate(l.when)}</Text>}
                     {l.right}
                   </Group>

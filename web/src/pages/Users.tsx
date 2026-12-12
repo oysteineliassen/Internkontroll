@@ -1,4 +1,5 @@
 import { Badge, Box, Button, Card, Checkbox, Code, Group, Modal, PasswordInput, SegmentedControl, Stack, Table, Text, Textarea } from '@mantine/core';
+import { CardTable } from '../components/CardTable';
 import { modals } from '@mantine/modals';
 import { IconCopy, IconMail, IconMailForward, IconPlus } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -208,7 +209,7 @@ export function UsersPage() {
         </>} />
       {profiles.isLoading ? <Loading what="brukere" /> : (
         <Card withBorder p={0}>
-          <Table.ScrollContainer minWidth={700}>
+          <CardTable minWidth={700}>
             <Table highlightOnHover>
               <Table.Thead><Table.Tr>
                 <Table.Th w={40}><Checkbox aria-label="Velg alle" checked={allSelected} indeterminate={selected.length > 0 && !allSelected}
@@ -236,7 +237,7 @@ export function UsersPage() {
                 ))}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
+          </CardTable>
         </Card>
       )}
       <Text size="xs" c="dimmed" mt="md">«Ny bruker» og «Sett passord» krever Edge Function <Code>admin-users</Code>. Info-e-post krever at e-post er satt opp i Supabase (se README).</Text>
