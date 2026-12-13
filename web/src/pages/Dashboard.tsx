@@ -1,8 +1,9 @@
 import { CardTable } from '../components/CardTable';
+import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { MediaOrMap, useBuildingPoints, CustomerLogo } from '../components/PlaceMedia';
-import { Anchor, Badge, Button, Card, FileButton, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Card, FileButton, Grid, Group, Image, Loader, Menu, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { IconCamera, IconPlus } from '@tabler/icons-react';
+import { IconCamera, IconCrop, IconPlus } from '@tabler/icons-react';
 import { FormModal } from '../components/FormModal';
 import { blanksToNull, insertRow } from '../lib/db';
 import { buildingFields, pick } from './Customers';
@@ -226,6 +227,7 @@ function BuildingHero({ id }: { id: string }) {
   const { orgId } = useMe();
   const qc = useQueryClient();
   const [uploading, setUploading] = useState(false);
+  const [cropping, setCropping] = useState(false);
   /** Forsidebilde: komprimeres som andre bilder (lengste side 2000 px, JPEG). */
   async function uploadCover(f: File | null) {
     if (!f) return;
@@ -293,9 +295,19 @@ function BuildingHero({ id }: { id: string }) {
                     <Text size="sm" c="dimmed">{uploading ? 'Laster opp …' : 'Last opp forsidebilde'}</Text>
                   </Paper>}
               {cover && <span className="ik-cover-hint">{uploading ? 'Laster opp …' : 'Bytt bilde'}</span>}
+              {cover && (
+                <ActionIcon component="span" role="button" variant="filled" color="dark" size="sm" aria-label="Juster utsnitt" title="Juster utsnitt (zoom og flytt)"
+                  style={{ position: 'absolute', right: 8, bottom: 8, opacity: 0.85 }}
+                  onClick={(e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); setCropping(true); }}>
+                  <IconCrop size={14} />
+                </ActionIcon>
+              )}
             </UnstyledButton>
           )}
         </FileButton>} />
+      {cropping && coverOriginal(covers.data) && (
+        <CoverEditor buildingId={id} original={coverOriginal(covers.data)!} onClose={() => setCropping(false)} onSaved={() => qc.invalidateQueries({ queryKey: ['covers', id] })} />
+      )}
       <Stack gap={2} style={{ flex: 1, minWidth: 260, position: 'relative' }}>
         <Title order={2} c="white">{b.name}</Title>
         <Text size="sm" {...light}>{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'Ingen adresse'}{c ? ` · ${c.name}` : ''}</Text>

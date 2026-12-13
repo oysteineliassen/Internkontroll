@@ -187,6 +187,7 @@ const server = http.createServer((req, res) => {
       const name = url.pathname.split('/').pop().replace('.jpg', '');
       return route.fulfill({ status: 200, contentType: 'image/png', body: imgBuf(IMGS[name] ? name : 'cover') });
     }
+    if (url.pathname.startsWith('/storage/v1/object/attachments/') && req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'image/png', body: imgBuf('cover') });
     if (url.pathname.startsWith('/functions/v1/admin-users')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ link: 'https://mock.supabase.co/auth/v1/verify?token=abc&type=recovery', email: 'tom@firma.no' }) });
     if (url.pathname.startsWith('/rest/v1/') && (req.method() === 'POST' || req.method() === 'DELETE')) {
       const tbl = url.pathname.split('/')[3];
@@ -303,6 +304,16 @@ const server = http.createServer((req, res) => {
   await flow('ny_armatur', '/armaturer', btn('Ny armatur'), /POST luminaires/);
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
+
+  await flow('juster_forsidebilde', '/bygg/b1', async () => {
+    await btn('Juster utsnitt')();
+    const box = dlg().getByLabel('Utsnitt'); await box.locator('image').waitFor();
+    await dlg().getByRole('slider').focus(); for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+    const b = await box.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 5 }); await page.mouse.up();
+    await shot('juster_modal');
+    await dlg().getByRole('button', { name: 'Lagre utsnitt' }).click();
+  }, /POST attachments /, { note: /Utsnittet er lagret/ });
 
   // Import av Norik-PDF (fiktiv rapport laget her, leses lokalt i nettleseren)
   await flow('importer_norik', '/import', async () => {

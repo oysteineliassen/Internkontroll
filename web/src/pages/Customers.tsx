@@ -1,7 +1,8 @@
 import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } from '../components/PlaceMedia';
+import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { CardTable } from '../components/CardTable';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconCrop, IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -231,6 +232,7 @@ export function BuildingPage() {
   });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const profilesB = useProfiles();
   const b = building.data;
   if (building.isLoading) return <Loading what="bygget" />;
@@ -259,7 +261,11 @@ export function BuildingPage() {
           }}>
             {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconCamera size={14} />}>Last opp</Button>}
           </FileButton>
+          {!!covers.data?.length && <Button size="xs" variant="default" leftSection={<IconCrop size={14} />} onClick={() => setCropping(true)}>Juster utsnitt</Button>}
         </Group>
+        {cropping && coverOriginal(covers.data) && (
+          <CoverEditor buildingId={id} original={coverOriginal(covers.data)!} onClose={() => setCropping(false)} onSaved={() => qc.invalidateQueries({ queryKey: ['covers', id] })} />
+        )}
         <PhotoGrid photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
       </Card>
       <BuildingPlans buildingId={id} />
