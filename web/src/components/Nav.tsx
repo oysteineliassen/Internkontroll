@@ -1,6 +1,6 @@
 import { ActionIcon, Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
-  IconBuildingFactory2, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconSettings, IconUsers, IconX,
+  IconBuildingFactory2, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconFileImport, IconSettings, IconUsers, IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -61,6 +61,7 @@ export function AdminMenu({ isAdmin }: { isAdmin: boolean }) {
     ...(isAdmin ? [
       { label: 'Brukere', icon: IconUsers, to: '/brukere' },
       { label: 'Firma og innstillinger', icon: IconSettings, to: '/firma' },
+      { label: 'Importer', icon: IconFileImport, to: '/import' },
     ] : []),
   ];
   return (

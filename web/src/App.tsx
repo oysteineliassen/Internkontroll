@@ -28,6 +28,7 @@ import { OrderDetailPage, OrdersPage } from './pages/Orders';
 import { BankPage } from './pages/Bank';
 import { LuminairesPage } from './pages/Luminaires';
 import { DocumentsPage } from './pages/Documents';
+import { ImportPage } from './pages/Import';
 
 const NAV = [
   { to: '/', label: 'Oversikt', exact: true, count: null },
@@ -145,6 +146,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
+          <Route path="/import" element={isAdmin ? <ImportPage /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </PageErrorBoundary>

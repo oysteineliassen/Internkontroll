@@ -11,6 +11,24 @@ const PORT = 5179;
 
 const ORG = '00000000-0000-4000-8000-000000000001';
 const ME = '11111111-1111-4111-8111-111111111111';
+/** Fiktiv Norik-rapport (ingen ekte data) med pdf-lib. */
+async function norikPdf() {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const doc = await PDFDocument.create(); const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = [
+    ['Internkontroll', 'Brannalarm årskontroll', 'Eksempel AS', 'Testveien 1', 'Kontrollnummer: 4711', 'Utført: 15.01.2026'],
+    ['Oversikt', 'Eksempel AS', 'Testveien 1', 'Totalt antall avvik 1 1 1 1'],
+    ['Avvik', 'Eksempel AS', 'Testveien 1', '2. etg, bod', 'Id: 17 AG2 - Vesentlig avvik', 'Detektor mangler i bod.', 'Tiltak', 'Monter detektor',
+      'Kjeller', 'Id: 18 Utbedret 20.01.2026 Ola Tekniker', 'Sirene ute av drift'],
+    ['Anbefalinger', 'Eksempel AS', 'Testveien 1', 'Hele bygget', 'Id: 3', 'Vurder talevarsling'],
+  ];
+  pages.forEach((lines, i) => {
+    const p = doc.addPage([595, 842]);
+    lines.forEach((l, j) => p.drawText(l, { x: 40, y: 800 - j * 18, size: 10, font }));
+    p.drawText(`01.02.2026 10:00:00 - www.norik.no ${i + 1}/${pages.length}`, { x: 40, y: 30, size: 8, font });
+  });
+  return Buffer.from(await doc.save());
+}
 const c = (o) => ({ org_id: ORG, created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-20T10:00:00Z', client_updated_at: '2026-11-20T10:00:00Z', updated_by: ME, deleted_at: null, ...o });
 const cust = c({ id: 'c1', name: 'Storgata Borettslag', org_no: '912345678', contact_name: 'Kari Nordmann', contact_phone: '99887766', contact_email: null, invoice_address: null, notes: null, external_ref: null });
 const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null });
@@ -87,6 +105,7 @@ function data(table, params) {
     case 'checklist_templates': return [tpl];
     case 'checklist_items': return params.get('select') === 'template_id' ? items.map((i) => ({ template_id: i.template_id })) : items;
     case 'inspections': {
+      if (params.get('title')) return []; // import: ingen duplikat
       if (params.get('select')?.startsWith('id,')) {
         const out = [];
         const months = [[0,6,0],[1,4,0],[2,8,1],[3,5,0],[4,3,0],[5,9,0],[7,6,0],[8,4,1],[9,10,2],[10,7,3]];
@@ -140,7 +159,7 @@ const server = http.createServer((req, res) => {
   const f = path.join(DIST, p);
   if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
   const ext = path.extname(f);
-  res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[ext] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.mjs': 'text/javascript' }[ext] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
 
@@ -218,6 +237,7 @@ const server = http.createServer((req, res) => {
   const failures = [];
   const realErrors = () => errors.filter((e) => !/ERR_TUNNEL|ERR_NAME|ERR_CONNECTION|Failed to load resource/.test(e));
   async function flow(name, route, open, expect, opts = {}) {
+    if (process.env.E2E_ONLY && !new RegExp(process.env.E2E_ONLY).test(name)) return;
     errors.length = 0; reqs.length = 0;
     let problem = '';
     try {
@@ -280,6 +300,18 @@ const server = http.createServer((req, res) => {
   await flow('ny_armatur', '/armaturer', btn('Ny armatur'), /POST luminaires/);
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
+
+  // Import av Norik-PDF (fiktiv rapport laget her, leses lokalt i nettleseren)
+  await flow('importer_norik', '/import', async () => {
+    await page.locator('input[type=file]').setInputFiles({ name: 'norik-test.pdf', mimeType: 'application/pdf', buffer: await norikPdf() });
+    await page.getByText('2 avvik').waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: /^Gå videre med 1 rapport/ }).click();
+    await dlg().getByText('Dette blir opprettet nytt').waitFor(); await shot('importer_bekreft');
+    await dlg().getByLabel('Plasseringen er riktig').check();
+    await dlg().getByRole('button', { name: /^Importer 1 rapport/ }).click();
+    await page.getByText(/Importert: 3 punkter/).waitFor({ timeout: 10000 });
+    for (const t of ['customers', 'buildings', 'installations', 'inspections']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
+  }, /POST deviations \[/, { note: /1 rapport er importert/ });
 
   // Sletting (sist, siden den endrer testdataene)
   const trash = () => page.locator('button[aria-label="Slett"]').first().click();
