@@ -37,6 +37,10 @@ jobs:
         run: |
           npx tsc -b
           npx vitest run
+      - name: Ende-til-ende-tester (nettside og app mot falsk Supabase)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
       - name: Bygg
         env:
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

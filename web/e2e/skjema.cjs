@@ -1,0 +1,295 @@
+// Ende-til-ende-test av skjemaer og dialoger på nettsiden mot falsk Supabase.
+// Hver flyt åpner et skjema, fyller ut, lagrer og sjekker at riktig tabell blir skrevet til,
+// at det kommer en bekreftelse, og at det ikke er JS-feil. Kjøres med `npm run e2e` (se README).
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
+const DIST = process.env.E2E_DIST || path.join(ROOT, 'web', 'dist-e2e');
+const PORT = 5179;
+
+const ORG = '00000000-0000-4000-8000-000000000001';
+const ME = '11111111-1111-4111-8111-111111111111';
+const c = (o) => ({ org_id: ORG, created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-20T10:00:00Z', client_updated_at: '2026-11-20T10:00:00Z', updated_by: ME, deleted_at: null, ...o });
+const cust = c({ id: 'c1', name: 'Storgata Borettslag', org_no: '912345678', contact_name: 'Kari Nordmann', contact_phone: '99887766', contact_email: null, invoice_address: null, notes: null, external_ref: null });
+const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null });
+const inst = c({ id: 'i1', building_id: 'b1', discipline: 'brannalarm', name: 'Brannalarm, AutroSafe', manufacturer: 'Autronica', model: 'AutroSafe 4', serial_no: null, location: 'Kjeller', installed_year: 2015, description: null, external_ref: null });
+const place = { ...inst, buildings: { id: 'b1', name: 'Blokk A', customer_id: 'c1', customers: { id: 'c1', name: 'Storgata Borettslag' } } };
+const devs = [
+  c({ id: 'd1', installation_id: 'i1', inspection_id: 'k1', inspection_result_id: 'r2', number: 12, title: 'Detektor feilet ved funksjonstest', description: 'Detektor 1.034 i trapp', action_text: 'Skifte detektor', location: 'Trapp A 2. etg', severity: 3, cost_estimate: 2500, responsible_profile_id: ME, responsible_text: null, due_date: '2026-11-15', status: 'apen', closed_at: null, closed_by: null }),
+  c({ id: 'd2', installation_id: 'i1', inspection_id: null, inspection_result_id: null, number: 13, title: 'Orienteringsplan ikke oppdatert', description: null, action_text: null, location: null, severity: 1, cost_estimate: null, responsible_profile_id: null, responsible_text: 'Driftsleder', due_date: '2027-01-31', status: 'utbedret', closed_at: null, closed_by: null }),
+];
+const tpl = c({ id: 't1', discipline: 'brannalarm', name: 'Periodisk kontroll – brannalarmanlegg', description: 'NS 3960', version: 3, is_active: true });
+const items = [
+  c({ id: 'it1', template_id: 't1', sort_order: 10, section: 'Sentral', text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', guidance: null, default_deviation_title: 'Feil på sentral', default_deviation_action: null, default_severity: 3, measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null }),
+  c({ id: 'it2', template_id: 't1', sort_order: 20, section: 'Alarmorganer', text: 'Lydnivå', regulation_ref: 'NS 3960', guidance: null, default_deviation_title: null, default_deviation_action: null, default_severity: 3, measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null }),
+];
+const insp = c({ id: 'k1', number: 2611, installation_id: 'i1', template_id: 't1', schedule_task_id: null, title: 'Periodisk kontroll – brannalarmanlegg', performed_by: ME, started_at: '2026-11-10T08:00:00Z', completed_at: null, status: 'utkast', summary: 'Ett kritisk avvik.', planned_year: 2026, planned_month: 11, planned_date: null, responsible_id: null, observer_id: null, hour_estimate: null, is_self_check: false, comment: null, declaration: null, purpose: 'Årlig kontroll', conclusion: null, condition: 'God', regulation_level: 'NS 3960:2019' });
+const insp2 = c({ ...insp, id: 'k2', number: 2612, status: 'planlagt', started_at: null, completed_at: null, planned_year: 2027, planned_month: 3, comment: 'Ta med testgass' });
+const results = [
+  c({ id: 'r1', inspection_id: 'k1', checklist_item_id: 'it1', sort_order: 10, section: 'Sentral', item_text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null, result: 'ok', measured_value: null, measured_text: null, comment: null }),
+  c({ id: 'r2', inspection_id: 'k1', checklist_item_id: 'it2', sort_order: 20, section: 'Alarmorganer', item_text: 'Lydnivå', regulation_ref: 'NS 3960', measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null, result: null, measured_value: null, measured_text: null, comment: 'For lavt i kjeller' }),
+];
+const cust2 = c({ id: 'c2', name: 'Agder Næringspark AS', org_no: null, contact_name: null, contact_phone: null, contact_email: null, invoice_address: null, notes: null, external_ref: null });
+const sched = [c({ id: 's2', installation_id: 'i1', template_id: 't1', title: 'Kvartalskontroll', description: null, interval_months: 3, next_due: '2026-12-20', last_done_at: null, last_inspection_id: null, assigned_to: ME, active: true, installations: place }), c({ id: 's1', installation_id: 'i1', template_id: 't1', title: 'Årlig kontroll brannalarm', description: null, interval_months: 12, next_due: '2026-12-10', last_done_at: '2025-12-01T10:00:00Z', last_inspection_id: null, assigned_to: ME, active: true, installations: place })];
+const profiles = [{ ...c({ id: ME, full_name: 'Ola Admin', email: 'admin@firma.no', phone: null, role: 'admin', customer_id: null, active: true }) },
+  { ...c({ id: 'p2', full_name: 'Tekniker Tom', email: 'tom@firma.no', phone: '12345678', role: 'tekniker', customer_id: null, active: true }) }];
+const actions = [c({ id: 'a1', deviation_id: 'd1', performed_by: ME, performed_at: '2026-11-21T09:00:00Z', comment: 'Bestilt ny detektor', new_status: null })];
+
+
+const reqs = [];
+const IMGS = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/src/lib/report/__fixtures__/images.json'), 'utf8'));
+const imgBuf = (k) => Buffer.from(IMGS[k].split(',')[1], 'base64');
+const bld2 = c({ ...bld, id: 'b2', name: 'Blokk B', address: 'Storgata 3' });
+const inst2 = c({ ...inst, id: 'i2', building_id: 'b2', name: 'Nødlys', discipline: 'nodlys' });
+const place2 = { ...inst2, buildings: { id: 'b2', name: 'Blokk B', customer_id: 'c1', customers: { id: 'c1', name: 'Storgata Borettslag' } } };
+devs.push(
+  c({ ...devs[0], id: 'd3', number: 14, title: 'For lavt lydnivå i kjeller', location: 'Kjellergang', severity: 2, due_date: '2027-01-31', status: 'apen', inspection_result_id: null }),
+  c({ ...devs[0], id: 'd4', number: 9, title: 'Manuell melder skadet', location: 'Hovedinngang', severity: 2, due_date: null, status: 'utbedret', installation_id: 'i2', inspection_result_id: null }),
+  c({ ...devs[0], id: 'd5', number: 16, title: 'Nødlysliste ikke oppdatert', location: 'Korridor øst', severity: null, kind: 'avvik', due_date: '2027-01-15', status: 'apen', installation_id: 'i2', inspection_result_id: null }),
+  c({ ...devs[0], id: 'd6', number: 5, title: 'Sentral merket feil', location: null, severity: 1, due_date: null, status: 'lukket', closed_at: '2026-10-01T10:00:00Z', inspection_result_id: null }),
+);
+const BANK = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/sjekklister/sjekkpunktbank_v2.json'), 'utf8')).items.map((it, i) => c({ id: 'bk-' + it.code, code: it.code, fag: it.fag, area: it.modul, sort_order: (i + 1) * 10, text: it.text,
+  applies_when: it.gjelder, guidance: it.guidance, criterion: it.kriterium, regulation_ref: it.ref, default_severity: it.sev, measurement_type: it.mt, keywords: it.keywords,
+  status: i % 9 === 0 ? 'godkjent' : it.status === 'Må verifiseres' ? 'verifiseres' : 'kandidat', proposed_by: null, version: 1 }));
+BANK.push(c({ id: 'bk-p1', code: null, fag: 'brannalarm', area: null, sort_order: 99999, text: 'Brannport i garasje lukker ved brannalarm', measurement_type: 'none', status: 'forslag', proposed_by: 'p2', proposal_note: 'Mangler i banken – kom opp på OBS', version: 1 }));
+const photoOf = { d1: 'red', d3: 'blue', d4: 'cover', d6: 'green' };
+const orders = [c({ id: 'o1', number: 7, title: 'Utbedring Blokk A', assignee_id: ME, status: 'apen', building_id: 'b1', due_date: '2026-12-15', description: null })];
+function data(table, params) {
+  const eq = (k) => { const v = params.get(k); return v && v.startsWith('eq.') ? v.slice(3) : null; };
+  switch (table) {
+    case 'profiles': return eq('id') ? profiles.filter((p) => p.id === eq('id')) : profiles;
+    case 'customers': return eq('id') ? [cust] : [cust2, cust];
+    case 'buildings': { const l = params.get('select')?.includes('customers') ? [{ ...bld, customers: cust }, { ...bld2, customers: cust }] : [bld, bld2]; return eq('id') ? l.filter((b) => b.id === eq('id')) : l; }
+    case 'installations': return [place, place2];
+    case 'deviations': {
+      let l = devs.map((d) => ({ ...d, installations: d.installation_id === 'i2' ? place2 : place }));
+      if (eq('id')) l = l.filter((d) => d.id === eq('id'));
+      return l;
+    }
+    case 'deviation_actions': return actions;
+    case 'attachments': {
+      if (params.get('or')) return [
+        c({ id: 'dc1', customer_id: 'c1', building_id: null, kind: 'dokument', category: 'FDV/datablad', caption: 'Serviceavtale og FDV', file_name: 'FDV_Storgata.pdf', storage_path: 'fdv.pdf', mime_type: 'application/pdf', size_bytes: 2400000 }),
+        c({ id: 'dc2', building_id: 'b1', kind: 'dokument', category: 'Brannkonsept', caption: 'Brannkonsept Blokk A', file_name: 'Brannkonsept_rev3.pdf', storage_path: 'bk.pdf', mime_type: 'application/pdf', size_bytes: 880000 }),
+        c({ id: 'dc3', building_id: 'b1', kind: 'plantegning', caption: 'O-plan 1. etg', storage_path: 'plan.jpg', mime_type: 'image/jpeg', size_bytes: 400000 }),
+        c({ id: 'dc4', building_id: 'b2', kind: 'dokument', category: 'Loggfil/konfig', caption: 'AutroSafe konfig', file_name: 'Config_B.xml', storage_path: 'cfg.xml', mime_type: 'application/xml', size_bytes: 52000 }),
+      ];
+      if (eq('building_id')) return [c({ id: 'cov', building_id: eq('building_id'), kind: 'forside', storage_path: 'cover.jpg', mime_type: 'image/jpeg' })];
+      const ids = params.get('deviation_id');
+      if (ids && ids.startsWith('in.')) return ids.slice(4, -1).split(',').filter((id) => photoOf[id]).map((id) => c({ id: 'p' + id, deviation_id: id, kind: 'foto', storage_path: photoOf[id] + '.jpg', mime_type: 'image/jpeg' }));
+      if (eq('deviation_id') && photoOf[eq('deviation_id')]) return [c({ id: 'px', deviation_id: eq('deviation_id'), kind: 'foto', storage_path: photoOf[eq('deviation_id')] + '.jpg', mime_type: 'image/jpeg' })];
+      return [];
+    }
+    case 'work_orders': return orders;
+    case 'checkpoint_bank': return BANK;
+    case 'checklist_templates': return [tpl];
+    case 'checklist_items': return params.get('select') === 'template_id' ? items.map((i) => ({ template_id: i.template_id })) : items;
+    case 'inspections': {
+      if (params.get('select')?.startsWith('id,')) {
+        const out = [];
+        const months = [[0,6,0],[1,4,0],[2,8,1],[3,5,0],[4,3,0],[5,9,0],[7,6,0],[8,4,1],[9,10,2],[10,7,3]];
+        let n = 0;
+        for (const [m, done, ongoing] of months) {
+          for (let i = 0; i < done; i++) out.push({ id: 'x' + (n++), installation_id: 'i1', status: 'fullfort', started_at: new Date(Date.UTC(2026, m, 5)).toISOString(), completed_at: new Date(Date.UTC(2026, m, 6)).toISOString() });
+          for (let i = 0; i < ongoing; i++) out.push({ id: 'x' + (n++), installation_id: 'i1', status: 'utkast', started_at: new Date(Date.UTC(2026, m, 7)).toISOString(), completed_at: null });
+        }
+        return out;
+      }
+      return [{ ...insp, installations: place }, { ...insp, id: 'k0', number: 2500, completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z', installations: place }, { ...insp2, installations: place }, { ...insp2, id: 'k3', number: 2613, title: 'Årlig kontroll nødlys', installation_id: 'i2', status: 'utkast', started_at: '2026-11-28T08:00:00Z', installations: place2 }];
+    }
+    case 'inspection_results': return results.map((r) => r.id === 'r2' ? r : r).concat([
+      c({ id: 'rb', inspection_id: 'k1', sort_order: 90, section: 'Målinger', item_text: 'Batterispenning', measurement_type: 'number', measurement_unit: 'V', limit_min: null, limit_max: null, result: 'ok', measured_value: 13.82, measured_values: { lines: [{ label: 'Batteri 1', value: 13.82 }, { label: 'Batteri 2', value: 13.84 }] }, measured_text: null, comment: null }),
+      c({ id: 'rs', inspection_id: 'k1', sort_order: 91, section: 'Målinger', item_text: 'Strømtrekk', measurement_type: 'number', measurement_unit: 'mA', limit_min: null, limit_max: null, result: null, measured_value: null, measured_text: null, comment: null }),c({ id: 'rx', inspection_id: 'k0', checklist_item_id: 'it2', sort_order: 20, section: 'Alarmorganer', item_text: 'Lydnivå', measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null, result: 'ok', measured_value: 68, measured_text: null, comment: null })]);
+    case 'schedule_tasks': return sched;
+    case 'form_templates': {
+      const list = [
+        c({ id: 'ft1', name: 'Brannalarmsentral', kind: 'fields', disciplines: ['brannalarm'], auto_add: true, sort_order: 10, is_active: true,
+          definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'risikoklasse', label: 'Risikoklasse', type: 'select', options: ['1', '2'] }] } }),
+        c({ id: 'ft2', name: 'Utstyr', kind: 'table', disciplines: ['brannalarm'], auto_add: false, sort_order: 20, is_active: true,
+          definition: { columns: [{ key: 'type', label: 'Type', type: 'text' }, { key: 'merke', label: 'Merke', type: 'text' }, { key: 'anskaffet', label: 'Anskaffet', type: 'date' }] } }),
+      ];
+      return eq('id') ? list.filter((x) => x.id === eq('id')) : list;
+    }
+    case 'inspection_forms': return [
+      c({ id: 'if4', inspection_id: 'k1', template_id: 'ft3', title: 'Styringer', kind: 'table', sort_order: 40,
+        definition: { columns: [{ key: 'styring', label: 'Styring', type: 'text' }, { key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'utlost_av', label: 'Utløses av', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }],
+          preset_keys: ['styring'], status_label: 'Resultat', status_labels: { ok: 'OK', avvik: 'Feil', ia: 'Ikke testet' }, status_after: 'utlost_av' },
+        data: { rows: [{ id: 's1', values: { styring: 'Branndører/holdemagneter', adresse: '3.012' }, status: 'ok' }, { id: 's2', values: { styring: 'Ventilasjon (stopp/røykspjeld)' }, status: null }, { id: 's3', values: { styring: 'Heis (nedkjøring)' }, status: null }] } }),
+      c({ id: 'if3', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 30, include_in_report: false,
+        definition: { columns: [{ key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'select', options: ['Røyk', 'Manuell melder'] }, { key: 'sone', label: 'Sone/sløyfe', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] },
+        data: { rows: [{ id: 'z1', values: { adresse: '1.001', type: 'Manuell melder', sone: '1', plassering: 'Inngang' }, tested: true, last_tested: '2026-12-03' }, { id: 'z2', values: { adresse: '1.002', type: 'Røyk', sone: '1', plassering: 'Gang' }, tested: false, last_tested: null }] } }),
+      c({ id: 'if1', inspection_id: 'k1', template_id: 'ft2', title: 'Utstyr', kind: 'table', sort_order: 10,
+        definition: { columns: [{ key: 'type', label: 'Type', type: 'text' }, { key: 'merke', label: 'Merke', type: 'text' }, { key: 'testet', label: 'Testet', type: 'yesno' }] },
+        data: { rows: [{ id: 'r1', values: { type: 'Port', merke: 'Test', testet: 'ja' }, status: 'avvik' }, { id: 'r2', values: { type: 'Dørstyring', merke: 'Egne' }, status: 'ok' }] } }),
+      c({ id: 'if2', inspection_id: 'k1', template_id: 'ft1', title: 'Brannalarmsentral', kind: 'fields', sort_order: 5,
+        definition: { fields: [{ key: 'h1', label: 'Sentral', type: 'heading' }, { key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'sentraltype', label: 'Sentraltype', type: 'text' }, { key: 'programvareversjon', label: 'Programvareversjon', type: 'text' }, { key: 'konfig_lagret', label: 'Kopi av konfigurasjon tatt', type: 'yesno' }, { key: 'antall_sloyfer', label: 'Antall sløyfer', type: 'text' }, { key: 'antall_detektorer', label: 'Antall detektorer', type: 'text' }, { key: 'antall_manuelle', label: 'Antall manuelle meldere', type: 'text' }, { key: 'batterikapasitet', label: 'Batterikapasitet', type: 'text' }] }, data: { values: { fabrikat: 'Nortek', batterikapasitet: '12V/7,5Ah' } } }),
+    ];
+    case 'user_access': return [];
+    case 'luminaires': return [c({ id: 'l1', produsent: 'Eaton', modell: 'Mini', merke: null, variant: null, artnr: 'X1', beskrivelse: null, lystype: ['markeringslys'], batteri: {}, data: {}, active: true })];
+    case 'inspection_measurements': return [c({ id: 'm1', inspection_id: 'k1', installation_id: 'i1', kind: 'isolasjon', label: 'Kurs 1', value: 500, unit: 'MΩ', values: null, sort_order: 1, result_id: null, notes: null, measured_at: '2026-11-10T10:00:00Z' })];
+    case 'organizations': return [{ id: ORG, name: 'Testfirma Elektro AS', org_no: '912345678', address: null, phone: null, email: null, logo_path: null }];
+    default: return [];
+  }
+}
+
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  const f = path.join(DIST, p);
+  if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  const ext = path.extname(f);
+  res.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[ext] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+(async () => {
+  await new Promise((r) => server.listen(PORT, r));
+  const browser = await chromium.launch();
+  const OUTDIR = process.env.E2E_OUT || '';
+  if (OUTDIR) fs.mkdirSync(OUTDIR, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.route('https://mock.supabase.co/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname.startsWith('/storage/v1/object/sign/attachments') && req.method() === 'POST') {
+      const { paths } = JSON.parse(req.postData());
+      if (!paths) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ signedURL: '/object/sign/attachments/x.jpg?token=x' }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(paths.map((p) => ({ path: p, signedURL: '/object/sign/attachments/' + p + '?token=x', error: null }))) });
+    }
+    if (url.pathname.startsWith('/storage/v1/object/sign/attachments/')) {
+      const name = url.pathname.split('/').pop().replace('.jpg', '');
+      return route.fulfill({ status: 200, contentType: 'image/png', body: imgBuf(IMGS[name] ? name : 'cover') });
+    }
+    if (url.pathname.startsWith('/functions/v1/admin-users')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ link: 'https://mock.supabase.co/auth/v1/verify?token=abc&type=recovery', email: 'tom@firma.no' }) });
+    if (url.pathname.startsWith('/rest/v1/') && (req.method() === 'POST' || req.method() === 'DELETE')) {
+      const tbl = url.pathname.split('/')[3];
+      reqs.push(req.method() + ' ' + tbl + (tbl === 'rpc' ? '/' + url.pathname.split('/')[4] : '') + ' ' + (req.postData() || url.search).slice(0, 160));
+      let body = []; try { body = JSON.parse(req.postData() || '[]'); } catch {}
+      const rows = (Array.isArray(body) ? body : [body]).map((r) => ({ id: 'new-' + Math.random().toString(36).slice(2, 8), number: 99, ...r }));
+      const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(tbl === 'rpc' ? null : single ? rows[0] : rows) });
+    }
+    if (url.pathname.startsWith('/storage/v1/object/') && req.method() === 'POST') { reqs.push('UPLOAD ' + url.pathname.slice(0, 120)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"Key":"x"}' }); }
+    if (url.pathname.startsWith('/rest/v1/') && req.method() === 'PATCH') { reqs.push('PATCH ' + url.pathname.split('/')[3] + ' ' + (req.postData() || '').slice(0, 160));
+      const id = (url.searchParams.get('id') || '').replace('eq.', '');
+      const rows = data(url.pathname.split('/')[3], new URLSearchParams()).filter((x) => x.id === id).map((x) => Object.assign(x, JSON.parse(req.postData())));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+    }
+    if (url.pathname.startsWith('/rest/v1/')) {
+      const rows = data(url.pathname.split('/')[3], url.searchParams);
+      const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? rows[0] ?? null : rows) });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ME, email: 'admin@firma.no' }) });
+  });
+  await page.goto('http://localhost:' + PORT + '/');
+  const setScope = (sc) => page.evaluate(([ME, sc]) => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    localStorage.setItem('sb-mock-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id: ME, email: 'admin@firma.no', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } }));
+    localStorage.setItem('ik.scope', JSON.stringify(sc));
+    localStorage.setItem('ik.tree.fav.' + ME, JSON.stringify([{ kind: 'building', id: 'b1', label: 'Storgata Borettslag › Blokk A' }]));
+    localStorage.setItem('ik.tree.recent.' + ME, JSON.stringify([{ kind: 'customer', id: 'c1', label: 'Storgata Borettslag' }]));
+  }, [ME, sc]);
+  const shot = (n) => OUTDIR ? page.screenshot({ path: OUTDIR + '/' + n + '.png' }) : null;
+  const go=async(h)=>{ await page.goto('http://localhost:' + PORT + '/#'+h); await page.reload(); await page.waitForTimeout(2500); };
+  await setScope({ kind: 'all' });
+
+
+  const dlg = () => page.locator('[role="dialog"]').last();
+  const btn = (n) => () => page.getByRole('button', { name: n }).first().click();
+  const notes = async () => (await page.locator('.mantine-Notification-root').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ');
+  const SAVE = /^(Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Legg til \d+.*)$/;
+  async function fillRequired() {
+    const inputs = dlg().locator('input[required], textarea[required]');
+    for (let k = 0; k < await inputs.count(); k++) {
+      const el = inputs.nth(k);
+      if (!(await el.isVisible()) || (await el.inputValue().catch(() => ''))) continue;
+      if ((await el.getAttribute('readonly')) !== null || (await el.getAttribute('aria-haspopup'))) {
+        await el.click(); await page.waitForTimeout(300);
+        const opt = page.locator('[role="option"]').first(); if (await opt.count()) await opt.click();
+      } else await el.fill((await el.getAttribute('type')) === 'number' ? '1' : 'Test ' + k);
+    }
+  }
+  const failures = [];
+  const realErrors = () => errors.filter((e) => !/ERR_TUNNEL|ERR_NAME|ERR_CONNECTION|Failed to load resource/.test(e));
+  async function flow(name, route, open, expect, opts = {}) {
+    errors.length = 0; reqs.length = 0;
+    let problem = '';
+    try {
+      await go(route);
+      await open();
+      await page.waitForTimeout(700);
+      if (await page.locator('[role="dialog"]').count()) {
+        await fillRequired(); if (opts.fill) await opts.fill(dlg());
+        const btns = dlg().locator('button:not([disabled])');
+        const labels = (await btns.allInnerTexts()).map((l) => l.trim());
+        const idx = labels.reduce((acc, l, ix) => (SAVE.test(l) ? ix : acc), -1);
+        if (idx < 0) throw new Error('fant ikke lagreknapp: ' + labels.join(' | '));
+        await btns.nth(idx).click();
+      }
+      await page.waitForTimeout(1500);
+      await shot(name);
+      if (await page.locator('[role="dialog"]').count()) problem = 'dialogen er fortsatt åpen';
+      else if (!reqs.some((r) => expect.test(r))) problem = 'forventet ' + expect + ', fikk: ' + (reqs.join(' || ').slice(0, 300) || 'ingen skriving');
+      else if (opts.note && !opts.note.test(await notes())) problem = 'forventet melding ' + opts.note + ', fikk: ' + await notes();
+    } catch (e) { problem = e.message.split('\n')[0]; }
+    if (!problem && realErrors().length) problem = 'JS-feil: ' + realErrors().join(' | ').slice(0, 300);
+    console.log(problem ? '✗' : '✓', name, problem);
+    if (problem) failures.push(name + ': ' + problem);
+  }
+  async function del(name, route, open, table) {
+    await flow(name, route, async () => {
+      await open(); await page.waitForTimeout(500);
+      await page.locator('[role="dialog"]').last().getByRole('button', { name: /^Slett$/ }).click();
+    }, new RegExp('PATCH ' + table + ' \\{"deleted_at"'), { note: /Slettet/ });
+  }
+
+  // Opprett og endre
+  await flow('ny_kunde', '/kunder', async () => { await btn('Ny kunde')(); await page.waitForTimeout(500); await dlg().getByLabel('Navn').fill('Testkunde AS'); await page.keyboard.press('Escape'); }, /POST customers/);
+  await flow('rediger_kunde', '/kunder/c1', btn('Rediger'), /PATCH customers/, { note: /Lagret/ });
+  await flow('nytt_bygg', '/kunder/c1', btn('Nytt bygg'), /POST buildings/);
+  await flow('rediger_bygg', '/bygg/b1', btn('Rediger'), /PATCH buildings/, { note: /Lagret/ });
+  await flow('nytt_anlegg', '/bygg/b1', btn('Nytt anlegg'), /POST installations/);
+  await flow('rediger_anlegg', '/anlegg/i1', btn('Rediger'), /PATCH installations/);
+  await flow('ny_kontroll_fra_anlegg', '/anlegg/i1', btn('Ny kontroll'), /POST inspections/, { note: /planlagt/ });
+  await flow('ny_oppgave_fra_anlegg', '/anlegg/i1', btn('Ny oppgave'), /POST schedule_tasks/);
+  await flow('ny_kontroll', '/kontroller', btn('Ny kontroll'), /POST inspections/);
+  await flow('planlegging', '/kontroller/k1', btn('Planlegging'), /PATCH inspections/);
+  await flow('opplysninger', '/kontroller/k1', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await btn('Lagre')(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
+  await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
+  await flow('registrer_utbedring', '/avvik/d1', btn('Registrer utbedring'), /POST deviation_actions/, { fill: async (d) => { const t = d.locator('textarea').first(); if (await t.count()) await t.fill('Byttet detektor'); } });
+  await flow('lukk_avvik', '/avvik/d1', btn('Lukk avvik'), /PATCH deviations .*"closed_at"/);
+  await flow('ny_ordre_fra_avvik', '/avvik', async () => {
+    await btn('Velg avvik')(); await page.keyboard.press('Escape');
+    await page.getByText('#14 For lavt').click(); await page.waitForTimeout(300);
+    await page.getByRole('button', { name: /Velg avvik|valgt/ }).first().click(); await page.getByRole('menuitem', { name: 'Lag ordre' }).click();
+  }, /POST work_orders/, { note: /Ordre .* er opprettet/ });
+  await flow('endre_ordre', '/ordre/o1', btn('Endre'), /PATCH work_orders/);
+  await flow('ny_oppgave', '/arshjul', btn('Ny oppgave'), /POST schedule_tasks/);
+  await flow('ny_mal', '/maler', btn('Ny mal'), /POST checklist_templates/);
+  await flow('rediger_mal', '/maler/t1', btn('Rediger mal'), /PATCH checklist_templates/);
+  await flow('nytt_punkt_i_mal', '/maler/t1', btn('Nytt punkt'), /POST checklist_items/);
+  await flow('legg_til_fra_banken', '/maler/t1', btn('Legg til fra banken'), /POST checklist_items/, { fill: async (d) => { await d.locator('input[type=checkbox]').nth(5).check({ force: true }); } });
+  await flow('ny_vedleggsmal', '/maler', async () => { await page.getByRole('tab', { name: 'Vedlegg' }).click(); await page.waitForTimeout(400); await btn('Ny vedleggsmal')(); }, /POST form_templates/);
+  await flow('nytt_bankpunkt', '/bank', btn('Nytt punkt'), /POST checkpoint_bank/);
+  await flow('ny_armatur', '/armaturer', btn('Ny armatur'), /POST luminaires/);
+  await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
+  await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
+
+  // Sletting (sist, siden den endrer testdataene)
+  const trash = () => page.locator('button[aria-label="Slett"]').first().click();
+  await del('slett_oppgave', '/arshjul', btn('Slett'), 'schedule_tasks');
+  await del('slett_armatur', '/armaturer', trash, 'luminaires');
+  await del('slett_maling', '/kontroller/k1', trash, 'inspection_measurements');
+  await del('slett_avvik', '/avvik/d1', btn(/Slett/), 'deviations');
+  await del('slett_kontroll', '/kontroller/k1', btn(/Slett/), 'inspections');
+
+  await browser.close(); server.close();
+  if (failures.length) { console.error('\n' + failures.length + ' flyt(er) feilet:\n- ' + failures.join('\n- ')); process.exit(1); }
+  console.log('\nAlle skjemaflyter OK');
+})().catch((e) => { console.error('TEST FEILET:', e.message); process.exit(1); });

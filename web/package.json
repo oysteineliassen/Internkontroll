@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "e2e:build": "vite build --outDir dist-e2e --emptyOutDir --mode e2e",
+    "e2e": "npm run e2e:build && node e2e/skjema.cjs && node e2e/app.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.1",
@@ -44,6 +46,7 @@
     "@types/sql.js": "1.16.1",
     "@vitejs/plugin-react": "4.3.4",
     "fake-indexeddb": "6.0.0",
+    "playwright": "1.63.0",
     "postcss": "8.4.49",
     "postcss-preset-mantine": "1.17.0",
     "postcss-simple-vars": "7.0.1",

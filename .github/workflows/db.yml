@@ -1,0 +1,20 @@
+# Databasetester: migrasjoner, tilgangsregler (RLS) og synk mot en midlertidig lokal Postgres.
+name: Databasetester
+
+on:
+  push:
+    paths:
+      - "supabase/**"
+      - ".github/workflows/db.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kjør migrasjoner og tester
+        run: bash supabase/tests/run_local.sh
