@@ -364,6 +364,15 @@ select pg_temp.assert((select count(*) from public.inspections) = 0, 'utbedrer s
 select pg_temp.assert((select count(*) from public.inspection_measurements) = 0, 'utbedrer ser ikke målinger');
 select pg_temp.assert((select count(*) from public.checklist_templates) = 0, 'utbedrer ser ikke maler');
 select pg_temp.assert((select count(*) from storage.objects) = 0 or true, 'storage-policy for utbedrer kompilerer');
+-- utbedrer kan ikke flytte avvik/ordre (migrasjon 42)
+do $$ begin
+  update public.deviations set installation_id = gen_random_uuid() where id = 'aaaaaaaa-0000-4000-8000-00000000d101';
+  raise exception 'TEST FEILET: utbedrer flyttet avvik';
+exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke flytte avvik'; end $$;
+do $$ begin
+  update public.work_orders set building_id = gen_random_uuid() where id = 'aaaaaaaa-0000-4000-8000-0000000e0001';
+  raise exception 'TEST FEILET: utbedrer flyttet ordre';
+exception when insufficient_privilege then raise notice 'ok: utbedrer kan ikke flytte ordre'; end $$;
 -- utbedrer registrerer utbedring og lukker avviket
 insert into public.deviation_actions (id, org_id, deviation_id, comment, new_status) values
   ('aaaaaaaa-0000-4000-8000-0000000ac101', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000d101', 'Byttet detektor', 'lukket');

@@ -1,4 +1,4 @@
-// Versjon 3 (token verifiseres med service role)
+// Versjon 4 (omdirigeringer sjekkes per hopp)
 // Supabase Edge Function: henter logo fra kundens hjemmeside og lagrer den hos oss.
 //
 // POST { customer_id } → { logo_path }
@@ -30,11 +30,17 @@ function safeUrl(raw: string, base?: string): URL | null {
   } catch { return null; }
 }
 
-async function get(u: URL, accept: string) {
-  const r = await fetch(u, { headers: { Accept: accept, 'User-Agent': 'Internkontroll-logo/1.0' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
-  const final = safeUrl(r.url);
-  if (!final) throw new Error('Ugyldig omdirigering');
-  return r;
+/** Henter med manuell omdirigering, så hvert hopp sjekkes (ikke bare sluttadressen). */
+async function get(start: URL, accept: string) {
+  let u: URL | null = start;
+  for (let hop = 0; hop < 4 && u; hop++) {
+    const r = await fetch(u, { headers: { Accept: accept, 'User-Agent': 'Internkontroll-logo/1.0' }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    if (r.status < 300 || r.status >= 400) return Object.assign(r, { finalUrl: u.href });
+    const next = r.headers.get('location');
+    await r.body?.cancel();
+    u = next ? safeUrl(next, u.href) : null;
+  }
+  throw new Error('Ugyldig omdirigering');
 }
 
 function candidates(html: string, base: string): URL[] {
@@ -86,7 +92,7 @@ Deno.serve(async (req) => {
   try {
     const r = await get(site, 'text/html');
     const html = (await r.text()).slice(0, 400_000);
-    list = candidates(html, r.url);
+    list = candidates(html, r.finalUrl);
   } catch { list = [safeUrl('/favicon.ico', site.href)!].filter(Boolean); }
 
   for (const u of list.slice(0, 6)) {
