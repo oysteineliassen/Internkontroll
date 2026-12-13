@@ -78,3 +78,22 @@ describe('Norik-import: plassering', () => {
     expect(guessDiscipline('Kontrollrapport NEK 405-3')).toBe('elektro');
   });
 });
+
+import { assignImages } from '../norikImport/parse';
+
+describe('Norik-import: bilder', () => {
+  it('knytter bilder til nærmeste Id over, fortsettelse til forrige side, og hopper over logo', () => {
+    const p = [
+      ['Internkontroll', 'Tittel', 'Eksempel AS', 'Testveien 1', foot(1, 3)],
+      ['Avvik', 'Eksempel AS', 'Testveien 1', 'Sted', 'Id: 1 2 - Må utbedres', 'Første', 'Sted', 'Id: 2 1 - Bør utbedres', 'Andre', foot(2, 3)],
+      ['Avvik', 'Eksempel AS', 'Testveien 1', 'Fortsatt tekst', foot(3, 3)],
+    ];
+    const r = parseNorik(p);
+    assignImages(r, [
+      { idYs: [], images: [{ x: 444, y: 780, w: 123, h: 48 }] },
+      { idYs: [700, 400], images: [{ x: 325, y: 500, w: 180, h: 180 }, { x: 325, y: 200, w: 180, h: 180 }, { x: 325, y: 200, w: 180, h: 180 }, { x: 444, y: 780, w: 123, h: 48 }] },
+      { idYs: [], images: [{ x: 325, y: 550, w: 180, h: 180 }] },
+    ]);
+    expect(r.findings.map((f) => f.images.map((i) => i.page))).toEqual([[2], [2, 3]]);
+  });
+});

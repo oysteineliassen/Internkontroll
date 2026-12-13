@@ -15,6 +15,7 @@ const ME = '11111111-1111-4111-8111-111111111111';
 async function norikPdf() {
   const { PDFDocument, StandardFonts } = require('pdf-lib');
   const doc = await PDFDocument.create(); const font = await doc.embedFont(StandardFonts.Helvetica);
+  const logo = await doc.embedPng(fs.readFileSync(path.join(ROOT, 'web', 'public', 'pwa-192.png')));
   const pages = [
     ['Internkontroll', 'Brannalarm årskontroll', 'Eksempel AS', 'Testveien 1', 'Kontrollnummer: 4711', 'Utført: 15.01.2026'],
     ['Oversikt', 'Eksempel AS', 'Testveien 1', 'Totalt antall avvik 1 1 1 1'],
@@ -26,6 +27,8 @@ async function norikPdf() {
     const p = doc.addPage([595, 842]);
     lines.forEach((l, j) => p.drawText(l, { x: 40, y: 800 - j * 18, size: 10, font }));
     p.drawText(`01.02.2026 10:00:00 - www.norik.no ${i + 1}/${pages.length}`, { x: 40, y: 30, size: 8, font });
+    if (i === 0) p.drawImage(logo, { x: 444, y: 780, width: 123, height: 48 }); // logo i toppen – skal ikke tas med
+    if (lines[0] === 'Avvik') p.drawImage(logo, { x: 325, y: 800 - 4 * 18 - 190, width: 180, height: 180 }); // bilde i kort Id 17
   });
   return Buffer.from(await doc.save());
 }
@@ -309,8 +312,8 @@ const server = http.createServer((req, res) => {
     await dlg().getByText('Dette blir opprettet nytt').waitFor(); await shot('importer_bekreft');
     await dlg().getByLabel('Plasseringen er riktig').check();
     await dlg().getByRole('button', { name: /^Importer 1 rapport/ }).click();
-    await page.getByText(/Importert: 3 punkter/).waitFor({ timeout: 10000 });
-    for (const t of ['customers', 'buildings', 'installations', 'inspections']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
+    await page.getByText(/Importert: 3 punkter, 1 bilder/).waitFor({ timeout: 10000 });
+    for (const t of ['customers', 'buildings', 'installations', 'inspections', 'attachments']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
   }, /POST deviations \[/, { note: /1 rapport er importert/ });
 
   // Sletting (sist, siden den endrer testdataene)

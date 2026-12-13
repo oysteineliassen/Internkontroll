@@ -28,7 +28,14 @@ export interface NorikFinding {
   deadline: string | null;
   equipment: Record<string, string>;
   page: number;
+  /** Bilder i avvikskortet (rektangel i PDF-koordinater), settes av assignImages. */
+  images: ImageRef[];
 }
+
+export interface Box { x: number; y: number; w: number; h: number }
+export interface ImageRef { page: number; box: Box }
+/** Per side: y for «Id:»-linjene (i rekkefølge) og bildene på siden. */
+export interface PageLayout { idYs: number[]; images: Box[] }
 
 export interface NorikReport {
   isNorik: boolean;
@@ -59,6 +66,11 @@ const ID = /^Id:\s*(\d+)\s*(.*)$/;
 
 /** Tekstbiter → linjer (ovenfra og ned). Bit tegnet to ganger på samme sted (fet skrift) tas bare med én gang. */
 export function toLines(items: TextItem[]): string[] {
+  return toLinesY(items).map((l) => l.text);
+}
+
+/** Som toLines, men med y (grunnlinje, PDF-koordinater med y oppover) per linje. */
+export function toLinesY(items: TextItem[]): { text: string; y: number }[] {
   const seen: TextItem[] = [];
   for (const i of items) {
     if (!i.str.trim()) continue;
@@ -72,11 +84,12 @@ export function toLines(items: TextItem[]): string[] {
     if (r && Math.abs(r[0].y - i.y) <= 2.5) r.push(i); else rows.push([i]);
   }
   return rows.map((r) => {
+    const y = r[0].y;
     r.sort((a, b) => a.x - b.x);
     let s = ''; let end = -Infinity;
     for (const i of r) { s += (s && i.x - end > 0.8 ? ' ' : '') + i.str; end = i.x + i.w; }
-    return s.replace(/\s+/g, ' ').trim();
-  }).filter(Boolean);
+    return { text: s.replace(/\s+/g, ' ').trim(), y };
+  }).filter((l) => l.text);
 }
 
 export function normSeverity(raw: string): string | null {
@@ -181,7 +194,7 @@ function parseFindings(body: string[], kind: FindingKind, page: number, out: Nor
         severity: st ? null : normSeverity(raw),
         status: st === 'Videreført til ny kontroll' ? 'videreført' : st ? 'utbedret' : 'apen',
         statusDate: st ? isoDate(raw) : null,
-        description: '', action: '', comment: '', estimate: null, deadline: null, equipment: {},
+        description: '', action: '', comment: '', estimate: null, deadline: null, equipment: {}, images: [],
       };
       out.push(f); field = 'description'; return;
     }
@@ -199,5 +212,38 @@ function parseFindings(body: string[], kind: FindingKind, page: number, out: Nor
     const kv = l.match(KV);
     if (field === 'description' && kv && f.description) { f.equipment[kv[1]] = kv[2]; return; }
     if (field === 'description' || field === 'action' || field === 'comment') f[field] = (f[field] + ' ' + l).trim();
+  });
+}
+
+/**
+ * Knytter bilder til avvikskort. I Norik står bildene til høyre i kortet, fra rett under «Id:»-linjen og nedover.
+ * Et bilde hører til nærmeste Id-linje over seg på samme side; står det øverst på en side uten Id over,
+ * fortsetter det kortet fra forrige side. Små bilder (logo i toppteksten) tas ikke med.
+ */
+export function assignImages(rep: NorikReport, layout: PageLayout[]) {
+  const byPage = new Map<number, NorikFinding[]>();
+  for (const f of rep.findings) byPage.set(f.page, [...(byPage.get(f.page) ?? []), f]);
+  const findingPages = new Set(rep.sections.filter((s) => s.type in FINDING_KIND).flatMap((s) => Array.from({ length: s.to - s.from + 1 }, (_, i) => s.from + i)));
+  let last: NorikFinding | null = null;
+  layout.forEach((pg, idx) => {
+    const n = idx + 1;
+    const fs = byPage.get(n) ?? [];
+    const ys = fs.length === pg.idYs.length ? pg.idYs : null;
+    if (fs.length && !ys) rep.warnings.push(`Side ${n}: fant ikke bildeplasseringen sikkert – bildene på siden er ikke tatt med.`);
+    if (findingPages.has(n) && (ys || !fs.length)) {
+      const seen: Box[] = [];
+      for (const b of pg.images) {
+        if (b.h < 60 || b.w < 60) continue;
+        if (seen.some((s) => Math.abs(s.x - b.x) < 1 && Math.abs(s.y - b.y) < 1 && Math.abs(s.w - b.w) < 1)) continue;
+        seen.push(b);
+        const top = b.y + b.h;
+        let owner: NorikFinding | null = null; let best = Infinity;
+        fs.forEach((f, i) => { const y = ys![i]; if (y + 10 >= top && y < best) { best = y; owner = f; } });
+        if (!owner && !fs.some((_, i) => ys![i] > top)) owner = last;
+        if (owner) (owner as NorikFinding).images.push({ page: n, box: b });
+      }
+    }
+    if (fs.length) last = fs[fs.length - 1];
+    else if (!findingPages.has(n)) last = null;
   });
 }

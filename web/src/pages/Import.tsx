@@ -9,7 +9,8 @@ import { insertRow, newId, nowIso } from '../lib/db';
 import { DISCIPLINES, categoryInfo, disciplineLabel, statusLabel } from '../lib/labels';
 import { deviationRow, gradeFields, inspectionTitle } from '../lib/norikImport/map';
 import { looksLikeAddress, normName, suggestPlacement, type BuildingRef, type InstallationRef, type Placement } from '../lib/norikImport/match';
-import type { NorikReport } from '../lib/norikImport/parse';
+import type { NorikFinding, NorikReport } from '../lib/norikImport/parse';
+import { uploadPhoto } from '../lib/photos';
 import { q, useCustomers } from '../lib/queries';
 import { BUCKET, supabase } from '../lib/supabase';
 import type { Inspection } from '../lib/types';
@@ -45,12 +46,12 @@ export function ImportPage() {
     if (!pdfs.length) return;
     setReading(true);
     try {
-      const [{ pdfLines }, { parseNorik }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse')]);
+      const [{ readPdf }, { parseNorik, assignImages }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse')]);
       for (const file of pdfs) {
         const key = `${file.name}-${file.size}-${file.lastModified}`;
         if (items.some((x) => x.key === key)) continue;
         let rep: NorikReport | null = null; let error: string | null = null;
-        try { rep = parseNorik(await pdfLines(await file.arrayBuffer())); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+        try { const { lines, layout } = await readPdf(await file.arrayBuffer()); rep = parseNorik(lines); assignImages(rep, layout); } catch (e) { error = e instanceof Error ? e.message : String(e); }
         if (rep && !rep.isNorik) error = 'Ikke en Norik-rapport (fant ikke Norik-bunntekst).';
         setItems((xs) => [...xs, { key, file, rep, error, done: null, open: false }]);
       }
@@ -98,19 +99,28 @@ export function ImportPage() {
     const title = inspectionTitle(rep);
     const dup = await supabase.from('inspections').select('id').eq('installation_id', installationId).eq('title', title).is('deleted_at', null).limit(1);
     if (dup.error) throw new Error(dup.error.message);
-    if (dup.data?.length) return 'Finnes fra før – hoppet over';
+    if (dup.data?.length) {
+      // Allerede importert (f.eks. før bildene kom med): legg til bilder på avvik som mangler bilde
+      const devs = await q<{ id: string; description: string | null }[]>(supabase.from('deviations').select('id, description').eq('inspection_id', dup.data[0].id).is('deleted_at', null));
+      const withPhoto = new Set((await q<{ deviation_id: string }[]>(supabase.from('attachments').select('deviation_id').in('deviation_id', devs.map((d) => d.id).length ? devs.map((d) => d.id) : ['00000000-0000-0000-0000-000000000000']).eq('kind', 'foto').is('deleted_at', null))).map((a) => a.deviation_id));
+      const byId = new Map<string, string>();
+      for (const d of devs) { const m = d.description?.match(/Importert fra Norik[^\n]*, Id (\d+)/); if (m && !withPhoto.has(d.id)) byId.set(m[1], d.id); }
+      const added = await uploadImages(it, rep.findings.filter((f) => byId.has(f.id)).map((f) => ({ f, deviationId: byId.get(f.id)! })));
+      return added ? `Fantes fra før – ${added} bilder lagt til` : 'Finnes fra før – hoppet over';
+    }
     const when = rep.performed ? `${rep.performed}T12:00:00Z` : nowIso();
     const insp = await insertRow<Inspection>('inspections', orgId, {
       installation_id: installationId, title, status: 'fullfort', started_at: when, completed_at: when,
       summary: `Importert fra Norik-rapport (${TEMPLATE[rep.template]}, ${rep.pages} sider).`,
     });
     const now = nowIso();
-    const rows = rep.findings.filter((f) => withClosed || f.status !== 'utbedret')
-      .map((f) => ({ id: newId(), org_id: orgId, created_at: now, client_updated_at: now, ...deviationRow(f, rep, installationId, insp.id) }));
+    const chosen = rep.findings.filter((f) => withClosed || f.status !== 'utbedret');
+    const rows = chosen.map((f) => ({ id: newId(), org_id: orgId, created_at: now, client_updated_at: now, ...deviationRow(f, rep, installationId, insp.id) }));
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await supabase.from('deviations').insert(rows.slice(i, i + 200));
       if (error) throw new Error(error.message);
     }
+    const photos = await uploadImages(it, chosen.map((f, i) => ({ f, deviationId: rows[i].id })));
     if (attachPdf) {
       const id = newId();
       const path = `${orgId}/inspections/${insp.id}/${id}.pdf`;
@@ -119,7 +129,21 @@ export function ImportPage() {
       await insertRow('attachments', orgId, { id, inspection_id: insp.id, kind: 'dokument', category: 'Rapport', file_name: it.file.name,
         storage_path: path, mime_type: 'application/pdf', size_bytes: it.file.size, caption: title, taken_at: now });
     }
-    return `Importert: ${rows.length} punkter`;
+    return `Importert: ${rows.length} punkter${photos ? `, ${photos} bilder` : ''}`;
+  }
+
+  /** Bildene i avvikskortene klippes ut av PDF-en (lokalt) og lastes opp som foto på avviket. */
+  async function uploadImages(it: Item, list: { f: NorikFinding; deviationId: string }[]) {
+    const jobs = list.flatMap(({ f, deviationId }) => f.images.map((ref) => ({ ref, deviationId })));
+    if (!jobs.length) return 0;
+    const { cropImages } = await import('../lib/norikImport/pdf');
+    const blobs = await cropImages(await it.file.arrayBuffer(), jobs.map((j) => j.ref));
+    let n = 0;
+    for (let k = 0; k < jobs.length; k++) {
+      await uploadPhoto(orgId, { table: 'deviations', id: jobs[k].deviationId }, blobs[k], 'foto', { maxSide: 1600 });
+      n++;
+    }
+    return n;
   }
 
   const loadingRefs = customers.isLoading || buildings.isLoading || installations.isLoading;
@@ -163,6 +187,7 @@ export function ImportPage() {
                                 {count(r, 'anbefaling') > 0 && <Badge variant="light" color="teal">{count(r, 'anbefaling')} anbefalinger</Badge>}
                                 {count(r, 'observasjon') > 0 && <Badge variant="light" color="blue">{count(r, 'observasjon')} observasjoner</Badge>}
                                 <Badge variant="light" color="gray">{r.findings.filter((f) => f.status === 'utbedret').length} utbedret</Badge>
+                                {r.findings.some((f) => f.images.length) && <Badge variant="light" color="grape">{r.findings.reduce((s, f) => s + f.images.length, 0)} bilder</Badge>}
                               </Group>
                               {r.warnings.filter((w) => !w.startsWith('Side')).map((w) => <Text key={w} size="xs" c="orange">{w}</Text>)}
                               {r.findings.length > 0 && <Button size="compact-xs" variant="subtle" w="fit-content" onClick={() => patch(it.key, { open: !it.open })}>{it.open ? 'Skjul punktene' : 'Vis punktene'}</Button>}
@@ -256,7 +281,7 @@ function ConfirmModal({ items, plan, setPlan, busy, onImport, onClose, customers
               <Stack gap="xs">
                 <Group justify="space-between" wrap="wrap" gap="xs">
                   <Text fw={600} size="sm" style={{ wordBreak: 'break-word' }}>{it.file.name}</Text>
-                  <Text size="xs" c="dimmed">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''} · utført {dmy(r.performed)} · {r.findings.length} punkter</Text>
+                  <Text size="xs" c="dimmed">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''} · utført {dmy(r.performed)} · {r.findings.length} punkter · {r.findings.reduce((s, f) => s + f.images.length, 0)} bilder</Text>
                 </Group>
                 <Text size="xs" c="dimmed">I rapporten: {r.customerName ?? '–'} › {r.buildingName ?? '–'}</Text>
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
