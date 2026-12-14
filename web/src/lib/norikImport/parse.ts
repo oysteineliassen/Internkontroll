@@ -8,7 +8,8 @@
  * Felt som ikke står i rapporten blir null – ingenting gjettes.
  */
 
-export interface TextItem { str: string; x: number; y: number; w: number }
+/** Tekstbit fra pdf.js: x/y er grunnlinjens start (PDF-koordinater, y oppover), w bredde, h skriftstørrelse. */
+export interface TextItem { str: string; x: number; y: number; w: number; h?: number }
 export type FindingKind = 'avvik' | 'anbefaling' | 'observasjon';
 
 export interface NorikFinding {
@@ -69,8 +70,8 @@ export function toLines(items: TextItem[]): string[] {
   return toLinesY(items).map((l) => l.text);
 }
 
-/** Som toLines, men med y (grunnlinje, PDF-koordinater med y oppover) per linje. */
-export function toLinesY(items: TextItem[]): { text: string; y: number }[] {
+/** Tekstbiter gruppert i linjer (ovenfra og ned, venstre mot høyre). Dobbelt tegnede biter (fet skrift) fjernes. */
+export function groupLines(items: TextItem[]): { y: number; items: TextItem[] }[] {
   const seen: TextItem[] = [];
   for (const i of items) {
     if (!i.str.trim()) continue;
@@ -83,13 +84,19 @@ export function toLinesY(items: TextItem[]): { text: string; y: number }[] {
     const r = rows[rows.length - 1];
     if (r && Math.abs(r[0].y - i.y) <= 2.5) r.push(i); else rows.push([i]);
   }
-  return rows.map((r) => {
-    const y = r[0].y;
-    r.sort((a, b) => a.x - b.x);
-    let s = ''; let end = -Infinity;
-    for (const i of r) { s += (s && i.x - end > 0.8 ? ' ' : '') + i.str; end = i.x + i.w; }
-    return { text: s.replace(/\s+/g, ' ').trim(), y };
-  }).filter((l) => l.text);
+  return rows.map((r) => ({ y: r[0].y, items: r.sort((a, b) => a.x - b.x) }));
+}
+
+/** Tekst for en rekke biter (mellomrom der det er luft mellom dem). */
+export function joinItems(r: TextItem[]): string {
+  let s = ''; let end = -Infinity;
+  for (const i of r) { s += (s && i.x - end > 0.8 ? ' ' : '') + i.str; end = i.x + i.w; }
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/** Som toLines, men med y (grunnlinje, PDF-koordinater med y oppover) per linje. */
+export function toLinesY(items: TextItem[]): { text: string; y: number }[] {
+  return groupLines(items).map((l) => ({ text: joinItems(l.items), y: l.y })).filter((l) => l.text);
 }
 
 export function normSeverity(raw: string): string | null {

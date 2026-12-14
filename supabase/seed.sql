@@ -133,8 +133,8 @@ begin
       'NS 3960',
       'Detektor(er) feilet ved funksjonstest',
       'Skifte defekte detektorer', 3::smallint,
-      'number', 'stk testet', null, null,
-      'Registrer antall testede. Defekte detektorer registreres som avvik.');
+      'none', null, null, null,
+      'Defekte detektorer registreres som avvik.');
     perform pg_temp.item(t, 50, 'Detektorer',
       'Er detektorene uten tildekking, skade eller feilplassering etter bygningsendringer?',
       'NS 3960',
@@ -166,8 +166,7 @@ begin
       'Er spenning og alder på batteri/nødstrøm i orden?',
       'NS 3960',
       'Batteri for brannalarmsentral svekket/for gammelt',
-      'Skifte batterier', 2::smallint,
-      'number', 'V');
+      'Skifte batterier', 2::smallint);
     -- Faste målinger (samme som migrasjon 19)
     perform pg_temp.item(t, 900, 'Målinger', 'Nettspenning', 'NS 3960',
       'Nettspenning til brannalarmsentral utenfor toleranse', 'Feilsøke tilførsel/kurs til sentralen', 2::smallint,

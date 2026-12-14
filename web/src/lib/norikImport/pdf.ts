@@ -29,16 +29,17 @@ function boxOf(t: number[]): Box {
 /** Leser tekstlinjer, Id-linjenes plassering og bilder per side – lokalt med pdf.js. */
 export async function readPdf(data: ArrayBuffer) { return readPdfWith(await pdfjs(), data); }
 
-export async function readPdfWith(p: Pick<PdfJs, 'OPS' | 'getDocument'>, data: ArrayBuffer): Promise<{ lines: string[][]; layout: PageLayout[] }> {
+export async function readPdfWith(p: Pick<PdfJs, 'OPS' | 'getDocument'>, data: ArrayBuffer): Promise<{ lines: string[][]; layout: PageLayout[]; items: TextItem[][] }> {
   const { OPS } = p;
   const doc = await p.getDocument({ data: new Uint8Array(data.slice(0)), isEvalSupported: false }).promise;
   try {
-    const lines: string[][] = []; const layout: PageLayout[] = [];
+    const lines: string[][] = []; const layout: PageLayout[] = []; const pageItems: TextItem[][] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const tc = await page.getTextContent();
       const items: TextItem[] = [];
-      for (const i of tc.items) if ('str' in i) items.push({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width });
+      for (const i of tc.items) if ('str' in i) items.push({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.hypot(i.transform[2], i.transform[3]) });
+      pageItems.push(items);
       const ly = toLinesY(items);
       lines.push(ly.map((l) => l.text));
       const idYs = ly.filter((l) => /^Id:\s*\d+/.test(l.text)).map((l) => l.y + 8);
@@ -59,7 +60,7 @@ export async function readPdfWith(p: Pick<PdfJs, 'OPS' | 'getDocument'>, data: A
       layout.push({ idYs, images });
       page.cleanup();
     }
-    return { lines, layout };
+    return { lines, layout, items: pageItems };
   } finally { await doc.destroy(); }
 }
 

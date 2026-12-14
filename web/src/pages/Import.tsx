@@ -4,18 +4,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { CardTable } from '../components/CardTable';
 import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { NorikFormsPreview } from '../components/NorikFormsPreview';
 import { useMe } from '../lib/auth';
 import { insertRow, newId, nowIso } from '../lib/db';
 import { DISCIPLINES, categoryInfo, disciplineLabel, statusLabel } from '../lib/labels';
 import { deviationRow, gradeFields, inspectionTitle } from '../lib/norikImport/map';
 import { looksLikeAddress, normName, suggestPlacement, type BuildingRef, type InstallationRef, type Placement } from '../lib/norikImport/match';
+import type { NorikAttachment } from '../lib/norikImport/attachments';
+import { planForms, type PlannedForm } from '../lib/norikImport/forms';
 import type { NorikFinding, NorikReport } from '../lib/norikImport/parse';
 import { uploadPhoto } from '../lib/photos';
 import { q, useCustomers } from '../lib/queries';
 import { BUCKET, supabase } from '../lib/supabase';
-import type { Inspection } from '../lib/types';
+import type { FormTemplate, Inspection } from '../lib/types';
 
-interface Item { key: string; file: File; rep: NorikReport | null; error: string | null; done: string | null; open: boolean }
+interface Item { key: string; file: File; rep: NorikReport | null; atts: NorikAttachment[]; error: string | null; done: string | null; open: boolean }
 
 const TEMPLATE = { internkontroll: 'Internkontroll', servicerapport: 'Servicerapport', kontrollrapport: 'Kontrollrapport', ukjent: 'Ukjent mal' } as const;
 const NEW = '__new';
@@ -32,7 +35,9 @@ export function ImportPage() {
   const customers = useCustomers();
   const buildings = useQuery({ queryKey: ['buildings', 'import'], queryFn: () => q<BuildingRef[]>(supabase.from('buildings').select('id, name, customer_id, address').is('deleted_at', null)) });
   const installations = useQuery({ queryKey: ['installations', 'import'], queryFn: () => q<InstallationRef[]>(supabase.from('installations').select('id, name, building_id, discipline').is('deleted_at', null)) });
+  const templates = useQuery({ queryKey: ['form_templates', 'import'], queryFn: () => q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null).order('sort_order')) });
   const [items, setItems] = useState<Item[]>([]);
+  const [forms, setForms] = useState<Record<string, PlannedForm[]>>({});
   const [reading, setReading] = useState(false);
   const [plan, setPlan] = useState<Record<string, Placement> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,14 +51,18 @@ export function ImportPage() {
     if (!pdfs.length) return;
     setReading(true);
     try {
-      const [{ readPdf }, { parseNorik, assignImages }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse')]);
+      const [{ readPdf }, { parseNorik, assignImages }, { extractAttachments }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse'), import('../lib/norikImport/attachments')]);
       for (const file of pdfs) {
         const key = `${file.name}-${file.size}-${file.lastModified}`;
         if (items.some((x) => x.key === key)) continue;
-        let rep: NorikReport | null = null; let error: string | null = null;
-        try { const { lines, layout } = await readPdf(await file.arrayBuffer()); rep = parseNorik(lines); assignImages(rep, layout); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+        let rep: NorikReport | null = null; let error: string | null = null; let atts: NorikAttachment[] = [];
+        try {
+          const { lines, layout, items: pageItems } = await readPdf(await file.arrayBuffer());
+          rep = parseNorik(lines); assignImages(rep, layout);
+          atts = extractAttachments(rep.sections, pageItems);
+        } catch (e) { error = e instanceof Error ? e.message : String(e); }
         if (rep && !rep.isNorik) error = 'Ikke en Norik-rapport (fant ikke Norik-bunntekst).';
-        setItems((xs) => [...xs, { key, file, rep, error, done: null, open: false }]);
+        setItems((xs) => [...xs, { key, file, rep, atts, error, done: null, open: false }]);
       }
     } finally { setReading(false); }
   }
@@ -61,8 +70,9 @@ export function ImportPage() {
   function openConfirm() {
     const cs = (customers.data ?? []).map((c) => ({ id: c.id, name: c.name }));
     const p: Record<string, Placement> = {};
-    for (const it of importable) p[it.key] = suggestPlacement(it.rep!, cs, buildings.data ?? [], installations.data ?? []);
-    setPlan(p);
+    const f: Record<string, PlannedForm[]> = {};
+    for (const it of importable) { p[it.key] = suggestPlacement(it.rep!, cs, buildings.data ?? [], installations.data ?? []); f[it.key] = planForms(it.atts, templates.data ?? []); }
+    setPlan(p); setForms(f);
   }
 
   async function runImport() {
@@ -106,7 +116,10 @@ export function ImportPage() {
       const byId = new Map<string, string>();
       for (const d of devs) { const m = d.description?.match(/Importert fra Norik[^\n]*, Id (\d+)/); if (m && !withPhoto.has(d.id)) byId.set(m[1], d.id); }
       const added = await uploadImages(it, rep.findings.filter((f) => byId.has(f.id)).map((f) => ({ f, deviationId: byId.get(f.id)! })));
-      return added ? `Fantes fra før – ${added} bilder lagt til` : 'Finnes fra før – hoppet over';
+      const has = await q<{ id: string }[]>(supabase.from('inspection_forms').select('id').eq('inspection_id', dup.data[0].id).is('deleted_at', null).limit(1));
+      const nForms = has.length ? 0 : await insertForms(it, dup.data[0].id);
+      const what = [added && `${added} bilder`, nForms && `${nForms} vedlegg`].filter(Boolean).join(' og ');
+      return what ? `Fantes fra før – ${what} lagt til` : 'Finnes fra før – hoppet over';
     }
     const when = rep.performed ? `${rep.performed}T12:00:00Z` : nowIso();
     const insp = await insertRow<Inspection>('inspections', orgId, {
@@ -121,6 +134,7 @@ export function ImportPage() {
       if (error) throw new Error(error.message);
     }
     const photos = await uploadImages(it, chosen.map((f, i) => ({ f, deviationId: rows[i].id })));
+    const nForms = await insertForms(it, insp.id);
     if (attachPdf) {
       const id = newId();
       const path = `${orgId}/inspections/${insp.id}/${id}.pdf`;
@@ -129,7 +143,20 @@ export function ImportPage() {
       await insertRow('attachments', orgId, { id, inspection_id: insp.id, kind: 'dokument', category: 'Rapport', file_name: it.file.name,
         storage_path: path, mime_type: 'application/pdf', size_bytes: it.file.size, caption: title, taken_at: now });
     }
-    return `Importert: ${rows.length} punkter${photos ? `, ${photos} bilder` : ''}`;
+    return `Importert: ${rows.length} punkter${photos ? `, ${photos} bilder` : ''}${nForms ? `, ${nForms} vedlegg` : ''}`;
+  }
+
+  /** Vedleggene (Brannalarmsentral, Nødlysliste, Målinger, Sjekkliste …) slik de ble godkjent i bekreftelsen. */
+  async function insertForms(it: Item, inspectionId: string) {
+    const list = (forms[it.key] ?? []).filter((f) => f.include);
+    if (!list.length) return 0;
+    const now = nowIso();
+    const { error } = await supabase.from('inspection_forms').insert(list.map((f) => ({
+      id: newId(), org_id: orgId, created_at: now, client_updated_at: now, inspection_id: inspectionId,
+      template_id: f.templateId, title: f.title, kind: f.kind, definition: f.definition, data: f.data, sort_order: f.sortOrder, include_in_report: true,
+    })));
+    if (error) throw new Error(`Vedlegg: ${error.message}`);
+    return list.length;
   }
 
   /** Bildene i avvikskortene klippes ut av PDF-en (lokalt) og lastes opp som foto på avviket. */
@@ -146,7 +173,7 @@ export function ImportPage() {
     return n;
   }
 
-  const loadingRefs = customers.isLoading || buildings.isLoading || installations.isLoading;
+  const loadingRefs = customers.isLoading || buildings.isLoading || installations.isLoading || templates.isLoading;
 
   return (
     <>
@@ -187,6 +214,7 @@ export function ImportPage() {
                                 {count(r, 'anbefaling') > 0 && <Badge variant="light" color="teal">{count(r, 'anbefaling')} anbefalinger</Badge>}
                                 {count(r, 'observasjon') > 0 && <Badge variant="light" color="blue">{count(r, 'observasjon')} observasjoner</Badge>}
                                 <Badge variant="light" color="gray">{r.findings.filter((f) => f.status === 'utbedret').length} utbedret</Badge>
+                                {it.atts.length > 0 && <Badge variant="light" color="indigo">{it.atts.length} vedlegg</Badge>}
                                 {r.findings.some((f) => f.images.length) && <Badge variant="light" color="grape">{r.findings.reduce((s, f) => s + f.images.length, 0)} bilder</Badge>}
                               </Group>
                               {r.warnings.filter((w) => !w.startsWith('Side')).map((w) => <Text key={w} size="xs" c="orange">{w}</Text>)}
@@ -237,7 +265,7 @@ export function ImportPage() {
         </Stack>
       </Card>
       {plan && (
-        <ConfirmModal items={importable} plan={plan} setPlan={setPlan} busy={busy} onImport={runImport} onClose={() => !busy && setPlan(null)}
+        <ConfirmModal items={importable} plan={plan} setPlan={setPlan} forms={forms} setForms={setForms} busy={busy} onImport={runImport} onClose={() => !busy && setPlan(null)}
           customers={(customers.data ?? []).map((c) => ({ id: c.id, name: c.name }))} buildings={buildings.data ?? []} installations={installations.data ?? []} />
       )}
     </>
@@ -245,8 +273,9 @@ export function ImportPage() {
 }
 
 /** Bekreft plassering per rapport, og hva som blir opprettet nytt. */
-function ConfirmModal({ items, plan, setPlan, busy, onImport, onClose, customers, buildings, installations }: {
+function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onImport, onClose, customers, buildings, installations }: {
   items: Item[]; plan: Record<string, Placement>; setPlan: (p: Record<string, Placement>) => void; busy: boolean;
+  forms: Record<string, PlannedForm[]>; setForms: (f: Record<string, PlannedForm[]>) => void;
   onImport: () => void; onClose: () => void;
   customers: { id: string; name: string }[]; buildings: BuildingRef[]; installations: InstallationRef[];
 }) {
@@ -314,6 +343,7 @@ function ConfirmModal({ items, plan, setPlan, busy, onImport, onClose, customers
                     )}
                   </Stack>
                 </SimpleGrid>
+                <NorikFormsPreview forms={forms[it.key] ?? []} onChange={(f) => setForms({ ...forms, [it.key]: f })} />
                 <Checkbox label="Plasseringen er riktig" checked={pl.confirmed} onChange={(e) => set(it.key, { confirmed: e.currentTarget.checked })} />
               </Stack>
             </Card>

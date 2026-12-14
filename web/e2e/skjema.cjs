@@ -22,10 +22,16 @@ async function norikPdf() {
     ['Avvik', 'Eksempel AS', 'Testveien 1', '2. etg, bod', 'Id: 17 AG2 - Vesentlig avvik', 'Detektor mangler i bod.', 'Tiltak', 'Monter detektor',
       'Kjeller', 'Id: 18 Utbedret 20.01.2026 Ola Tekniker', 'Sirene ute av drift'],
     ['Anbefalinger', 'Eksempel AS', 'Testveien 1', 'Hele bygget', 'Id: 3', 'Vurder talevarsling'],
+    // Vedlegg: feltverdier (etikett til venstre, verdi til høyre) og en tabell med kolonner
+    ['Brannalarmsentral', 'Eksempel AS', 'Testveien 1', 'Hele bygget, Brann', [[40, 'Fabrikat:'], [300, 'Testfabrikk']], [[40, 'Byggets risikoklasse:'], [300, 'Risikoklasse 4 (ref tegning)']], [[40, 'Kommentar:'], [300, 'Ingen']]],
+    ['Nødlysliste', 'Eksempel AS', 'Testveien 1', 'Hele bygget, Nødlys',
+      [[40, 'Nr'], [80, 'Etg'], [120, 'Plassering'], [250, 'M/L'], [290, 'Fabr./Type'], [400, 'Batteri'], [480, 'Status']],
+      [[40, '001'], [80, '1'], [120, 'Trapp'], [250, 'M'], [290, 'Lampe A'], [400, '3,6V'], [480, 'OK']],
+      [[40, '002'], [80, '2'], [120, 'Gang'], [250, 'L'], [290, 'Lampe B'], [400, '4,8V'], [480, 'Avvik 17']]],
   ];
   pages.forEach((lines, i) => {
     const p = doc.addPage([595, 842]);
-    lines.forEach((l, j) => p.drawText(l, { x: 40, y: 800 - j * 18, size: 10, font }));
+    lines.forEach((l, j) => (Array.isArray(l) ? l : [[40, l]]).forEach(([x, t]) => p.drawText(t, { x, y: 800 - j * 18, size: 10, font })));
     p.drawText(`01.02.2026 10:00:00 - www.norik.no ${i + 1}/${pages.length}`, { x: 40, y: 30, size: 8, font });
     if (i === 0) p.drawImage(logo, { x: 444, y: 780, width: 123, height: 48 }); // logo i toppen – skal ikke tas med
     if (lines[0] === 'Avvik') p.drawImage(logo, { x: 325, y: 800 - 4 * 18 - 190, width: 180, height: 180 }); // bilde i kort Id 17
@@ -131,6 +137,8 @@ function data(table, params) {
           definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'risikoklasse', label: 'Risikoklasse', type: 'select', options: ['1', '2'] }] } }),
         c({ id: 'ft2', name: 'Utstyr', kind: 'table', disciplines: ['brannalarm'], auto_add: false, sort_order: 20, is_active: true,
           definition: { columns: [{ key: 'type', label: 'Type', type: 'text' }, { key: 'merke', label: 'Merke', type: 'text' }, { key: 'anskaffet', label: 'Anskaffet', type: 'date' }] } }),
+        c({ id: 'ft9', name: 'Nødlysliste', kind: 'table', disciplines: ['nodlys'], auto_add: false, sort_order: 90, is_active: true,
+          definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }, { key: 'etasje', label: 'Etg', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'lystype', label: 'Lystype', type: 'select', options: ['Ledelys', 'Markeringslys'] }, { key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }] } }),
       ];
       return eq('id') ? list.filter((x) => x.id === eq('id')) : list;
     }
@@ -330,10 +338,20 @@ const server = http.createServer((req, res) => {
     await page.locator('input[type=file]').setInputFiles({ name: 'norik-test.pdf', mimeType: 'application/pdf', buffer: await norikPdf() });
     await page.getByText('2 avvik').waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: /^Gå videre med 1 rapport/ }).click();
-    await dlg().getByText('Dette blir opprettet nytt').waitFor(); await shot('importer_bekreft');
+    await dlg().getByText('Dette blir opprettet nytt').waitFor();
+    // Vedleggene vises før import: Nødlysliste koblet til malen, M/L → Lystype
+    await dlg().getByText('Vedlegg som fylles ut').waitFor();
+    await dlg().getByText('Mal: Nødlysliste').waitFor();
+    await dlg().getByText(/M\/L → Lystype/).waitFor();
+    await dlg().getByRole('button', { name: 'Vis innhold' }).nth(1).click();
+    await dlg().getByRole('cell', { name: 'Markeringslys' }).waitFor();
+    await shot('importer_bekreft');
     await dlg().getByLabel('Plasseringen er riktig').check();
+    const formsReq = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/inspection_forms'), { timeout: 15000 });
     await dlg().getByRole('button', { name: /^Importer 1 rapport/ }).click();
-    await page.getByText(/Importert: 3 punkter, 1 bilder/).waitFor({ timeout: 10000 });
+    const body = (await formsReq).postData() ?? '';
+    for (const t of ['Testfabrikk', 'Risikoklasse 4 (ref tegning)', 'Markeringslys', 'Ledelys', '"status":"avvik"', '"template_id":"ft9"']) if (!body.includes(t)) throw new Error('vedlegg mangler ' + t);
+    await page.getByText(/Importert: 3 punkter, 1 bilder, 2 vedlegg/).waitFor({ timeout: 10000 });
     for (const t of ['customers', 'buildings', 'installations', 'inspections', 'attachments']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
   }, /POST deviations \[/, { note: /1 rapport er importert/ });
 
