@@ -22,11 +22,13 @@ export const isManual = (r: DetectorRow) => /manuell/i.test(r.values.type ?? '')
 /** Detektorer = alt som ikke er manuell melder eller sirene/klokke. */
 export const isDetector = (r: DetectorRow) => !isManual(r) && !/sirene|klokke|alarmorgan/i.test(r.values.type ?? '');
 
-export interface Coverage { tested: number; total: number; pct: number; target: number; ok: boolean }
+/** need = antall som må testes for å nå målet (rundet opp: 10 % av 66 = 7). */
+export interface Coverage { tested: number; total: number; pct: number; target: number; need: number; ok: boolean }
 const cover = (rows: DetectorRow[], target: number): Coverage => {
   const tested = rows.filter((r) => r.tested).length;
   const pct = rows.length ? (tested * 100) / rows.length : 0;
-  return { tested, total: rows.length, pct, target, ok: rows.length === 0 || pct >= target };
+  const need = Math.ceil((rows.length * target) / 100 - 1e-9);
+  return { tested, total: rows.length, pct, target, need, ok: tested >= need };
 };
 export function coverage(d: DetectorData) {
   return { manual: cover(d.rows.filter(isManual), 100), detectors: cover(d.rows.filter(isDetector), d.cannot_scan ? 25 : 10) };

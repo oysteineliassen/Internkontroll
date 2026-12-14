@@ -19,8 +19,8 @@ function CoverageTile({ title, c }: { title: string; c: Coverage }) {
         <Text size="sm" fw={600} truncate style={{ minWidth: 0 }}>{title}</Text>
         <Badge color={color} variant="light" style={{ flexShrink: 0, overflow: 'visible' }}>{c.total ? `${Math.round(c.pct)} %` : '–'}</Badge>
       </Group>
-      <Text size="xs" c="dimmed">{c.tested} av {c.total} testet · mål {c.target} %</Text>
-      <Progress mt={6} value={Math.min(100, c.pct)} color={color} size={6} radius="xl" />
+      <Text size="xs" c="dimmed">{c.tested} av {c.need} testet · mål {c.target} % av {c.total}</Text>
+      <Progress mt={6} value={c.need ? Math.min(100, (c.tested * 100) / c.need) : 100} color={color} size={6} radius="xl" />
     </Box>
   );
 }

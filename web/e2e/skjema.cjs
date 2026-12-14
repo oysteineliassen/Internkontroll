@@ -305,6 +305,16 @@ const server = http.createServer((req, res) => {
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
 
+  await flow('maling_to_batterier', '/kontroller/k1', async () => {
+    await btn('Ny måling')(); await page.waitForTimeout(400);
+    await dlg().getByLabel('Type').fill('Batterispenning'); await dlg().getByLabel('Enhet').fill('V');
+    await dlg().getByLabel('Batteri 1: verdi').fill('13,6'); await dlg().getByLabel('Batteri 2: verdi').fill('13,7');
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/rest/v1/inspection_measurements'));
+    await dlg().getByRole('button', { name: 'Lagre' }).click();
+    const body = (await posted).postData() || '';
+    if (!body.includes('Batteri 1: 13,6 V · Batteri 2: 13,7 V') || !body.includes('"result_values"')) throw new Error('feil innhold: ' + body.slice(0, 300));
+  }, /POST inspection_measurements /, { note: /Lagret/ });
+
   await flow('juster_forsidebilde', '/bygg/b1', async () => {
     await btn('Juster utsnitt')();
     const box = dlg().getByLabel('Utsnitt'); await box.locator('image').waitFor();

@@ -388,7 +388,7 @@ const summaryOf = (f: InspectionForm) => {
   if (f.kind === 'fields') return `${Object.values(f.data.values ?? {}).filter((v) => v && String(v).trim()).length} av ${fieldsOf(f.kind, f.definition).length} felt utfylt`;
   if (f.kind === 'detectors') {
     const c = coverage(asDetectors(f.data));
-    return `Manuelle ${c.manual.tested}/${c.manual.total} · detektorer ${c.detectors.tested}/${c.detectors.total} testet`;
+    return `Manuelle ${c.manual.tested}/${c.manual.need} · detektorer ${c.detectors.tested}/${c.detectors.need} testet (av ${c.detectors.total})`;
   }
   if (f.kind === 'table') {
     const rows = filledRows(f.definition, f.data.rows);

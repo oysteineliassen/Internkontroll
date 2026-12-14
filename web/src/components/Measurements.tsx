@@ -1,15 +1,15 @@
-import { withUnit } from '../lib/multiValue';
-import { ActionIcon, Button, Card, Group, Table, Text, Title } from '@mantine/core';
+import { defaultLines, lineKindFor, linesText, readMulti, withUnit, type MultiValue } from '../lib/multiValue';
+import { MultiValueEditor } from './MultiValueEditor';
+import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useMe } from '../lib/auth';
-import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
+import { insertRow, softDelete, updateRow } from '../lib/db';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { InspectionMeasurement, InspectionResult } from '../lib/types';
-import { FormModal, type Field } from './FormModal';
-import { confirmDelete } from './Ui';
+import { confirmDelete, notifyError, notifyOk, okShown } from './Ui';
 import { isOutside, measurementPlan, measurementPrefill } from '../lib/measurements';
 
 export const useMeasurements = (inspectionId: string) =>
@@ -33,16 +33,6 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
   const [editing, setEditing] = useState<Partial<InspectionMeasurement> | null>(null);
   const list = data.data ?? [];
   const itemText = (id: string | null) => results.find((r) => r.id === id)?.item_text ?? 'Generelt';
-  const fields: Field[] = [
-    { key: 'inspection_result_id', label: 'Sjekkpunkt (valgfritt)', type: 'select', clearable: true, searchable: true, description: 'La stå tomt for en generell måling',
-      options: results.map((r) => ({ value: r.id, label: r.item_text })) },
-    { key: 'element', label: 'Element', type: 'text', placeholder: 'F.eks. Sentral, kurs 3' },
-    { key: 'type', label: 'Type', type: 'text', placeholder: 'F.eks. Spenning' },
-    { key: 'unit', label: 'Enhet', type: 'text', placeholder: 'F.eks. V' },
-    { key: 'result', label: 'Resultat', type: 'text' },
-    { key: 'min_result', label: 'Min resultat', type: 'text' },
-    { key: 'max_result', label: 'Maks resultat', type: 'text' },
-  ];
   const plan = measurementPlan(results, list);
   const refresh = () => qc.invalidateQueries({ queryKey: ['measurements', inspectionId] });
 
@@ -82,16 +72,75 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
           </Table>
         </Table.ScrollContainer>
       )}
-      <FormModal opened={editing != null} onClose={() => setEditing(null)} title={editing?.id ? 'Endre måling' : 'Ny måling'}
-        fields={fields} initial={editing ?? {}}
-        onSubmit={async (raw) => {
-          const v = blanksToNull(raw);
-          const values = { inspection_result_id: v.inspection_result_id ?? null, element: v.element, type: v.type, unit: v.unit,
-            result: v.result, min_result: v.min_result, max_result: v.max_result };
-          if (editing?.id) await updateRow('inspection_measurements', editing.id, values);
-          else await insertRow('inspection_measurements', orgId, { ...values, inspection_id: inspectionId, sort_order: (list.length + 1) * 10 });
-          refresh();
-        }} />
+      {editing != null && (
+        <MeasurementModal key={editing.id ?? 'ny'} initial={editing} results={results} onClose={() => setEditing(null)}
+          onSubmit={async (values) => {
+            if (editing.id) await updateRow('inspection_measurements', editing.id, values);
+            else await insertRow('inspection_measurements', orgId, { ...values, inspection_id: inspectionId, sort_order: (list.length + 1) * 10 });
+            refresh();
+          }} />
+      )}
     </Card>
+  );
+}
+
+/**
+ * Skjema for én måling. Batterispenning og strømtrekk får flere verdier (Batteri 1, 2 … / Hvile og Alarm
+ * med batterikalkulator), som i appen.
+ */
+function MeasurementModal({ initial, results, onClose, onSubmit }: {
+  initial: Partial<InspectionMeasurement>; results: InspectionResult[]; onClose: () => void;
+  onSubmit: (values: Record<string, unknown>) => Promise<void>;
+}) {
+  const [m, setM] = useState<Partial<InspectionMeasurement>>(initial);
+  const [mv, setMv] = useState<MultiValue | null>(readMulti(initial.result_values));
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof InspectionMeasurement) => (e: React.ChangeEvent<HTMLInputElement>) => setM({ ...m, [k]: e.currentTarget.value });
+  const kind = lineKindFor(m.element, m.type);
+  const multi = kind != null || mv != null;
+  const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const lines = mv ?? (kind ? { lines: defaultLines(kind) } : null);
+      const before = okShown.n;
+      await onSubmit({
+        inspection_result_id: m.inspection_result_id ?? null, element: clean(m.element), type: clean(m.type), unit: clean(m.unit),
+        min_result: clean(m.min_result), max_result: clean(m.max_result),
+        ...(multi && lines
+          ? { result: linesText(lines.lines, clean(m.unit)).slice(0, 200) || null, result_values: lines }
+          : { result: clean(m.result), ...(initial.result_values ? { result_values: null } : {}) }),
+      });
+      onClose();
+      if (okShown.n === before) notifyOk('Lagret');
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={initial.id ? 'Endre måling' : 'Ny måling'}>
+      <Stack>
+        <Select label="Sjekkpunkt (valgfritt)" description="La stå tomt for en generell måling" clearable searchable
+          data={results.map((r) => ({ value: r.id, label: r.item_text }))} value={m.inspection_result_id ?? null}
+          onChange={(v) => setM({ ...m, inspection_result_id: v })} />
+        <TextInput label="Element" placeholder="F.eks. Sentral, kurs 3" value={m.element ?? ''} onChange={set('element')} />
+        <TextInput label="Type" placeholder="F.eks. Spenning" value={m.type ?? ''} onChange={set('type')} />
+        <TextInput label="Enhet" placeholder="F.eks. V" value={m.unit ?? ''} onChange={set('unit')} />
+        {multi ? (
+          <div>
+            <Text size="sm" fw={500} mb={4}>{kind === 'current' ? 'Resultat (hvile og alarm)' : 'Resultat per batteri'}</Text>
+            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} />
+          </div>
+        ) : <TextInput label="Resultat" value={m.result ?? ''} onChange={set('result')} />}
+        <Group grow>
+          <TextInput label="Min resultat" value={m.min_result ?? ''} onChange={set('min_result')} />
+          <TextInput label="Maks resultat" value={m.max_result ?? ''} onChange={set('max_result')} />
+        </Group>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose} disabled={busy}>Avbryt</Button>
+          <Button onClick={save} loading={busy}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }

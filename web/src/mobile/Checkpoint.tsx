@@ -34,7 +34,8 @@ export function CheckpointPage() {
   const photos = usePhotos('inspection_result_id', id) ?? [];
   const [menu, setMenu] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [tab, setTab] = useState<string>('tiltak');
+  // Valgt fane per punkt; uten valg vises Målinger når punktet har målinger (og ingen tiltak) eller er et målepunkt
+  const [tabChoice, setTabChoice] = useState<{ id: string; tab: string } | null>(null);
   const carry = useCarryover(r?.inspection_id);
   const tplItem = useRow<ChecklistItem>('checklist_items', r?.checklist_item_id);
   const bankItem = useRow<CheckpointBankItem>('checkpoint_bank', r?.bank_item_id);
@@ -46,6 +47,10 @@ export function CheckpointPage() {
   const [quickDev, setQuickDev] = useState(false);
   const [openCamera, cameraInput] = useFilePicker((f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError));
 
+  const isMeasurePoint = !!r && (r.measurement_type !== 'none' || /måling/i.test(r.section ?? ''));
+  const tab = tabChoice?.id === id ? tabChoice.tab
+    : (measurements.length > 0 && deviations.length === 0) || (isMeasurePoint && deviations.length === 0) ? 'malinger' : 'tiltak';
+  const setTab = (t: string) => setTabChoice({ id, tab: t });
   if (r === undefined) return null;
   if (r === null) return <Screen top={<DarkHeader title="Sjekkpunkt" onBack={() => nav(-1)} />}><Empty>Fant ikke sjekkpunktet</Empty></Screen>;
   const locked = inspection?.status === 'fullfort' || inspection?.status === 'planlagt';
