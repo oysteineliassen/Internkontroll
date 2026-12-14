@@ -7,4 +7,4 @@ Flere typer e-post enn dagens rapportutsending:
 2. **Avvik utbedret**
 3. **Oppfølging av åpne avvik**
 
-Utformingen avklares med leder før vi bygger dette.
+Utformingen avklares med leder før vi bygger dette (se `moete-2027-01-04.md`).
