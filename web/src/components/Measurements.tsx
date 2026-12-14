@@ -1,5 +1,6 @@
 import { defaultLines, lineKindFor, linesText, readMulti, withUnit, type MultiValue } from '../lib/multiValue';
 import { MultiValueEditor } from './MultiValueEditor';
+import { limitsText, ValueGrid } from './MeasurementView';
 import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +11,7 @@ import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { InspectionMeasurement, InspectionResult } from '../lib/types';
 import { confirmDelete, notifyError, notifyOk, okShown } from './Ui';
-import { isOutside, measurementPlan, measurementPrefill } from '../lib/measurements';
+import { measurementPlan, measurementPrefill } from '../lib/measurements';
 
 export const useMeasurements = (inspectionId: string) =>
   useQuery({
@@ -43,16 +44,18 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
         <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setEditing({})}>Ny måling</Button>
       </Group>
       {plan.length === 0 ? <Text size="sm" c="dimmed">Ingen målinger registrert</Text> : (
-        <Table.ScrollContainer minWidth={640}>
-          <Table>
-            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th>Element</Table.Th><Table.Th>Type</Table.Th><Table.Th>Resultat</Table.Th><Table.Th w={70} /></Table.Tr></Table.Thead>
+        <Table.ScrollContainer minWidth={760}>
+          <Table verticalSpacing={6} highlightOnHover>
+            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th>Element</Table.Th><Table.Th>Type</Table.Th><Table.Th>Resultat</Table.Th><Table.Th>Enhet</Table.Th><Table.Th>Grense</Table.Th><Table.Th w={70} /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {plan.map(({ result: r, measurement: m }) => (m ? (
                 <Table.Tr key={m.id}>
                   <Table.Td><Text size="sm">{itemText(m.inspection_result_id)}</Text></Table.Td>
                   <Table.Td>{m.element ?? '–'}</Table.Td>
                   <Table.Td>{m.type ?? '–'}</Table.Td>
-                  <Table.Td><Text size="sm" c={isOutside(m) ? 'red' : undefined}>{measurementText(m)}</Text></Table.Td>
+                  <Table.Td><ValueGrid m={m} withUnit={false} /></Table.Td>
+                  <Table.Td><Text size="sm">{m.unit ?? '–'}</Text></Table.Td>
+                  <Table.Td><Text size="sm" c="dimmed">{limitsText(m) || '–'}</Text></Table.Td>
                   <Table.Td>
                     <Group gap={4} wrap="nowrap">
                       <ActionIcon variant="subtle" onClick={() => setEditing(m)} aria-label="Endre"><IconPencil size={16} /></ActionIcon>
@@ -64,7 +67,7 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
               ) : (
                 <Table.Tr key={`plan-${r!.id}`}>
                   <Table.Td><Text size="sm">{r!.item_text}</Text></Table.Td>
-                  <Table.Td colSpan={3}><Text size="sm" c="dimmed">Ikke målt</Text></Table.Td>
+                  <Table.Td colSpan={5}><Text size="sm" c="dimmed">Ikke målt</Text></Table.Td>
                   <Table.Td><ActionIcon variant="subtle" aria-label="Legg inn måling" onClick={() => setEditing({ inspection_result_id: r!.id, ...measurementPrefill(r!) })}><IconPlus size={16} /></ActionIcon></Table.Td>
                 </Table.Tr>
               )))}

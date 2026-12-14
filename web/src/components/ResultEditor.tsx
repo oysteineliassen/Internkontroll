@@ -1,4 +1,5 @@
-import { Badge, Button, Group, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { MeasurementBlock } from './MeasurementView';
+import { Badge, Button, Group, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -6,7 +7,7 @@ import { useMe } from '../lib/auth';
 import { insertRow, updateRow } from '../lib/db';
 import { RESULTS } from '../lib/labels';
 import type { Deviation, InspectionMeasurement, InspectionResult, ResultValue } from '../lib/types';
-import { hasMeasurement, isOutside, measurementLine, measurementLinesFor } from '../lib/measurements';
+import { hasMeasurement, measurementLinesFor } from '../lib/measurements';
 import { notifyError } from './Ui';
 
 const ORDER: ResultValue[] = ['ok', 'avvik', 'ia', 'ik'];
@@ -50,7 +51,7 @@ export function ResultButtons({ r, inspectionId, readOnly }: { r: InspectionResu
 /** Målingene på sjekkpunktet (føres under «Målinger»). Eldre kontroller kan ha verdien på selve punktet. */
 export function MeasurementCell({ r, measurements }: { r: InspectionResult; measurements: InspectionMeasurement[] }) {
   const ms = measurements.filter((m) => m.inspection_result_id === r.id && (m.result ?? '').trim());
-  if (ms.length) return <>{ms.map((m) => <Text key={m.id} size="sm" c={isOutside(m) ? 'red' : undefined}>{measurementLine(m)}</Text>)}</>;
+  if (ms.length) return <Stack gap={6}>{ms.map((m) => <MeasurementBlock key={m.id} m={m} pointText={r.item_text} />)}</Stack>;
   if (r.measured_value != null) return <Text size="sm">{r.measured_value} {r.measurement_unit ?? ''}</Text>;
   if (r.measured_text) return <Text size="sm">{r.measured_text}</Text>;
   return hasMeasurement(r) ? <Text size="xs" c="dimmed">Ikke målt</Text> : null;

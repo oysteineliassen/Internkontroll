@@ -170,7 +170,7 @@ export function InspectionPage() {
       <Card withBorder p={0} mb="md">
         <Table.ScrollContainer minWidth={700}>
           <Table>
-            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={readOnly ? 90 : 190}>Resultat</Table.Th><Table.Th w={150}>Måling</Table.Th><Table.Th w={readOnly ? undefined : 260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={readOnly ? 90 : 190}>Resultat</Table.Th><Table.Th w={190}>Måling</Table.Th><Table.Th w={readOnly ? undefined : 260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {rs.map((r) => {
                 const header = r.section && r.section !== lastSection ? r.section : null;
