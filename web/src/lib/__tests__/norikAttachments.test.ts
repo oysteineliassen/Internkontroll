@@ -52,7 +52,9 @@ describe('Norik-vedlegg', () => {
     expect(c.rows[2].cells[1]).toMatch(/listens øvrige punkter\)$/);
   });
   it('kobler til malene uten å miste noe', () => {
-    const [bas, nl, chk] = planForms(atts, templates);
+    const plan = planForms(atts, templates);
+    expect(plan.map((p) => p.title)).toEqual(['Brannalarmsentral', 'Nødlysliste']); // sjekklisten blir ikke eget vedlegg
+    const [bas, nl] = plan;
     expect(bas.templateId).toBe('t1');
     const risk = bas.definition.fields!.find((x) => x.key === 'risikoklasse')!;
     expect(risk.type).toBe('text'); // verdien passer ikke valglisten → beholdes som tekst
@@ -61,8 +63,6 @@ describe('Norik-vedlegg', () => {
     expect(nl.templateId).toBe('t2');
     expect(nl.data.rows!.map((r) => [r.values.lystype, r.values.armatur, r.status])).toEqual([['Markeringslys', 'Lampe A', 'ok'], ['Ledelys', 'Lampe B', 'avvik']]);
     expect(nl.data.rows![1].values.avvik_id).toBe('17');
-    expect(chk.templateId).toBeNull();
-    expect(chk.data.rows!.map((r) => r.status)).toEqual(['ok', 'avvik', 'ia']);
   });
   it('tolker status', () => {
     expect(parseStatus('OK OK')).toEqual({ status: 'ok', ref: '', note: '' });

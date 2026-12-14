@@ -89,7 +89,11 @@ function findTemplate(section: string, kind: 'fields' | 'table', templates: Form
   return templates.find((t) => t.is_active && t.kind === kind && names.includes(norm(t.name))) ?? null;
 }
 
-export function planForms(atts: NorikAttachment[], templates: FormTemplate[]): PlannedForm[] {
+/** Sjekklisten følger kontrollen (og ligger i den vedlagte PDF-en) – den blir ikke eget vedlegg. */
+const SKIP = new Set(['Sjekkliste']);
+
+export function planForms(all: NorikAttachment[], templates: FormTemplate[]): PlannedForm[] {
+  const atts = all.filter((a) => !SKIP.has(a.section));
   const count = new Map<string, number>();
   for (const a of atts) count.set(a.section, (count.get(a.section) ?? 0) + 1);
   const seen = new Map<string, number>();
