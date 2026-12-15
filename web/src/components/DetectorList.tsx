@@ -29,6 +29,16 @@ function CoverageTile({ title, c }: { title: string; c: Coverage }) {
  * Detektorliste: kryss av «Testet» (dato settes automatisk), telling mot mål, sortering etter adresse
  * eller sist testet, søk, rediger rader, import/eksport (CSV og Excel). Brukes på nettsiden og i appen.
  */
+/**
+ * Linja under adressen: sonenavnet (og plassering hvis den er noe annet).
+ * Sløyfen vises bare når den ikke allerede står i adressen (1.001 = sløyfe 1, adresse 001).
+ */
+export function subLine(v: Record<string, string | undefined>): string {
+  const inAddr = !!v.sloyfe && (v.adresse ?? '').startsWith(`${v.sloyfe}.`);
+  const plass = v.plassering && v.plassering !== v.sone ? v.plassering : '';
+  return [!inAddr && v.sloyfe && `Sløyfe ${v.sloyfe}`, v.sone, plass].filter(Boolean).join(' · ');
+}
+
 export function DetectorListEditor({ title, columns, data, onChange, readOnly }: {
   title: string; columns: FormField[]; data: DetectorData; onChange: (d: DetectorData) => void; readOnly?: boolean;
 }) {
@@ -104,7 +114,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
                 <Text fw={700} size="sm">{r.values.adresse || '(uten adresse)'}</Text>
                 {r.values.type && <Badge size="sm" variant="light" color={/manuell/i.test(r.values.type) ? 'red' : 'gray'}>{r.values.type}</Badge>}
               </Group>
-              <Text size="xs" c="dimmed" truncate>{[r.values.sloyfe && `Sløyfe ${r.values.sloyfe}`, r.values.sone && `Sone ${r.values.sone}`, r.values.plassering].filter(Boolean).join(' · ') || ' '}</Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>{subLine(r.values) || ' '}</Text>
             </Box>
             <Text size="xs" c={r.tested ? 'green.8' : 'dimmed'} ta="right" w={92} fw={r.tested ? 600 : 400}>
               {r.tested ? `Testet ${fmt(r.last_tested)}` : r.last_tested ? `Sist ${fmt(r.last_tested)}` : 'Ikke registrert'}
