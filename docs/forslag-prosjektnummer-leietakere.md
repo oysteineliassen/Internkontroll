@@ -8,7 +8,8 @@
 - Prosjektnummeret settes på **bygget**, ikke på kontrollen. Det legges inn én gang og står til noen oppretter et nytt prosjekt.
 - Ny tabell `building_projects`: bygg, prosjektnummer, startet, avsluttet og merknad. Det aktive prosjektet er det som ikke er avsluttet.
 - På byggsiden: feltet «Prosjektnummer» og knappen «Nytt prosjekt». Knappen avslutter det gamle prosjektet og starter et nytt. Historikken vises under.
-- Når en kontroll opprettes, kobles den til byggets aktive prosjekt (`inspections.project_id`). Rapport, e-postemne og søk bruker da prosjektnummeret.
+- Når en kontroll opprettes, kobles den til byggets aktive prosjekt (`inspections.project_id`). Rapporten og søket i Internkontroll bruker prosjektnummeret.
+- Prosjektnummeret står **ikke** i e-postemnet. Det holder at det står i rapporten, siden søk i e-post også finner tekst i vedlagte PDF-er.
 - Eldre rapporter beholder nummeret de ble laget med, også etter at et nytt prosjekt er startet. Da stemmer en rapport som sendes på nytt med det kunden har fått før.
 - Saksnummeret fjernes fra skjermbildene. Eksisterende saksnumre blir liggende i databasen som historikk.
 
@@ -50,3 +51,4 @@
 3. Rapport for leietaker har i utgangspunktet bare avvik, med valg for å legge til mer (fellesareal, sjekkliste, vedlegg).
 4. Et avvik gjelder én leietaker eller fellesareal.
 5. Leietakere kan opprettes og endres i appen under kontrollen.
+6. Prosjektnummeret tas ikke med i e-postemnet, bare i rapporten.
