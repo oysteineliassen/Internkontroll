@@ -36,6 +36,11 @@
 - **Rapport for leietaker:** på kontrollen velger man «Rapport for leietaker → [navn]». Rapporten får samme oppsett med leietakerens navn på forsiden, og bare avvikene som gjelder leietakeren, eventuelt også fellesareal. Den kan sendes til leietakerens kontakt-e-post.
 - **Appen uten nett:** leietakerne lastes ned sammen med bygget.
 
+**Hvor navnehistorikken vises**
+- **Byggsiden, listen «Leietakere»:** under navnet står «Tidligere: Gammel AS (til 12.03.2026)». Trykker man på leietakeren, åpnes hele historikken: navn, fra–til-dato og hvem som endret.
+- **Avviket (nettside og app):** når avviket ble registrert før navnebyttet, står det ved leietakeren: «Ny AS · registrert hos Gammel AS». Det gamle navnet finnes ut fra datoene i historikken.
+- **Leietakerrapporten:** viser bare dagens navn. Valget «Vis tidligere navn ved avvikene» kan legges til ved behov.
+
 **Det som finnes i dag:** vedleggsmalen «Leietakere» (en tabell i kontrollen) erstattes av registeret på bygget. Eksisterende rader kan flyttes over.
 
 **Leietakere i appen**
