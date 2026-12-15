@@ -31,7 +31,7 @@
 
 **Bruk**
 - **Bygget (nettside):** listen «Leietakere» med legg til, gi nytt navn, sett inaktiv og navnehistorikk.
-- **Nytt avvik (app og nettside):** valget «Leietaker» vises bare når bygget har leietakere. Appen husker siste valg under kontrollen, så det går fort å registrere flere avvik i samme lokale.
+- **Nytt avvik (app og nettside):** feltet «Leietaker» vises alltid, med «Fellesareal» som standard og «+ Ny leietaker» i valglisten. Har bygget ingen leietakere, er det en kort linje som ikke er i veien. Appen husker siste valg under kontrollen, så det går fort å registrere flere avvik i samme lokale.
 - **Avvikslisten:** filter på leietaker, og merk flere avvik og sett leietaker på alle samtidig.
 - **Rapport for leietaker:** på kontrollen velger man «Rapport for leietaker → [navn]». Rapporten får samme oppsett med leietakerens navn på forsiden, og bare avvikene som gjelder leietakeren, eventuelt også fellesareal. Den kan sendes til leietakerens kontakt-e-post.
 - **Appen uten nett:** leietakerne lastes ned sammen med bygget.
