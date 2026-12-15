@@ -43,7 +43,7 @@ const fromTar = (entries: { name: string; data: Uint8Array }[]): PanelImport => 
     const r = parseAutronicaXml(decodeXml(e.data));
     if (r) return r;
   }
-  throw new Error('Fant ingen AutroSafe-konfigurasjon (Config_*.xml) i arkivet.');
+  throw new Error('Fant ingen AutroSafe-konfigurasjon i arkivet (verken Config_*.xml eller AutrosafeEnhanced/Autrosafe_*.xml).');
 };
 
 function siemens(files: Record<string, Uint8Array>): PanelImport {

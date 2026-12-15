@@ -50,6 +50,27 @@ describe('innlesing fra sentralfil', () => {
     expect(r.panel.antall_detektorer).toBe('1');
     expect(r.panel.antall_manuelle).toBe('1');
   });
+  it('AutroSafe – generert fil (AutrosafeEnhanced/Autrosafe_1.xml)', async () => {
+    const xml = `<?xml version="1.0" encoding="Windows-1252"?><AutroSafeSystem TagName="TEST" StationID="1"><AS_Version C_Version="4.11" CS_Version="4.76.0"/>
+      <AutroSafePanel TagName="BS-320" Type="BS420" UnitID="PA1">
+        <AutroSafeUnit TagName="SLØYFE A1" UnitID="DL2" SubType="A"/>
+        <AutroSafeUnit TagName="A1 001" UnitID="PT1" SubType="FM" DzID="DZ1" DzTag="TRAPP MM" LoopID="DL2" LoopTag="SLØYFE A1" Description=""/>
+        <AutroSafeUnit TagName="A1 002 LAGER" UnitID="PT2" SubType="FO" DzID="DZ2" DzTag="LAGER" LoopID="DL2" LoopTag="SLØYFE A1" Description=""/>
+        <AutroSafeUnit TagName="A2 010" UnitID="PT3" SubType="FU" DzID="DZ3" DzTag="GANG" LoopID="DL3" LoopTag="SLØYFE A2" Description=""/>
+        <AutroSafeUnit TagName="KLOKKER" UnitID="FD1" SubType="Sounder" AzID="AZ1" AzTag="BUTIKK" LoopID="DL7" LoopTag="STYRINGER 1-4"/>
+        <AutroSafeUnit TagName="Brannpanel" UnitID="OP3" SubType="BU-110 Fire Brigade Panel" LoopID="DL2" LoopTag="SLØYFE A1"/>
+      </AutroSafePanel></AutroSafeSystem>`;
+    const r = await parsePanelFile('AutrosafeEnhanced/Autrosafe_1.xml', new TextEncoder().encode(xml), {} as PanelDeps);
+    expect(r.format).toBe('AutroSafe (AutrosafeEnhanced)');
+    expect(r.panel.sentraltype).toBe('AutroSafe (BS420)');
+    expect(r.detectors).toEqual([
+      { sloyfe: '1', adresse: '1.001', type: 'Manuell melder', sone: 'TRAPP MM', plassering: '' },
+      { sloyfe: '1', adresse: '1.002', type: 'Røyk', sone: 'LAGER', plassering: 'LAGER' },
+      { sloyfe: '2', adresse: '2.010', type: 'Annet', sone: 'GANG', plassering: '' },
+    ]);
+    expect(r.controls).toEqual([{ styring: 'KLOKKER', adresse: 'STYRINGER 1-4', utlost_av: 'Alarmsone BUTIKK' }]);
+    expect(r.notes.join(' ')).toMatch(/FU \(1\)/);
+  });
 });
 
 // Eksempelfiler (kundedata – ligger ikke i git). Kjør med PANEL_SAMPLES=<mappe> npx vitest run panelImport

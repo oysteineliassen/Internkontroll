@@ -145,9 +145,57 @@ export function parseAutroSafe(root: XNode): PanelImport {
   };
 }
 
+// ---------------------------------------------------------------- AutroSafe, generert fil (AutrosafeEnhanced/Autrosafe_*.xml, rot AutroSafeSystem)
+
+/** Enhetstyper (SubType) vi kjenner sikkert ut fra filene. Andre typer tas med som «Annet». */
+const SAFE_SUBTYPE: Record<string, DetType> = { FO: 'Røyk', FM: 'Manuell melder' };
+
+export function parseAutroSafeSystem(root: XNode): PanelImport {
+  const units = all(root, 'AutroSafeUnit');
+  const loopOf = (u: XNode) => /^[A-Z]?(\d+)\s/.exec(u.attrs.TagName ?? '')?.[1] ?? /(\d+)\s*$/.exec(u.attrs.LoopTag ?? '')?.[1] ?? '';
+  const detectors: ImportedDetector[] = [];
+  const unknown = new Map<string, number>();
+  for (const u of units.filter((x) => x.attrs.DzID)) {
+    const loop = loopOf(u);
+    const { a, rest } = splitName(u.attrs.TagName ?? '');
+    const st = u.attrs.SubType ?? '';
+    const type = SAFE_SUBTYPE[st] ?? 'Annet';
+    if (!SAFE_SUBTYPE[st]) unknown.set(st || '(tom)', (unknown.get(st || '(tom)') ?? 0) + 1);
+    detectors.push({
+      sloyfe: loop, adresse: a && loop ? addr(loop, a) : clean(u.attrs.TagName), type,
+      sone: clean(u.attrs.DzTag), plassering: clean(rest || u.attrs.Description),
+    });
+  }
+  // Utganger: enheter på sløyfe/utgangskort som ikke er i en deteksjonssone (klokker, brannvesen, feil, styringer)
+  const controls: ImportedControl[] = units
+    .filter((u) => u.attrs.LoopID && !u.attrs.DzID && !/^(DL|OP)/.test(u.attrs.UnitID ?? ''))
+    .map((u) => {
+      const { a } = splitName(u.attrs.TagName ?? '');
+      const loop = /^[A-Z]?(\d+)\s/.test(u.attrs.TagName ?? '') ? loopOf(u) : '';
+      return {
+        styring: clean(u.attrs.TagName), adresse: loop && a ? addr(loop, a) : clean(u.attrs.LoopTag),
+        utlost_av: u.attrs.AzTag ? `Alarmsone ${clean(u.attrs.AzTag)}` : '',
+      };
+    });
+  const panel = first(root, 'AutroSafePanel');
+  const ver = first(root, 'AS_Version');
+  const loops = new Set(detectors.map((d) => d.sloyfe).filter(Boolean));
+  const notes: string[] = [];
+  if (ver?.attrs.C_Version || ver?.attrs.CS_Version) notes.push(`Generert med AutroConfig ${ver.attrs.C_Version ?? '?'} (CS ${ver.attrs.CS_Version ?? '?'}).`);
+  if (unknown.size) notes.push(`Enhetstype som ikke er tolket (står som «Annet»): ${[...unknown].map(([k, n]) => `${k} (${n})`).join(', ')}. Sjekk typen på disse.`);
+  notes.push('Lest fra den genererte filen (Autrosafe_*.xml). Utløserne for styringene står ikke der, bare alarmsonen for klokker.');
+  return {
+    format: 'AutroSafe (AutrosafeEnhanced)',
+    site: clean(root.attrs.TagName),
+    panel: { fabrikat: 'Autronica', sentraltype: `AutroSafe${panel?.attrs.Type ? ` (${panel.attrs.Type})` : ''}`, antall_sloyfer: String(loops.size) },
+    detectors, controls, notes,
+  };
+}
+
 export function parseAutronicaXml(text: string): PanelImport | null {
   const root = parseXml(text);
   if (root.tag === 'AFS_BS200') return parseAutroPrime(root);
   if (root.tag === 'AUTRO_SAFE') return parseAutroSafe(root);
+  if (root.tag === 'AutroSafeSystem') return parseAutroSafeSystem(root);
   return null;
 }
