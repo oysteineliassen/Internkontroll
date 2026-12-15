@@ -49,6 +49,9 @@ describe('detektorliste', () => {
     }
     const merged = mergeImport([row('1.001', 'Varme', '2025-01-01')], [row('1.001', 'Røyk'), row('1.002', 'Røyk')]);
     expect(merged.map((r) => [r.values.adresse, r.values.type, r.last_tested])).toEqual([['1.001', 'Røyk', '2025-01-01'], ['1.002', 'Røyk', null]]);
+    // Ny innlesing med Autronica-adresse «A1 001» oppdaterer «1.001» (beholder testet-dato) i stedet for å lage dobbelt
+    const again = mergeImport(merged, [row('A1 001', 'Røyk')]);
+    expect(again.map((r) => [r.values.adresse, r.last_tested])).toEqual([['A1 001', '2025-01-01'], ['1.002', null]]);
   });
   it('deler felles «Sone/sløyfe» ved import', () => {
     const { rows, unknown } = fromSheet(COLS, [['Adresse', 'Type', 'Sone/sløyfe', 'Plassering', 'Sist testet'],

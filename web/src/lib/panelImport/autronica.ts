@@ -10,10 +10,13 @@ const detType = (f: string | undefined): DetType => (f ? FUNC[f] ?? 'Annet' : ''
 
 const OUT_TRIGGER: Record<string, string> = { FARE: 'Brannalarm (brannvesen)', FWRE: 'Feil (feiloverføring)' };
 
-/** «A1 001 TEKST» / «A3003» → adresse og resten av teksten. */
-function splitName(name: string): { a: string | null; rest: string } {
-  const m = /^\s*[A-Z]?\d\s?(\d{3})\b\s*(.*)$/.exec(name);
-  return m ? { a: m[1], rest: m[2] } : { a: null, rest: name };
+/**
+ * Autronica (AutroSafe og AutroPrime) har hele adressen først i navnet: sløyfe og løpenummer, «A1 004».
+ * «A1 001 TEKST» / «A3003» → { addr: 'A1 001', loop: 'A1', a: '001', rest: 'TEKST' }.
+ */
+function splitName(name: string): { a: string | null; loop: string | null; addr: string | null; rest: string } {
+  const m = /^\s*([A-Z]?\d)\s?(\d{3})\b\s*(.*)$/.exec(name);
+  return m ? { a: m[2], loop: m[1], addr: `${m[1]} ${m[2]}`, rest: m[3] } : { a: null, loop: null, addr: null, rest: name };
 }
 
 // ---------------------------------------------------------------- AutroPrime (Config.xml, rot AFS_BS200)
@@ -40,7 +43,8 @@ export function parseAutroPrime(root: XNode): PanelImport {
   for (const p of all(root, 'PNT')) {
     const w = where(p);
     if (!w || ancestor(p, 'OB_IO')) continue;
-    detectors.push({ sloyfe: String(w.loop), adresse: w.a, type: detType(p.attrs.Func), sone: zoneOf.get(p.attrs.Id) ?? '', plassering: clean(p.attrs.Name) });
+    const n = splitName(p.attrs.Name ?? '');
+    detectors.push({ sloyfe: n.loop ?? String(w.loop), adresse: n.addr ?? w.a, type: detType(p.attrs.Func), sone: zoneOf.get(p.attrs.Id) ?? '', plassering: clean(n.addr ? n.rest : p.attrs.Name) });
   }
 
   // Styringer: utganger (ikke alarmorganer) og hvilke aktiveringsgrupper som styrer dem
@@ -62,7 +66,8 @@ export function parseAutroPrime(root: XNode): PanelImport {
     }
     if (!by.length && OUT_TRIGGER[func]) triggers.add(OUT_TRIGGER[func]);
     const w = where(o);
-    controls.push({ styring: clean(o.attrs.Name), adresse: w?.a ?? (ancestor(o, 'OB_IO') ? 'Sentral' : ''), utlost_av: [...triggers].join(', ') });
+    const on = splitName(o.attrs.Name ?? '');
+    controls.push({ styring: clean(o.attrs.Name), adresse: on.addr ?? w?.a ?? (ancestor(o, 'OB_IO') ? 'Sentral' : ''), utlost_av: [...triggers].join(', ') });
   }
 
   const file = first(root, 'FILE');
@@ -100,9 +105,9 @@ export function parseAutroSafe(root: XNode): PanelImport {
   const detectors: ImportedDetector[] = [];
   for (const p of all(root, 'PNT')) {
     const loop = loopNo(p);
-    const { a, rest } = splitName(p.attrs.Name ?? '');
+    const { addr: full, loop: nl, rest } = splitName(p.attrs.Name ?? '');
     detectors.push({
-      sloyfe: loop, adresse: a && loop ? addr(loop, a) : clean(p.attrs.Name), type: detType(p.attrs.Func),
+      sloyfe: nl ?? loop, adresse: full ?? clean(p.attrs.Name), type: detType(p.attrs.Func),
       sone: zoneOf.get(p.attrs.Id) ?? '', plassering: clean(rest),
     });
   }
@@ -124,9 +129,8 @@ export function parseAutroSafe(root: XNode): PanelImport {
     if (o.attrs.Func === 'FARE' && !triggers.size) triggers.add('Brannalarm (brannvesen)');
     if (o.attrs.Func === 'FWRE') triggers.add('Feil (feiloverføring)');
     const car = ancestor(o, 'CAR');
-    const loop = loopNo(o);
-    const { a } = splitName(car?.attrs.Name ?? o.attrs.Name ?? '');
-    controls.push({ styring: clean(o.attrs.Name), adresse: loop && a ? addr(loop, a) : ancestor(o, 'OUT_MODULE') ? 'Sentral' : '', utlost_av: [...triggers].join(', ') });
+    const { addr: full } = splitName(car?.attrs.Name ?? o.attrs.Name ?? '');
+    controls.push({ styring: clean(o.attrs.Name), adresse: full ?? (ancestor(o, 'OUT_MODULE') ? 'Sentral' : ''), utlost_av: [...triggers].join(', ') });
   }
 
   const file = first(root, 'FILE');
@@ -156,13 +160,12 @@ export function parseAutroSafeSystem(root: XNode): PanelImport {
   const detectors: ImportedDetector[] = [];
   const unknown = new Map<string, number>();
   for (const u of units.filter((x) => x.attrs.DzID)) {
-    const loop = loopOf(u);
-    const { a, rest } = splitName(u.attrs.TagName ?? '');
+    const { addr: full, loop: nl, rest } = splitName(u.attrs.TagName ?? '');
     const st = u.attrs.SubType ?? '';
     const type = SAFE_SUBTYPE[st] ?? 'Annet';
     if (!SAFE_SUBTYPE[st]) unknown.set(st || '(tom)', (unknown.get(st || '(tom)') ?? 0) + 1);
     detectors.push({
-      sloyfe: loop, adresse: a && loop ? addr(loop, a) : clean(u.attrs.TagName), type,
+      sloyfe: nl ?? loopOf(u), adresse: full ?? clean(u.attrs.TagName), type,
       sone: clean(u.attrs.DzTag), plassering: clean(rest || u.attrs.Description),
     });
   }
@@ -170,10 +173,9 @@ export function parseAutroSafeSystem(root: XNode): PanelImport {
   const controls: ImportedControl[] = units
     .filter((u) => u.attrs.LoopID && !u.attrs.DzID && !/^(DL|OP)/.test(u.attrs.UnitID ?? ''))
     .map((u) => {
-      const { a } = splitName(u.attrs.TagName ?? '');
-      const loop = /^[A-Z]?(\d+)\s/.test(u.attrs.TagName ?? '') ? loopOf(u) : '';
+      const { addr: full } = splitName(u.attrs.TagName ?? '');
       return {
-        styring: clean(u.attrs.TagName), adresse: loop && a ? addr(loop, a) : clean(u.attrs.LoopTag),
+        styring: clean(u.attrs.TagName), adresse: full ?? clean(u.attrs.LoopTag),
         utlost_av: u.attrs.AzTag ? `Alarmsone ${clean(u.attrs.AzTag)}` : '',
       };
     });

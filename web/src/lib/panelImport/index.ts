@@ -19,6 +19,19 @@ export interface PanelDeps {
 export const PANEL_FILE_ACCEPT = '.xml,.bz2,.tar,.gfd,.gfl,.fepx,.fep,.bck,.mdb,.json,.fsc,.ac';
 export const PANEL_FORMATS = 'AutroPrime (Config.xml), AutroSafe (.tar.bz2), Elotec (.gfd/.gfl), Eltek FireWin (.fepx), Nortek (.bck), Esmi (.json), Siemens (.fsc)';
 
+/**
+ * Er dette et tar-arkiv? Sjekker kontrollsummen i første blokk, så også eldre tar uten «ustar»-merke
+ * gjenkjennes uansett filnavn (f.eks. «…tar (1).bz2» fra nedlastinger).
+ */
+export function isTar(b: Uint8Array): boolean {
+  if (b.length < 512 || b[0] === 0) return false;
+  const field = new TextDecoder('latin1').decode(b.subarray(148, 156)).replace(/\0.*$/, '').trim();
+  if (!/^[0-7]+$/.test(field)) return false;
+  let sum = 0;
+  for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : b[i];
+  return sum === parseInt(field, 8);
+}
+
 /** Enkel tar-leser (ustar). */
 export function untar(b: Uint8Array): { name: string; data: Uint8Array }[] {
   const out: { name: string; data: Uint8Array }[] = [];
@@ -81,7 +94,7 @@ async function parseRaw(name: string, b: Uint8Array, deps: PanelDeps): Promise<P
   const e = ext(name);
   if (e === 'ac') throw new Error('.ac-filen er AutroSafe-programmeringsfilen (binær) og kan ikke leses. Bruk den genererte .tar.bz2-filen.');
   if (isBz2(b)) return parseRaw(name.replace(/\.bz2$/i, ''), await deps.bunzip(b), deps);
-  if (e === 'tar' || (b.length > 262 && new TextDecoder('latin1').decode(b.subarray(257, 262)) === 'ustar')) return fromTar(untar(b));
+  if (e === 'tar' || isTar(b)) return fromTar(untar(b));
   if (e === 'gfl' || new TextDecoder('latin1').decode(b.subarray(0, 24)).includes('GFEConnector')) return parseGfl(b);
   if (e === 'bck' || e === 'mdb' || new TextDecoder('latin1').decode(b.subarray(4, 19)) === 'Standard Jet DB') {
     return parseInim(await deps.readMdb(b));

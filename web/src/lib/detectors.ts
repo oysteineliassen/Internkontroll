@@ -128,7 +128,11 @@ export function splitZoneLoop(v: string): Record<string, string> {
 
 /** Slå sammen import med eksisterende liste: samme adresse (og sone) oppdateres, nye legges til. */
 export function mergeImport(existing: DetectorRow[], incoming: DetectorRow[]): DetectorRow[] {
-  const key = (r: DetectorRow) => `${norm(r.values.sloyfe ?? '')}|${norm(r.values.adresse ?? '')}`;
+  // «1.004» (sløyfe 1) og Autronica-formen «A1 004» er samme detektor, så en ny innlesing oppdaterer i stedet for å lage dobbelt
+  const key = (r: DetectorRow) => {
+    const m = /^[A-Z]?(\d+)[ .](\d{1,3})$/i.exec((r.values.adresse ?? '').trim());
+    return m ? `${Number(m[1])}|${m[2].padStart(3, '0')}` : `${norm(r.values.sloyfe ?? '')}|${norm(r.values.adresse ?? '')}`;
+  };
   const byKey = new Map(existing.map((r) => [key(r), r]));
   const out = [...existing];
   for (const r of incoming) {

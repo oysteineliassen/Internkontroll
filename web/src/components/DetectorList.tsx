@@ -31,10 +31,11 @@ function CoverageTile({ title, c }: { title: string; c: Coverage }) {
  */
 /**
  * Linja under adressen: sonenavnet (og plassering hvis den er noe annet).
- * Sløyfen vises bare når den ikke allerede står i adressen (1.001 = sløyfe 1, adresse 001).
+ * Sløyfen vises bare når den ikke allerede står i adressen (1.001 = sløyfe 1; Autronica «A1 004» = sløyfe A1).
  */
 export function subLine(v: Record<string, string | undefined>): string {
-  const inAddr = !!v.sloyfe && (v.adresse ?? '').startsWith(`${v.sloyfe}.`);
+  const ad = v.adresse ?? '';
+  const inAddr = !!v.sloyfe && (ad.startsWith(`${v.sloyfe}.`) || ad.startsWith(`${v.sloyfe} `) || /^[A-Z]\d/.test(ad) && ad.slice(1).startsWith(`${v.sloyfe} `));
   const plass = v.plassering && v.plassering !== v.sone ? v.plassering : '';
   return [!inAddr && v.sloyfe && `Sløyfe ${v.sloyfe}`, v.sone, plass].filter(Boolean).join(' · ');
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cp850 } from '../panelImport/elotec';
 import { fwType } from '../panelImport/firewin';
-import { parsePanelFile, untar, type PanelDeps } from '../panelImport';
+import { isTar, parsePanelFile, untar, type PanelDeps } from '../panelImport';
 import { parseXml, all } from '../panelImport/xml';
 
 describe('innlesing fra sentralfil', () => {
@@ -64,12 +64,21 @@ describe('innlesing fra sentralfil', () => {
     expect(r.format).toBe('AutroSafe (AutrosafeEnhanced)');
     expect(r.panel.sentraltype).toBe('AutroSafe (BS420)');
     expect(r.detectors).toEqual([
-      { sloyfe: '1', adresse: '1.001', type: 'Manuell melder', sone: 'TRAPP MM', plassering: '' },
-      { sloyfe: '1', adresse: '1.002', type: 'Røyk', sone: 'LAGER', plassering: 'LAGER' },
-      { sloyfe: '2', adresse: '2.010', type: 'Annet', sone: 'GANG', plassering: '' },
+      { sloyfe: 'A1', adresse: 'A1 001', type: 'Manuell melder', sone: 'TRAPP MM', plassering: '' },
+      { sloyfe: 'A1', adresse: 'A1 002', type: 'Røyk', sone: 'LAGER', plassering: 'LAGER' },
+      { sloyfe: 'A2', adresse: 'A2 010', type: 'Annet', sone: 'GANG', plassering: '' },
     ]);
     expect(r.controls).toEqual([{ styring: 'KLOKKER', adresse: 'STYRINGER 1-4', utlost_av: 'Alarmsone BUTIKK' }]);
     expect(r.notes.join(' ')).toMatch(/FU \(1\)/);
+  });
+  it('gjenkjenner tar uten «ustar»-merke på kontrollsummen', () => {
+    const h = new Uint8Array(1024);
+    h.set(new TextEncoder().encode('a/Autrosafe_1.xml'), 0);
+    h.set(new TextEncoder().encode('00000000000\0'), 124);
+    let sum = 0; for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
+    h.set(new TextEncoder().encode(sum.toString(8).padStart(6, '0') + '\0 '), 148);
+    expect(isTar(h)).toBe(true);
+    h[0] = 66; expect(isTar(h)).toBe(false);
   });
 });
 
