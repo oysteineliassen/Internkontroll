@@ -37,8 +37,16 @@
 
 **Det som finnes i dag:** vedleggsmalen «Leietakere» (en tabell i kontrollen) erstattes av registeret på bygget. Eksisterende rader kan flyttes over.
 
-## Spørsmål før vi bygger
-1. Prosjektnummer: legges det inn for hånd (fra økonomisystemet), eller skal systemet lage det?
-2. Skal eldre rapporter beholde det gamle prosjektnummeret når det startes et nytt prosjekt? (Anbefalt: ja.)
-3. Rapport for leietaker: bare avvik, eller også sjekklisten og vedleggene?
-4. Kan et avvik gjelde flere leietakere samtidig? (Anbefalt: én leietaker eller fellesareal.)
+**Leietakere i appen**
+- Under kontrollen finnes «Leietakere» i menyen, og «+ Ny leietaker» direkte i leietakervalget når man lager et avvik. Leietakere kan dermed legges inn på stedet, også på nye bygg.
+- Gi nytt navn i appen når man oppdager at leietakeren er byttet. Appen spør: «Ny leietaker i samme lokale (gamle avvik følger med)» eller «Feil i navnet (bare rett skrivefeil)». Begge endrer navnet, men bare det første lagres i navnehistorikken med dato.
+- Sett inaktiv, for eksempel når et lokale står tomt.
+- Fungerer uten nett og synkes som avvikene. Hvis to har endret samme leietaker samtidig, vinner den siste endringen, og den andre blir liggende i navnehistorikken, så ingenting forsvinner.
+- Leietakere opprettet i appen blir liggende på bygget og er med på neste kontroll.
+
+## Avklart 15.12.2026
+1. Prosjektnummeret skrives inn for hånd.
+2. Gamle rapporter beholder det gamle prosjektnummeret.
+3. Rapport for leietaker har i utgangspunktet bare avvik, med valg for å legge til mer (fellesareal, sjekkliste, vedlegg).
+4. Et avvik gjelder én leietaker eller fellesareal.
+5. Leietakere kan opprettes og endres i appen under kontrollen.
