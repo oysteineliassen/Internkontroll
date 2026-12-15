@@ -26,12 +26,12 @@
 **Datamodell**
 - Ny tabell `tenants`: bygg, navn, område/etasje, kontaktperson, e-post, telefon, aktiv (ja/nei) og sortering.
 - Ny tabell `tenant_name_history`: tidligere navn med dato, slik at man kan se hvem det var før («Tidligere: …»).
-- Nytt felt `deviations.tenant_id` (valgfritt). Tomt betyr fellesareal eller hele bygget.
+- Nye felt på avvik: `tenant_id` (leietaker) og `common_area` (ja/nei). Ingen av dem satt = ikke angitt. Slik skilles «fellesareal» fra «ikke valgt».
 - En leietaker som flytter ut uten at noen ny kommer inn, settes til **inaktiv**. Den skjules da i valglistene, men gamle avvik beholder navnet.
 
 **Bruk**
 - **Bygget (nettside):** listen «Leietakere» med legg til, gi nytt navn, sett inaktiv og navnehistorikk.
-- **Nytt avvik (app og nettside):** feltet «Leietaker» vises alltid, med «Fellesareal» som standard og «+ Ny leietaker» i valglisten. Har bygget ingen leietakere, er det en kort linje som ikke er i veien. Appen husker siste valg under kontrollen, så det går fort å registrere flere avvik i samme lokale.
+- **Nytt avvik (app og nettside):** feltet «Leietaker» vises alltid og er tomt som standard. Man velger «Fellesareal», en leietaker eller «+ Ny leietaker». Feltet kan stå tomt (ikke angitt). Har bygget leietakere og noen avvik står uten valg, minner appen om det før kontrollen fullføres. Har bygget ingen leietakere, er det en kort linje som ikke er i veien. Appen husker siste valg under kontrollen, så det går fort å registrere flere avvik i samme lokale.
 - **Avvikslisten:** filter på leietaker, og merk flere avvik og sett leietaker på alle samtidig.
 - **Rapport for leietaker:** på kontrollen velger man «Rapport for leietaker → [navn]». Rapporten får samme oppsett med leietakerens navn på forsiden, og bare avvikene som gjelder leietakeren, eventuelt også fellesareal. Den kan sendes til leietakerens kontakt-e-post.
 - **Appen uten nett:** leietakerne lastes ned sammen med bygget.
@@ -54,6 +54,6 @@
 1. Prosjektnummeret skrives inn for hånd.
 2. Gamle rapporter beholder det gamle prosjektnummeret.
 3. Rapport for leietaker har i utgangspunktet bare avvik, med valg for å legge til mer (fellesareal, sjekkliste, vedlegg).
-4. Et avvik gjelder én leietaker eller fellesareal.
+4. Et avvik gjelder én leietaker eller fellesareal. Feltet er tomt som standard (ikke angitt).
 5. Leietakere kan opprettes og endres i appen under kontrollen.
 6. Prosjektnummeret tas ikke med i e-postemnet, bare i rapporten.
