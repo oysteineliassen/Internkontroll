@@ -42,5 +42,5 @@ Brukes hvis prosjektet er slettet eller må flyttes. Rekkefølgen er viktig.
 
 ## Ting som må gjøres i produksjon nå (16.12.2026)
 
-- Kjør migrasjon 43, 44 og 45 (`supabase/migrations/20270101000043_*`, `20270102000044_*`, `20270103000045_*`).
+- ~~Kjør migrasjon 43, 44 og 45~~ – kjørt 16.12.2026.
 - Publiser `fetch-logo` på nytt (sikkerhetsfiks 13.12).
