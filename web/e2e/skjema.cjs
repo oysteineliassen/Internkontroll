@@ -373,7 +373,7 @@ const server = http.createServer((req, res) => {
   await del('slett_oppgave', '/arshjul', btn('Slett'), 'schedule_tasks');
   await del('slett_armatur', '/armaturer', trash, 'luminaires');
   await del('slett_maling', '/kontroller/k1?fane=malinger', trash, 'inspection_measurements');
-  await del('slett_avvik', '/avvik/d1', btn(/Slett/), 'deviations');
+  await del('slett_avvik', '/avvik/d1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click(); }, 'deviations');
   await del('slett_kontroll', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click(); }, 'inspections');
 
   await browser.close(); server.close();

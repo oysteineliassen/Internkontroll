@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
-import { InspectionStatusBadge, ListRow, PageHeader, SeverityBadge, StatusBadge, confirmDelete, Loading } from '../components/Ui';
+import { InspectionStatusBadge, ListRow, MoreMenu, PageHeader, SeverityBadge, StatusBadge, confirmDelete, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { DISCIPLINES, devNumber, disciplineLabel, dueState, fmtDate, fmtDateTime } from '../lib/labels';
@@ -169,18 +169,24 @@ export function CustomerPage() {
       <PageHeader title={c.name} crumbs={[{ label: 'Kunder', to: '/kunder' }]}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
-          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('kunden', async () => { await softDelete('customers', id); qc.invalidateQueries({ queryKey: ['customers'] }); nav('/kunder'); })}>Slett</Button>}
+          <MoreMenu items={[isAdmin && { label: 'Slett kunden', danger: true, onClick: () => confirmDelete('kunden', async () => { await softDelete('customers', id); qc.invalidateQueries({ queryKey: ['customers'] }); nav('/kunder'); }) }]} />
         </>} />
-      <Grid>
+      <Grid gutter="xl">
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder>
-            <Stack gap={8} mb="sm">
+            <Stack gap={8}>
               <MediaOrMap mediaLabel="Logo" points={points.data} w={280} h={160} media={<CustomerLogo customer={c} w={280} h={160} />} />
               <LogoActions customer={c} />
             </Stack>
-            <Stack gap={4}>
+            <Stack gap="sm" mt="md">
               {[['Org.nr', c.org_no], ['Kundeansvarlig', profileName(profiles.data, c.account_manager_id ?? null)], ['Hjemmeside', c.website], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Notater', c.notes]]
-                .map(([k, v]) => <Text key={k} size="sm"><b>{k}:</b> {v || '–'}</Text>)}
+                .filter(([k, v]) => v && v !== '–' || k === 'Org.nr' || k === 'Kontakt')
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <Text size="xs" c="dimmed" tt="uppercase" fw={600} style={{ letterSpacing: 0.4 }}>{k}</Text>
+                    <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{v || '–'}</Text>
+                  </div>
+                ))}
             </Stack>
           </Card>
         </Grid.Col>
@@ -245,7 +251,7 @@ export function BuildingPage() {
         subtitle={[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
-          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}
+          <MoreMenu items={[isAdmin && { label: 'Slett bygget', danger: true, onClick: () => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); }) }]} />
         </>} />
       <Grid gutter="xl">
         <Grid.Col span={{ base: 12, lg: 8 }}>
@@ -366,9 +372,9 @@ export function InstallationPage() {
         subtitle={[disciplineLabel(i.discipline), [i.manufacturer, i.model].filter(Boolean).join(' '), i.serial_no && `S/N ${i.serial_no}`, i.location].filter(Boolean).join(' · ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
-          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('anlegget', async () => { await softDelete('installations', id); nav(i.buildings ? `/bygg/${i.buildings.id}` : '/kunder'); })}>Slett</Button>}
+          <MoreMenu items={[isAdmin && { label: 'Slett anlegget', danger: true, onClick: () => confirmDelete('anlegget', async () => { await softDelete('installations', id); nav(i.buildings ? `/bygg/${i.buildings.id}` : '/kunder'); }) }]} />
         </>} />
-      <Grid>
+      <Grid gutter="xl">
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <Card withBorder>
             <Group justify="space-between" mb="xs">
@@ -386,7 +392,7 @@ export function InstallationPage() {
               {devs.length === 0 && <Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text>}
             </Stack>
           </Card>
-          <Card withBorder mt="md">
+          <Card withBorder mt="lg">
             <Group justify="space-between" mb="xs">
               <Title order={4}>Kontroller</Title>
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setPlanning(true)}>Ny kontroll</Button>
@@ -404,10 +410,11 @@ export function InstallationPage() {
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 5 }}>
+          {i.description && <Card withBorder mb="lg"><Title order={4} mb="xs">Beskrivelse</Title><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{i.description}</Text></Card>}
           <Card withBorder>
             <Group justify="space-between" mb="xs">
               <Title order={4}>Årshjul</Title>
-              <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setTask('new')}>Ny oppgave</Button>
+              <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setTask('new')}>Ny oppgave</Button>
             </Group>
             <Stack gap="xs">
               {(tasks.data ?? []).map((t) => {
@@ -425,16 +432,15 @@ export function InstallationPage() {
               {(tasks.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen oppgaver i årshjulet</Text>}
             </Stack>
           </Card>
-          <Card withBorder mt="md">
+          {history.trends.length > 0 && <Card withBorder mt="lg">
             <Title order={4} mb="xs">Måleverdier over tid</Title>
             <TrendList trends={history.trends} />
-          </Card>
-          <Card withBorder mt="md">
+          </Card>}
+          <Card withBorder mt="lg">
             <Title order={4} mb="sm">Historikk</Title>
-            <HistoryTimeline events={history.events}
+            <HistoryTimeline initial={5} events={history.events}
               onOpen={(e) => nav(e.link.kind === 'inspection' ? `/kontroller/${e.link.id}` : e.link.kind === 'order' ? `/ordre/${e.link.id}` : `/avvik/${e.link.id}`)} />
           </Card>
-          {i.description && <Card withBorder mt="md"><Title order={5}>Beskrivelse</Title><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{i.description}</Text></Card>}
         </Grid.Col>
       </Grid>
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger anlegg" fields={installationFields} initial={pick(i, installationFields)}

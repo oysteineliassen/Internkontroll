@@ -1,4 +1,4 @@
-import { Anchor, Badge, Breadcrumbs, Group, Image, Loader, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Menu, Breadcrumbs, Group, Image, Loader, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
 import classes from './Ui.module.css';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
@@ -7,7 +7,24 @@ import { Link } from 'react-router-dom';
 import { INSPECTION_STATUS, categoryInfo, statusColor, statusLabel } from '../lib/labels';
 import type { InstallationWithPlace } from '../lib/types';
 import { useSignedUrls } from '../lib/photos';
+import { IconDots, IconTrash } from '@tabler/icons-react';
 import type { Attachment } from '../lib/types';
+
+/** «⋯»-meny øverst til høyre for sjeldne valg (f.eks. Slett), så toppen blir roligere. */
+export function MoreMenu({ items }: { items: ({ label: string; icon?: ReactNode; onClick: () => void; danger?: boolean } | false | null | undefined)[] }) {
+  const list = items.filter((x): x is { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean } => !!x);
+  if (!list.length) return null;
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target><ActionIcon variant="default" size={36} aria-label="Flere valg"><IconDots size={18} /></ActionIcon></Menu.Target>
+      <Menu.Dropdown>
+        {list.map((it) => (
+          <Menu.Item key={it.label} color={it.danger ? 'red' : undefined} leftSection={it.icon ?? (it.danger ? <IconTrash size={16} /> : undefined)} onClick={it.onClick}>{it.label}</Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
 
 export function PageHeader({ title, crumbs, actions, subtitle }: {
   title: ReactNode; crumbs?: { label: string; to?: string }[]; actions?: ReactNode; subtitle?: ReactNode;

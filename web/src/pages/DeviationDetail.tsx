@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DeviationTextField } from '../components/DeviationTextField';
-import { PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
+import { MoreMenu, PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
 import { STATUSES, choiceGroups, choiceOf, choicePatch, devNumber, fmtDateTime, isOverdue, statusLabel, type GradeChoice } from '../lib/labels';
@@ -54,9 +54,9 @@ function BigPhoto({ photo }: { photo: Attachment | undefined }) {
   const url = photo ? urls.data?.[photo.storage_path] : undefined;
   if (!photo) return null;
   return (
-    <Box mb="md" style={{ background: '#1d1f2b', borderRadius: 10, overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+    <Box mb="sm" style={{ background: '#1d1f2b', borderRadius: 10, overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
       {url
-        ? <a href={url} target="_blank" rel="noreferrer" title="Åpne bildet i full størrelse"><Image src={url} mah="52vh" fit="contain" alt="Bilde av avviket" /></a>
+        ? <a href={url} target="_blank" rel="noreferrer" title="Åpne bildet i full størrelse"><Image src={url} mah="34vh" fit="contain" alt="Bilde av avviket" /></a>
         : <Box h={300} />}
     </Box>
   );
@@ -142,13 +142,12 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
         actions={<>
           <StatusBadge status={d.status} /> <SeverityBadge d={d} />
           {d.work_order_id && <OrderLink id={d.work_order_id} />}
-          {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); if (onClose) onClose(); else nav('/avvik'); })}>Slett</Button>}
+          <MoreMenu items={[isAdmin && { label: 'Slett avviket', danger: true, onClick: () => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); if (onClose) onClose(); else nav('/avvik'); }) }]} />
         </>}
       />
       {isOverdue(d) && <Alert color="red" mb="md">Fristen ({dayjs(d.due_date).format('DD.MM.YYYY')}) er passert.</Alert>}
-      <Grid>
+      <Grid gutter="xl">
         <Grid.Col span={{ base: 12, md: 7 }}>
-          <BigPhoto photo={photos.data?.before[0]} />
           <Card withBorder>
             <Stack gap="sm">
               <DeviationTextField title={form.title} description={form.description} onChange={(v) => { set('title', v.title); set('description', v.description ?? ''); }} />
@@ -179,30 +178,15 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
             </Stack>
           </Card>
 
-          <Card withBorder mt="md">
-            <Group justify="space-between" mb="xs">
-              <Title order={4}>Bilder (før)</Title>
-              <FileButton multiple accept="image/*" onChange={async (files) => {
-                try {
-                  for (const f of files) await uploadPhoto(orgId, { table: 'deviations', id }, f);
-                  notifyOk(`${files.length} bilde(r) lastet opp`);
-                  refresh();
-                } catch (e) { notifyError(e); }
-              }}>
-                {(props) => <Button {...props} variant="light" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
-              </FileButton>
-            </Group>
-            <PhotoGrid photos={photos.data?.before} />
-          </Card>
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Card withBorder>
-            <Group justify="space-between" mb="sm">
-              <Title order={4}>Status og utbedring</Title>
+            <Title order={4} mb="sm">Status og utbedring</Title>
+            <Group gap="xs" mb="md">
               <Group gap="xs">
-                {d.status === 'apen' && <Button size="xs" color="green" onClick={() => { setClosing(true); setActionOpen(true); }}>Lukk avvik</Button>}
-                <Button size="xs" variant="light" leftSection={<IconTool size={14} />} onClick={() => { setClosing(false); setActionOpen(true); }}>Registrer utbedring</Button>
+                {d.status === 'apen' && <Button size="sm" color="green" onClick={() => { setClosing(true); setActionOpen(true); }}>Lukk avvik</Button>}
+                <Button size="sm" variant="default" leftSection={<IconTool size={16} />} onClick={() => { setClosing(false); setActionOpen(true); }}>Registrer utbedring</Button>
               </Group>
             </Group>
             <Text size="sm">Status: <StatusBadge status={d.status} /></Text>
@@ -235,6 +219,23 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
                 ))}
               </Timeline>
             )}
+          </Card>
+          <Card withBorder mt="lg">
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Bilder</Title>
+              <FileButton multiple accept="image/*" onChange={async (files) => {
+                try {
+                  for (const f of files) await uploadPhoto(orgId, { table: 'deviations', id }, f);
+                  notifyOk(`${files.length} bilde(r) lastet opp`);
+                  refresh();
+                } catch (e) { notifyError(e); }
+              }}>
+                {(props) => <Button {...props} variant="default" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
+              </FileButton>
+            </Group>
+            <BigPhoto photo={photos.data?.before[0]} />
+            {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} />}
+            {(photos.data?.before.length ?? 0) === 0 && <Text c="dimmed" size="sm">Ingen bilder</Text>}
           </Card>
         </Grid.Col>
       </Grid>
