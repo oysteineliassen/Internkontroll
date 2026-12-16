@@ -22,9 +22,10 @@ export const theme = createTheme({
   },
   defaultRadius: 'md',
   fontSizes: { xs: '12px', sm: '14px', md: '15px', lg: '17px', xl: '20px' },
-  spacing: { xs: '10px', sm: '12px', md: '18px', lg: '24px', xl: '36px' },
+  spacing: { xs: '10px', sm: '14px', md: '20px', lg: '28px', xl: '36px' },
   components: {
-    Card: { defaultProps: { withBorder: true, padding: 'md' } },
+    // Kort: mer innvendig luft, myk kant og svak skygge i stedet for kraftig ramme
+    Card: { defaultProps: { withBorder: true, padding: 'lg', radius: 'lg', shadow: 'xs' }, styles: { root: { borderColor: 'var(--mantine-color-gray-2)' } } },
     Table: { defaultProps: { verticalSpacing: 'sm', horizontalSpacing: 'md' } },
     // Merkelapper kuttes ikke («TEKNI…»): kolonnen blir heller bredere
     Badge: { defaultProps: { radius: 'xl' }, styles: { root: { flexShrink: 0, maxWidth: 'none', overflow: 'visible' }, label: { overflow: 'visible', textOverflow: 'clip' } } },

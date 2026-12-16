@@ -57,17 +57,13 @@ export function BuildingProject({ b }: { b: Building }) {
   // Før migrasjon 44 finnes ikke kolonnene
   if (b.project_history === undefined) return null;
   return (
-    <Card withBorder mb="md">
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <div>
-          <Title order={4}>Prosjektnummer</Title>
-          <Text size="xl" fw={600} mt={4} c={cur ? undefined : 'dimmed'}>{cur ?? 'Ikke satt'}</Text>
-          <Text size="xs" c="dimmed">Nye kontroller får dette nummeret. Rapporter som er laget beholder nummeret de fikk.</Text>
-        </div>
-        <Group gap="xs">
-          <Button size="xs" variant="default" leftSection={<IconEdit size={14} />} onClick={() => { setNr(cur ?? ''); setMode('rett'); }}>{cur ? 'Rett nummeret' : 'Sett nummer'}</Button>
-          {cur && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setNr(''); setMode('nytt'); }}>Nytt prosjekt</Button>}
-        </Group>
+    <Card>
+      <Title order={4}>Prosjektnummer</Title>
+      <Text fz={26} fw={650} mt={6} c={cur ? undefined : 'dimmed'}>{cur ?? 'Ikke satt'}</Text>
+      <Text size="xs" c="dimmed" mb="md">Nye kontroller får dette nummeret.</Text>
+      <Group gap="xs">
+        <Button size="xs" variant="default" leftSection={<IconEdit size={14} />} onClick={() => { setNr(cur ?? ''); setMode('rett'); }}>{cur ? 'Rett nummeret' : 'Sett nummer'}</Button>
+        {cur && <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => { setNr(''); setMode('nytt'); }}>Nytt prosjekt</Button>}
       </Group>
       {history.length > 0 && (
         <Stack gap={2} mt="sm">
@@ -111,18 +107,15 @@ export function BuildingTenants({ buildingId }: { buildingId: string }) {
   const shown = list.filter((t) => t.active || showInactive);
 
   return (
-    <Card withBorder mb="md">
-      <Group justify="space-between" mb="xs" align="flex-start">
-        <div>
-          <Title order={4}>Leietakere</Title>
-          <Text size="xs" c="dimmed">Avvik kan knyttes til en leietaker eller fellesareal, og det kan lages egen rapport per leietaker. Kan også legges inn i appen under kontrollen.</Text>
-        </div>
+    <Card>
+      <Group justify="space-between" mb="sm" align="center">
+        <Title order={4}>Leietakere</Title>
         <Group gap="xs">
           {inactive > 0 && <Button size="xs" variant="subtle" color="gray" onClick={() => setShowInactive((x) => !x)}>{showInactive ? 'Skjul inaktive' : `Vis inaktive (${inactive})`}</Button>}
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEdit('ny')}>Ny leietaker</Button>
+          <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setEdit('ny')}>Ny leietaker</Button>
         </Group>
       </Group>
-      {shown.length === 0 ? <Text size="sm" c="dimmed">Ingen leietakere registrert.</Text> : (
+      {shown.length === 0 ? <Text size="sm" c="dimmed">Ingen leietakere. Avvik kan knyttes til en leietaker, og hver leietaker kan få egen rapport.</Text> : (
         <CardTable minWidth={520}><Table highlightOnHover verticalSpacing="sm">
           <Table.Thead><Table.Tr><Table.Th>Leietaker</Table.Th><Table.Th>Område</Table.Th><Table.Th>Kontakt</Table.Th><Table.Th w={80} /></Table.Tr></Table.Thead>
           <Table.Tbody>

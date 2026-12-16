@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, Card, Grid, Group, Menu, Progress, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
@@ -6,7 +6,7 @@ import { blanksToNull, softDelete } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
 import { confirmDelete, notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
-import { IconFileTypePdf } from '@tabler/icons-react';
+import { IconCalendar, IconDots, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
@@ -14,7 +14,7 @@ import { TenantReportButton, reportYear } from '../components/TenantReport';
 import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
 import { updateRow } from '../lib/db';
 import { devNumber, fmtDateTime } from '../lib/labels';
@@ -28,6 +28,10 @@ export function InspectionPage() {
   const profiles = useProfiles();
   const [making, setMaking] = useState(false);
   const [editPlan, setEditPlan] = useState(false);
+  // Fanen huskes i adressen (?fane=vedlegg), så tilbakeknappen og lenker treffer riktig fane
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('fane') ?? 'sjekkliste';
+  const setTab = (v: string) => { const n = new URLSearchParams(sp); if (v === 'sjekkliste') n.delete('fane'); else n.set('fane', v); setSp(n, { replace: true }); };
   const { isAdmin } = useMe();
   const nav = useNavigate();
   const insp = useQuery({
@@ -114,91 +118,122 @@ export function InspectionPage() {
           ? `Planlagt ${plannedLabel(k)} · utføres av ${profileName(profiles.data, k.performed_by)}`
           : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '') + ((k.project_number ?? k.case_number) ? ` · prosjektnr. ${k.project_number ?? k.case_number}` : '')}
         actions={<>
-          <Badge color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
-          <Button variant="default" size="xs" onClick={() => setEditPlan(true)}>Planlegging</Button>
-          {k.status === 'planlagt' && <Button size="xs" onClick={async () => {
+          <Badge size="lg" variant="light" color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
+          {k.status === 'planlagt' && <Button variant="default" onClick={async () => {
             try {
               await updateRow('inspections', id, { status: 'utkast', started_at: new Date().toISOString() });
               qc.invalidateQueries({ queryKey: ['inspection', id] }); qc.invalidateQueries({ queryKey: ['inspections'] });
               notifyOk('Kontrollen er startet – sjekkpunktene kan fylles ut');
             } catch (e) { notifyError(e); }
           }}>Start kontroll</Button>}
-          {k.status !== 'planlagt' && <Button variant="default" size="xs" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
-          {(isAdmin || k.status === 'planlagt') && <Button variant="subtle" color="red" size="xs"
-            onClick={() => confirmDelete('kontrollen', async () => { await softDelete('inspections', id); qc.invalidateQueries({ queryKey: ['inspections'] }); nav('/kontroller'); })}>Slett</Button>}
+          {k.status !== 'planlagt' && <Button variant="default" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
           <TenantReportButton inspectionId={id} buildingId={k.installations?.buildings?.id} buildingName={k.installations?.buildings?.name ?? ''}
             discipline={k.installations?.discipline ?? ''} deviations={deviations.data ?? []} year={reportYear(k)} />
-          <Button size="xs" leftSection={<IconFileTypePdf size={14} />} loading={making}
+          <Button leftSection={<IconFileTypePdf size={16} />} loading={making}
             onClick={async () => { setMaking(true); try { await downloadInspectionReport(id); } catch (e) { notifyError(e); } finally { setMaking(false); } }}>
-            Last ned rapport (PDF)
+            Last ned rapport
           </Button>
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target><ActionIcon variant="default" size={36} aria-label="Flere valg"><IconDots size={18} /></ActionIcon></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconCalendar size={16} />} onClick={() => setEditPlan(true)}>Planlegging og prosjektnr.</Menu.Item>
+              {(isAdmin || k.status === 'planlagt') && <>
+                <Menu.Divider />
+                <Menu.Item color="red" leftSection={<IconTrash size={16} />}
+                  onClick={() => confirmDelete('kontrollen', async () => { await softDelete('inspections', id); qc.invalidateQueries({ queryKey: ['inspections'] }); nav('/kontroller'); })}>Slett kontrollen</Menu.Item>
+              </>}
+            </Menu.Dropdown>
+          </Menu>
         </>} />
-      <Group mb="md">
-        <Badge color="green" variant="light">OK: {counts.ok}</Badge>
-        <Badge color="red" variant="light">Avvik: {counts.avvik}</Badge>
-        <Badge color="gray" variant="light">IA: {counts.ia}</Badge>
-        {counts.ik > 0 && <Badge color="yellow" variant="light">Ikke kontrollert: {counts.ik}</Badge>}
-        {counts.none > 0 && <Badge color="yellow" variant="light">Ubesvart: {counts.none}</Badge>}
-      </Group>
+      <ProgressLine counts={counts} total={rs.length} />
       {k.status === 'planlagt' && (
         <Alert mb="md" color="blue" title="Planlagt kontroll">
           Teknikeren ser kontrollen i appen etter «Synkroniser nå», og starter den der.
           {k.comment && <Text size="sm" mt={4}><b>Kommentar:</b> {k.comment}</Text>}
         </Alert>
       )}
-      <Card withBorder mb="md">
-        <Group justify="space-between" mb="xs">
-          <Title order={4}>Opplysninger til rapporten</Title>
-          <Button size="xs" disabled={!infoChanged} loading={savingInfo} onClick={saveInfo}>Lagre</Button>
-        </Group>
-        <Text size="xs" c="dimmed" mb="sm">Oppdragsgiver, kontrollobjekt, kontrollforetak og kontrollør hentes automatisk. Tomme felt vises ikke i rapporten. Anleggsinformasjon kommer som eget vedlegg.</Text>
-        <Grid>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Stack gap="xs">
-              <Textarea label="Formål/hensikt" autosize minRows={2} value={info.purpose ?? ''} onChange={(e) => setInfo((s) => ({ ...s, purpose: e.currentTarget.value }))} />
-              <Textarea label="Konklusjon" autosize minRows={2} value={info.conclusion ?? ''} onChange={(e) => setInfo((s) => ({ ...s, conclusion: e.currentTarget.value }))} />
-              <TextInput label="Tilstand" placeholder="F.eks. God / Tilfredsstillende / Ikke tilfredsstillende" value={info.condition ?? ''} onChange={(e) => setInfo((s) => ({ ...s, condition: e.currentTarget.value }))} />
+      <Tabs value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} keepMounted={false}>
+        <Tabs.List mb="lg">
+          <Tabs.Tab value="sjekkliste">Sjekkliste ({rs.length})</Tabs.Tab>
+          <Tabs.Tab value="vedlegg">Vedlegg</Tabs.Tab>
+          <Tabs.Tab value="malinger">Målinger</Tabs.Tab>
+          <Tabs.Tab value="avvik">Avvik ({(deviations.data ?? []).length})</Tabs.Tab>
+          <Tabs.Tab value="rapport">Opplysninger til rapporten</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="sjekkliste">
+          <Card p={0}>
+            <Table.ScrollContainer minWidth={700}>
+              <Table>
+                <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={readOnly ? 90 : 190}>Resultat</Table.Th><Table.Th w={190}>Måling</Table.Th><Table.Th w={readOnly ? undefined : 260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
+                <Table.Tbody>
+                  {rs.map((r) => {
+                    const header = r.section && r.section !== lastSection ? r.section : null;
+                    lastSection = r.section;
+                    const pics = (photos.data ?? []).filter((p) => p.inspection_result_id === r.id);
+                    return [
+                      header && <Table.Tr key={`s-${r.id}`}><Table.Td colSpan={4}><Text fw={600} c="blue.7">{header}</Text></Table.Td></Table.Tr>,
+                      <Table.Tr key={r.id}>
+                        <Table.Td>
+                          <Text size="sm">{r.item_text}</Text>
+                          {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
+                          {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} /></div>}
+                          {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} measurements={measurements.data ?? []} />}
+                        </Table.Td>
+                        <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
+                        <Table.Td><MeasurementCell r={r} measurements={measurements.data ?? []} /></Table.Td>
+                        <Table.Td><CommentCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
+                      </Table.Tr>,
+                    ];
+                  })}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          </Card>
+        </Tabs.Panel>
+        <Tabs.Panel value="vedlegg">
+          <InspectionForms inspection={k} discipline={k.installations.discipline} />
+        </Tabs.Panel>
+        <Tabs.Panel value="malinger">
+          <MeasurementsCard inspectionId={id} results={rs} />
+        </Tabs.Panel>
+        <Tabs.Panel value="avvik">
+          <Card>
+            <Stack gap={10}>
+              {(deviations.data ?? []).map((d) => (
+                <Group key={d.id} gap="xs">
+                  <Anchor component={Link} to={`/avvik/${d.id}`}>{devNumber(d)} {d.title}</Anchor> <StatusBadge status={d.status} />
+                </Group>
+              ))}
+              {(deviations.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen avvik</Text>}
             </Stack>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Stack gap="xs">
-              <TextInput label="Referansenivå forskrift/norm" placeholder="F.eks. NS 3960:2019, TEK17" value={info.regulation_level ?? ''} onChange={(e) => setInfo((s) => ({ ...s, regulation_level: e.currentTarget.value }))} />
-              <Textarea label="Kommentar" autosize minRows={2} description="Fylles også fra appen (oppsummering ved fullføring)" value={info.summary ?? ''} onChange={(e) => setInfo((s) => ({ ...s, summary: e.currentTarget.value }))} />
-              <Textarea label="Kontrollerklæring" autosize minRows={2} value={info.declaration ?? ''} onChange={(e) => setInfo((s) => ({ ...s, declaration: e.currentTarget.value }))} />
-            </Stack>
-          </Grid.Col>
-        </Grid>
-      </Card>
-      <InspectionForms inspection={k} discipline={k.installations.discipline} />
-      <Card withBorder p={0} mb="md">
-        <Table.ScrollContainer minWidth={700}>
-          <Table>
-            <Table.Thead><Table.Tr><Table.Th>Sjekkpunkt</Table.Th><Table.Th w={readOnly ? 90 : 190}>Resultat</Table.Th><Table.Th w={190}>Måling</Table.Th><Table.Th w={readOnly ? undefined : 260}>Kommentar</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>
-              {rs.map((r) => {
-                const header = r.section && r.section !== lastSection ? r.section : null;
-                lastSection = r.section;
-                const pics = (photos.data ?? []).filter((p) => p.inspection_result_id === r.id);
-                return [
-                  header && <Table.Tr key={`s-${r.id}`}><Table.Td colSpan={4}><Text fw={600} c="blue.7">{header}</Text></Table.Td></Table.Tr>,
-                  <Table.Tr key={r.id}>
-                    <Table.Td>
-                      <Text size="sm">{r.item_text}</Text>
-                      {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
-                      {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} /></div>}
-                      {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} measurements={measurements.data ?? []} />}
-                    </Table.Td>
-                    <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
-                    <Table.Td><MeasurementCell r={r} measurements={measurements.data ?? []} /></Table.Td>
-                    <Table.Td><CommentCell r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>
-                  </Table.Tr>,
-                ];
-              })}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Card>
-      <MeasurementsCard inspectionId={id} results={rs} />
+          </Card>
+        </Tabs.Panel>
+        <Tabs.Panel value="rapport">
+          <Card>
+            <Group justify="space-between" mb="xs">
+              <Title order={4}>Opplysninger til rapporten</Title>
+              <Button size="xs" disabled={!infoChanged} loading={savingInfo} onClick={saveInfo}>Lagre</Button>
+            </Group>
+            <Text size="xs" c="dimmed" mb="sm">Oppdragsgiver, kontrollobjekt, kontrollforetak og kontrollør hentes automatisk. Tomme felt vises ikke i rapporten. Anleggsinformasjon kommer som eget vedlegg.</Text>
+            <Grid>
+              <Grid.Col span={{ base: 12, md: 6 }}>
+                <Stack gap="xs">
+                  <Textarea label="Formål/hensikt" autosize minRows={2} value={info.purpose ?? ''} onChange={(e) => setInfo((s) => ({ ...s, purpose: e.currentTarget.value }))} />
+                  <Textarea label="Konklusjon" autosize minRows={2} value={info.conclusion ?? ''} onChange={(e) => setInfo((s) => ({ ...s, conclusion: e.currentTarget.value }))} />
+                  <TextInput label="Tilstand" placeholder="F.eks. God / Tilfredsstillende / Ikke tilfredsstillende" value={info.condition ?? ''} onChange={(e) => setInfo((s) => ({ ...s, condition: e.currentTarget.value }))} />
+                </Stack>
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, md: 6 }}>
+                <Stack gap="xs">
+                  <TextInput label="Referansenivå forskrift/norm" placeholder="F.eks. NS 3960:2019, TEK17" value={info.regulation_level ?? ''} onChange={(e) => setInfo((s) => ({ ...s, regulation_level: e.currentTarget.value }))} />
+                  <Textarea label="Kommentar" autosize minRows={2} description="Fylles også fra appen (oppsummering ved fullføring)" value={info.summary ?? ''} onChange={(e) => setInfo((s) => ({ ...s, summary: e.currentTarget.value }))} />
+                  <Textarea label="Kontrollerklæring" autosize minRows={2} value={info.declaration ?? ''} onChange={(e) => setInfo((s) => ({ ...s, declaration: e.currentTarget.value }))} />
+                </Stack>
+              </Grid.Col>
+            </Grid>
+          </Card>
+        </Tabs.Panel>
+      </Tabs>
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
         initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ?? null }}
         onSubmit={async (raw) => {
@@ -214,17 +249,23 @@ export function InspectionPage() {
           qc.invalidateQueries({ queryKey: ['inspection', id] });
           qc.invalidateQueries({ queryKey: ['inspections'] });
         }} />
-      <Card withBorder>
-        <Title order={4} mb="xs">Avvik fra kontrollen</Title>
-        <Stack gap={4}>
-          {(deviations.data ?? []).map((d) => (
-            <Group key={d.id} gap="xs">
-              <Anchor component={Link} to={`/avvik/${d.id}`}>{devNumber(d)} {d.title}</Anchor> <StatusBadge status={d.status} />
-            </Group>
-          ))}
-          {(deviations.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen avvik</Text>}
-        </Stack>
-      </Card>
     </>
+  );
+}
+
+/** Fremdrift: «5 av 7 besvart» med fargede tall i stedet for en rad med merkelapper. */
+function ProgressLine({ counts, total }: { counts: { ok: number; avvik: number; ia: number; ik: number; none: number }; total: number }) {
+  if (!total) return null;
+  const done = total - counts.none;
+  const part = (n: number, label: string, c: string) => (n ? <Text span size="sm" c={c} fw={500}>{n} {label}</Text> : null);
+  return (
+    <Group gap="lg" mb="xl" wrap="wrap">
+      <Progress value={(done / total) * 100} w={180} size="sm" color={counts.none ? 'yellow' : 'green'} />
+      <Text size="sm" fw={600}>{done} av {total} besvart</Text>
+      <Group gap="md">
+        {part(counts.ok, 'OK', 'green.8')}{part(counts.avvik, 'avvik', 'red.7')}{part(counts.ia, 'ikke aktuelt', 'dimmed')}
+        {part(counts.ik, 'ikke kontrollert', 'yellow.8')}{part(counts.none, 'ubesvart', 'yellow.8')}
+      </Group>
+    </Group>
   );
 }

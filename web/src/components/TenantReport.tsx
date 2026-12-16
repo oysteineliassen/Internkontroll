@@ -24,7 +24,7 @@ export function TenantReportButton({ inspectionId, buildingId, buildingName, dis
   if (!buildingId || tenants.isError || !list.length) return null;
   return (
     <>
-      <Button size="xs" variant="default" leftSection={<IconUsers size={14} />} onClick={() => setOpen(true)}>Rapport for leietaker</Button>
+      <Button variant="default" leftSection={<IconUsers size={16} />} onClick={() => setOpen(true)}>Rapport for leietaker</Button>
       {open && <TenantReportModal inspectionId={inspectionId} tenants={list} deviations={deviations} buildingName={buildingName}
         discipline={discipline} year={year} onClose={() => setOpen(false)} />}
     </>

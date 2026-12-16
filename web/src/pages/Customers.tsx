@@ -242,56 +242,73 @@ export function BuildingPage() {
   return (
     <>
       <PageHeader title={b.name} crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: b.customers?.name ?? 'Kunde', to: `/kunder/${b.customer_id}` }]}
-        subtitle={[[b.address, [b.postal_code, b.city].filter(Boolean).join(' '), b.gnr_bnr && `Gnr/bnr ${b.gnr_bnr}`].filter(Boolean).join(', '),
-          (b.contact_name || b.contact_phone) && `Kontakt for bygget: ${[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}`,
-          b.account_manager_id && `Kundeansvarlig: ${profileName(profilesB.data, b.account_manager_id)}`].filter(Boolean).join('  ·  ')}
+        subtitle={[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
           {isAdmin && <Button color="red" variant="subtle" onClick={() => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); })}>Slett</Button>}
         </>} />
-      <Card withBorder mb="md">
-        <Group justify="space-between" mb="xs">
-          <div>
-            <Title order={4}>Forsidebilde</Title>
-            <Text size="xs" c="dimmed">Brukes på forsiden av kontrollrapportene for bygget. Det nyeste bildet brukes.</Text>
-          </div>
-          <FileButton accept="image/*" onChange={async (f) => {
-            if (!f) return;
-            try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); qc.invalidateQueries({ queryKey: ['covers', id] }); }
-            catch (e) { notifyError(e); }
-          }}>
-            {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconCamera size={14} />}>Last opp</Button>}
-          </FileButton>
-          {!!covers.data?.length && <Button size="xs" variant="default" leftSection={<IconCrop size={14} />} onClick={() => setCropping(true)}>Juster utsnitt</Button>}
-        </Group>
-        {cropping && coverOriginal(covers.data) && (
-          <CoverEditor buildingId={id} original={coverOriginal(covers.data)!} onClose={() => setCropping(false)} onSaved={() => qc.invalidateQueries({ queryKey: ['covers', id] })} />
-        )}
-        <PhotoGrid photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
-      </Card>
-      <BuildingProject b={b} />
-      <BuildingTenants buildingId={id} />
-      <BuildingPlans buildingId={id} />
-      <Card withBorder>
-        <Group justify="space-between" mb="xs">
-          <Title order={4}>Anlegg</Title>
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt anlegg</Button>
-        </Group>
-        <CardTable minWidth={420}><Table highlightOnHover>
-          <Table.Thead><Table.Tr><Table.Th>Fag</Table.Th><Table.Th>Navn</Table.Th><Table.Th>Produsent/modell</Table.Th><Table.Th>Plassering</Table.Th></Table.Tr></Table.Thead>
-          <Table.Tbody>
-            {(installations.data ?? []).map((i) => (
-              <Table.Tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/anlegg/${i.id}`)}>
-                <Table.Td><Badge variant="light">{disciplineLabel(i.discipline)}</Badge></Table.Td>
-                <Table.Td fw={500}>{i.name}</Table.Td>
-                <Table.Td>{[i.manufacturer, i.model].filter(Boolean).join(' ') || '–'}</Table.Td>
-                <Table.Td>{i.location ?? '–'}</Table.Td>
-              </Table.Tr>
-            ))}
-            {(installations.data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen anlegg</Text></Table.Td></Table.Tr>}
-          </Table.Tbody>
-        </Table></CardTable>
-      </Card>
+      <Grid gutter="xl">
+        <Grid.Col span={{ base: 12, lg: 8 }}>
+          <Stack gap="xl">
+            <Card>
+              <Group justify="space-between" mb="xs">
+                <Title order={4}>Anlegg</Title>
+                <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>Nytt anlegg</Button>
+              </Group>
+              <CardTable minWidth={420}><Table highlightOnHover>
+                <Table.Thead><Table.Tr><Table.Th>Fag</Table.Th><Table.Th>Navn</Table.Th><Table.Th>Produsent/modell</Table.Th><Table.Th>Plassering</Table.Th></Table.Tr></Table.Thead>
+                <Table.Tbody>
+                  {(installations.data ?? []).map((i) => (
+                    <Table.Tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/anlegg/${i.id}`)}>
+                      <Table.Td><Badge variant="light">{disciplineLabel(i.discipline)}</Badge></Table.Td>
+                      <Table.Td fw={500}>{i.name}</Table.Td>
+                      <Table.Td>{[i.manufacturer, i.model].filter(Boolean).join(' ') || '–'}</Table.Td>
+                      <Table.Td>{i.location ?? '–'}</Table.Td>
+                    </Table.Tr>
+                  ))}
+                  {(installations.data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">Ingen anlegg</Text></Table.Td></Table.Tr>}
+                </Table.Tbody>
+              </Table></CardTable>
+            </Card>
+            <BuildingTenants buildingId={id} />
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 4 }}>
+          <Stack gap="xl">
+            <BuildingProject b={b} />
+            <Card>
+              <Title order={4} mb="sm">Kontakt</Title>
+              <Stack gap={6}>
+                <Text size="sm">{[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '–'}</Text>
+                {b.gnr_bnr && <Text size="sm" c="dimmed">Gnr/bnr {b.gnr_bnr}</Text>}
+                {(b.contact_name || b.contact_phone || b.contact_email) && <Text size="sm">{[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}</Text>}
+                {b.account_manager_id && <Text size="sm" c="dimmed">Kundeansvarlig: {profileName(profilesB.data, b.account_manager_id)}</Text>}
+              </Stack>
+            </Card>
+            <Card>
+              <Group justify="space-between" mb="sm">
+                <Title order={4}>Forsidebilde</Title>
+                <Group gap={6}>
+                  {!!covers.data?.length && <ActionIcon variant="default" size="lg" aria-label="Juster utsnitt" onClick={() => setCropping(true)}><IconCrop size={16} /></ActionIcon>}
+                  <FileButton accept="image/*" onChange={async (f) => {
+                    if (!f) return;
+                    try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); qc.invalidateQueries({ queryKey: ['covers', id] }); }
+                    catch (e) { notifyError(e); }
+                  }}>
+                    {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconCamera size={14} />}>Last opp</Button>}
+                  </FileButton>
+                </Group>
+              </Group>
+              {cropping && coverOriginal(covers.data) && (
+                <CoverEditor buildingId={id} original={coverOriginal(covers.data)!} onClose={() => setCropping(false)} onSaved={() => qc.invalidateQueries({ queryKey: ['covers', id] })} />
+              )}
+              <PhotoGrid single photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
+              <Text size="xs" c="dimmed" mt="xs">Brukes på forsiden av rapportene.</Text>
+            </Card>
+            <BuildingPlans buildingId={id} />
+          </Stack>
+        </Grid.Col>
+      </Grid>
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger bygg" fields={buildingFields} initial={pick(b, buildingFields)}
         onSubmit={async (v) => { await updateRow('buildings', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['building', id] }); }} />
       <FormModal opened={adding} onClose={() => setAdding(false)} title="Nytt anlegg" fields={installationFields}
@@ -439,14 +456,11 @@ function BuildingPlans({ buildingId }: { buildingId: string }) {
   });
   const urls = useSignedUrls(plans.data);
   return (
-    <Card withBorder mb="md">
-      <Group justify="space-between" mb="xs" align="flex-end">
-        <div>
-          <Title order={4}>Plantegninger</Title>
-          <Text size="xs" c="dimmed">Brukes til å merke hvor avvik er («Merk på tegning» i appen). Kan også tas med kamera i appen.</Text>
-        </div>
+    <Card>
+      <Group justify="space-between" mb="sm" align="center">
+        <Title order={4}>Plantegninger</Title>
         <Group gap="xs" align="flex-end">
-          <TextInput size="xs" placeholder="Navn, f.eks. O-plan 1. etg" value={name} onChange={(e) => setName(e.currentTarget.value)} w={200} />
+          <TextInput size="xs" placeholder="Navn, f.eks. 1. etg" value={name} onChange={(e) => setName(e.currentTarget.value)} w={130} aria-label="Navn på tegningen" />
           <FileButton accept="image/*" onChange={async (f) => {
             if (!f) return;
             try {
@@ -454,11 +468,11 @@ function BuildingPlans({ buildingId }: { buildingId: string }) {
               setName(''); notifyOk('Tegningen er lastet opp'); qc.invalidateQueries({ queryKey: ['plans', buildingId] });
             } catch (e) { notifyError(e); }
           }}>
-            {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconPlus size={14} />}>Last opp tegning</Button>}
+            {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconPlus size={14} />}>Last opp</Button>}
           </FileButton>
         </Group>
       </Group>
-      {(plans.data ?? []).length === 0 ? <Text size="sm" c="dimmed">Ingen tegninger.</Text> : (
+      {(plans.data ?? []).length === 0 ? <Text size="sm" c="dimmed">Ingen tegninger. Brukes til å merke hvor avvik er.</Text> : (
         <Group gap="md">
           {(plans.data ?? []).map((p) => (
             <Stack key={p.id} gap={4} w={160}>
