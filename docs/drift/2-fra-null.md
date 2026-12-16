@@ -43,4 +43,4 @@ Brukes hvis prosjektet er slettet eller må flyttes. Rekkefølgen er viktig.
 ## Ting som må gjøres i produksjon nå (16.12.2026)
 
 - ~~Kjør migrasjon 43, 44 og 45~~ – kjørt 16.12.2026.
-- Publiser `fetch-logo` på nytt (sikkerhetsfiks 13.12).
+- ~~Publiser `fetch-logo` på nytt~~ – publisert 16.12.2026.

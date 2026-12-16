@@ -45,7 +45,7 @@ Dette er testet, ikke bare antatt:
 | Låsing av synkede avvik i appen styres av en header. Den er en arbeidsflytregel, ikke en sikkerhetsgrense | Lav – tilgang styres fortsatt av databasen | Akseptert. Etter migrasjon 45 gjelder låsen bare utbedrer og de gamle Android-/iPhone-appene |
 | H2: forvalter kan laste opp filer bredere enn nødvendig | Lav | Åpen (`audit/triage.md`) |
 | H3: oppdatere `react-router-dom` (nå 6.28.1, bør være ≥ 6.30.3) og `supabase-js` | Lav | Åpen |
-| Logo-henting kunne følges til interne adresser | – | Rettet 13.12 (`fetch-logo` sjekker hver omdirigering). **Må publiseres på nytt i Supabase** |
+| Logo-henting kunne følges til interne adresser | – | Rettet 13.12 (`fetch-logo` sjekker hver omdirigering), publisert 16.12 |
 | CSV-eksport kunne inneholde formler | – | Rettet (`web/src/lib/csv.ts`) |
 | Ingen egen backup | Middels (driftsrisiko) | Sak 11, 04.01.2027 |
 | **Antagelse:** «Allow new users to sign up» er slått av i Supabase | – | Sjekk i dashbordet: Authentication → Providers → Email |
