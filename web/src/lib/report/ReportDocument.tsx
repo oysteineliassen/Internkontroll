@@ -209,13 +209,14 @@ function CoverPage({ data }: { data: ReportData }) {
   const sameAsFag = (v: string | null | undefined) => !v?.trim() || norm(v) === norm(fag);
   const facts: [string, string | null | undefined][] = [
     ['KONTROLLOBJEKT', clean(data.building?.name) || address],
+    ['LEIETAKER', data.tenant ? [data.tenant.name, data.tenant.area].filter(Boolean).join(', ') + (data.tenant.withCommon ? ' (med fellesareal)' : '') : null],
     ['TYPE KONTROLL', sameAsFag(k.title) ? null : k.title],
     ['ADRESSE', clean(data.building?.name) ? address : null],
     ['KUNDE', data.customer?.name],
     ['ANLEGG', sameAsFag(data.installation.name) ? null : data.installation.name],
     ['KONTROLLDATO', reportDate(data)],
     ['RAPPORTNUMMER', reportNo(data)],
-    ['SAKSNUMMER', k.caseNumber],
+    ['PROSJEKTNUMMER', k.projectNumber],
     ['KONTROLLØR', personText(k.performedBy)],
   ];
   return (
@@ -226,7 +227,7 @@ function CoverPage({ data }: { data: ReportData }) {
         <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 160, height: 160, right: -8, top: -12 }}>
           <Path d={Q_MARK_PATH} fill="#3C3E53" />
         </Svg>
-        <Text style={s.coverKicker}>KONTROLLRAPPORT{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
+        <Text style={s.coverKicker}>KONTROLLRAPPORT{data.tenant ? ' · LEIETAKER' : ''}{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
         <Text style={s.coverTitle}>{fag}</Text>
       </View>
       <View style={s.coverFacts}>
@@ -321,7 +322,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
       <Text style={s.h1}>Sammendrag</Text>
       <View style={s.card} wrap={false}>
         {/* Når alle punkter er besvart, trengs ikke linjen («Gjennomført») */}
-        {(allItems.length === 0 || tally.none > 0) && <StatusLine label="DENNE KONTROLLEN" title={ctrl[0]} text={[ctrl[1], ctrlParts].filter(Boolean).join(' ')} color={ctrl[2]} />}
+        {(!data.tenant || allItems.length > 0) && (allItems.length === 0 || tally.none > 0) && <StatusLine label="DENNE KONTROLLEN" title={ctrl[0]} text={[ctrl[1], ctrlParts].filter(Boolean).join(' ')} color={ctrl[2]} />}
         <StatusLine label="ÅPNE AVVIK" title={devTitle} text={devText} color={devColor} />
         {data.carryover && data.carryover.total > 0 && (() => {
           const co = data.carryover;
@@ -374,7 +375,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
           ['Bygg', b?.name], ['Adresse', [b?.address, b?.postal].filter(Boolean).join(', ')], ['Gnr./bnr.', b?.gnrBnr],
         ]} />
         <InfoCard style={{ flex: 1 }} title="Kontrollgrunnlag" rows={[
-          ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)], ['Saksnr.', k.caseNumber],
+          ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)], ['Prosjektnr.', k.projectNumber],
           ['Forskrift/norm', k.regulationLevel], ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
           ['Kontrollør', personText(k.performedBy)], ['Kontakt', [k.performedBy?.phone, k.performedBy?.email].filter(Boolean).join(' · ')],
           ['Observatør', k.observer?.name],
@@ -677,6 +678,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 10.5, fontWeight: 'bold' }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
           {dev.location && <Text style={{ color: C.dim }}>Plassering: {dev.location}</Text>}
+          {dev.tenantText && <Text style={{ color: C.dim }}>Leietaker: {dev.tenantText}</Text>}
           {finding && <View style={{ marginTop: 3 }}><Lines text={finding} /></View>}
           {dev.formRow && dev.formRow.values.length > 0 && (
             <Text style={[s.small, { marginTop: 2 }]}>{dev.formRow.formTitle}: {dev.formRow.values.map(([k, v]) => `${k}: ${v}`).join(' · ')}</Text>

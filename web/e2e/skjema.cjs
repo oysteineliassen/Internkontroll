@@ -40,11 +40,11 @@ async function norikPdf() {
 }
 const c = (o) => ({ org_id: ORG, created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-20T10:00:00Z', client_updated_at: '2026-11-20T10:00:00Z', updated_by: ME, deleted_at: null, ...o });
 const cust = c({ id: 'c1', name: 'Storgata Borettslag', org_no: '912345678', contact_name: 'Kari Nordmann', contact_phone: '99887766', contact_email: null, invoice_address: null, notes: null, external_ref: null });
-const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null });
+const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null, project_number: 'P-100', project_history: [] });
 const inst = c({ id: 'i1', building_id: 'b1', discipline: 'brannalarm', name: 'Brannalarm, AutroSafe', manufacturer: 'Autronica', model: 'AutroSafe 4', serial_no: null, location: 'Kjeller', installed_year: 2015, description: null, external_ref: null });
 const place = { ...inst, buildings: { id: 'b1', name: 'Blokk A', customer_id: 'c1', customers: { id: 'c1', name: 'Storgata Borettslag' } } };
 const devs = [
-  c({ id: 'd1', installation_id: 'i1', inspection_id: 'k1', inspection_result_id: 'r2', number: 12, title: 'Detektor feilet ved funksjonstest', description: 'Detektor 1.034 i trapp', action_text: 'Skifte detektor', location: 'Trapp A 2. etg', severity: 3, cost_estimate: 2500, responsible_profile_id: ME, responsible_text: null, due_date: '2026-11-15', status: 'apen', closed_at: null, closed_by: null }),
+  c({ id: 'd1', installation_id: 'i1', inspection_id: 'k1', inspection_result_id: 'r2', number: 12, title: 'Detektor feilet ved funksjonstest', description: 'Detektor 1.034 i trapp', action_text: 'Skifte detektor', location: 'Trapp A 2. etg', severity: 3, cost_estimate: 2500, responsible_profile_id: ME, responsible_text: null, due_date: '2026-11-15', status: 'apen', closed_at: null, closed_by: null, tenant_id: null, common_area: false }),
   c({ id: 'd2', installation_id: 'i1', inspection_id: null, inspection_result_id: null, number: 13, title: 'Orienteringsplan ikke oppdatert', description: null, action_text: null, location: null, severity: 1, cost_estimate: null, responsible_profile_id: null, responsible_text: 'Driftsleder', due_date: '2027-01-31', status: 'utbedret', closed_at: null, closed_by: null }),
 ];
 const tpl = c({ id: 't1', discipline: 'brannalarm', name: 'Periodisk kontroll – brannalarmanlegg', description: 'NS 3960', version: 3, is_active: true });
@@ -157,6 +157,7 @@ function data(table, params) {
         definition: { fields: [{ key: 'h1', label: 'Sentral', type: 'heading' }, { key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'sentraltype', label: 'Sentraltype', type: 'text' }, { key: 'programvareversjon', label: 'Programvareversjon', type: 'text' }, { key: 'konfig_lagret', label: 'Kopi av konfigurasjon tatt', type: 'yesno' }, { key: 'antall_sloyfer', label: 'Antall sløyfer', type: 'text' }, { key: 'antall_detektorer', label: 'Antall detektorer', type: 'text' }, { key: 'antall_manuelle', label: 'Antall manuelle meldere', type: 'text' }, { key: 'batterikapasitet', label: 'Batterikapasitet', type: 'text' }] }, data: { values: { fabrikat: 'Nortek', batterikapasitet: '12V/7,5Ah' } } }),
     ];
     case 'user_access': return [];
+    case 'tenants': return [c({ id: 'tn1', building_id: 'b1', name: 'Kiwi Storgata', area: '1. etg', contact_name: null, contact_email: null, contact_phone: null, note: null, active: true, previous_names: [{ name: 'Rimi Storgata', until: '2025-06-01T00:00:00Z' }], sort_order: 0 })];
     case 'luminaires': return [c({ id: 'l1', produsent: 'Eaton', modell: 'Mini', merke: null, variant: null, artnr: 'X1', beskrivelse: null, lystype: ['markeringslys'], batteri: {}, data: {}, active: true })];
     case 'inspection_measurements': return [c({ id: 'm1', inspection_id: 'k1', installation_id: 'i1', kind: 'isolasjon', label: 'Kurs 1', value: 500, unit: 'MΩ', values: null, sort_order: 1, result_id: null, notes: null, measured_at: '2026-11-10T10:00:00Z' })];
     case 'organizations': return [{ id: ORG, name: 'Testfirma Elektro AS', org_no: '912345678', address: null, phone: null, email: null, logo_path: null }];
@@ -199,14 +200,14 @@ const server = http.createServer((req, res) => {
     if (url.pathname.startsWith('/functions/v1/admin-users')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ link: 'https://mock.supabase.co/auth/v1/verify?token=abc&type=recovery', email: 'tom@firma.no' }) });
     if (url.pathname.startsWith('/rest/v1/') && (req.method() === 'POST' || req.method() === 'DELETE')) {
       const tbl = url.pathname.split('/')[3];
-      reqs.push(req.method() + ' ' + tbl + (tbl === 'rpc' ? '/' + url.pathname.split('/')[4] : '') + ' ' + (req.postData() || url.search).slice(0, 160));
+      reqs.push(req.method() + ' ' + tbl + (tbl === 'rpc' ? '/' + url.pathname.split('/')[4] : '') + ' ' + (req.postData() || url.search).slice(0, 600));
       let body = []; try { body = JSON.parse(req.postData() || '[]'); } catch {}
       const rows = (Array.isArray(body) ? body : [body]).map((r) => ({ id: 'new-' + Math.random().toString(36).slice(2, 8), number: 99, ...r }));
       const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
       return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(tbl === 'rpc' ? null : single ? rows[0] : rows) });
     }
     if (url.pathname.startsWith('/storage/v1/object/') && req.method() === 'POST') { reqs.push('UPLOAD ' + url.pathname.slice(0, 120)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"Key":"x"}' }); }
-    if (url.pathname.startsWith('/rest/v1/') && req.method() === 'PATCH') { reqs.push('PATCH ' + url.pathname.split('/')[3] + ' ' + (req.postData() || '').slice(0, 160));
+    if (url.pathname.startsWith('/rest/v1/') && req.method() === 'PATCH') { reqs.push('PATCH ' + url.pathname.split('/')[3] + ' ' + (req.postData() || '').slice(0, 600));
       const id = (url.searchParams.get('id') || '').replace('eq.', '');
       const rows = data(url.pathname.split('/')[3], new URLSearchParams()).filter((x) => x.id === id).map((x) => Object.assign(x, JSON.parse(req.postData())));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
@@ -234,7 +235,7 @@ const server = http.createServer((req, res) => {
   const dlg = () => page.locator('[role="dialog"]').last();
   const btn = (n) => () => page.getByRole('button', { name: n }).first().click();
   const notes = async () => (await page.locator('.mantine-Notification-root').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ');
-  const SAVE = /^(Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Legg til \d+.*)$/;
+  const SAVE = /^(Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
   async function fillRequired() {
     const inputs = dlg().locator('input[required], textarea[required]');
     for (let k = 0; k < await inputs.count(); k++) {
@@ -293,6 +294,11 @@ const server = http.createServer((req, res) => {
   await flow('ny_kontroll', '/kontroller', btn('Ny kontroll'), /POST inspections/);
   await flow('planlegging', '/kontroller/k1', btn('Planlegging'), /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await btn('Lagre')(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
+  await flow('nytt_prosjekt', '/bygg/b1', btn('Nytt prosjekt'), /PATCH buildings .*"project_history":\[\{"number":"P-100"/, { fill: async (d) => { await d.getByLabel('Prosjektnummer').fill('P-200'); } });
+  await flow('ny_leietaker', '/bygg/b1', btn('Ny leietaker'), /POST tenants .*"building_id":"b1"/);
+  await flow('nytt_navn_leietaker', '/bygg/b1', async () => { await page.getByRole('button', { name: 'Rediger Kiwi Storgata' }).click(); await page.waitForTimeout(400); await dlg().getByLabel('Navn').fill('Rema Storgata'); },
+    /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
+  await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
   await flow('registrer_utbedring', '/avvik/d1', btn('Registrer utbedring'), /POST deviation_actions/, { fill: async (d) => { const t = d.locator('textarea').first(); if (await t.count()) await t.fill('Byttet detektor'); } });
   await flow('lukk_avvik', '/avvik/d1', btn('Lukk avvik'), /PATCH deviations .*"closed_at"/);

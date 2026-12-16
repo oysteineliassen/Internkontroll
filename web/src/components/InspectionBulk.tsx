@@ -18,9 +18,9 @@ import { IntervalInput } from './IntervalInput';
 import { notifyError, notifyOk } from './Ui';
 
 /** Felt som kan endres på flere kontroller samtidig. Bare feltene som krysses av, endres. */
-type FieldKey = 'case_number' | 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
+type FieldKey = 'project_number' | 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
 const FIELDS: { key: FieldKey; label: string }[] = [
-  { key: 'case_number', label: 'Saksnr.' },
+  { key: 'project_number', label: 'Prosjektnr.' },
   { key: 'title', label: 'Tittel' },
   { key: 'planned', label: 'Kontrollmåned og år' },
   { key: 'planned_date', label: 'Kontrolldato' },
@@ -72,11 +72,8 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   }
 
   /** E-postutkast per bygg med PDF-ene vedlagt, tekst og mottakere (se lib/reportMail). */
-  const [askCase, setAskCase] = useState<InspectionWithPlace[] | null>(null);
-  /** Mangler noen av rapportene saksnr., spør først (felt per rapport eller ett for alle). */
-  async function sendMail(given?: InspectionWithPlace[]) {
-    const list = given ?? printable;
-    if (!given && list.some((k) => !k.case_number?.trim())) { setAskCase(list); return; }
+  async function sendMail() {
+    const list = printable;
     setPrinting({ done: 0, total: list.length });
     try {
       const [{ renderInspectionReport, uniqueName }, mail] = await Promise.all([import('../lib/report/generate'), import('../lib/reportMail')]);
@@ -108,7 +105,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
         const when = ordered.map((k) => k.completed_at ?? k.started_at ?? '').filter(Boolean).sort().pop();
         const m = mail.mailText({
           building: b?.name ?? 'bygget', customer: c?.name ?? '', year: when ? dayjs(when).year() : dayjs().year(),
-          caseNumbers: [...new Set(ordered.map((k) => k.case_number?.trim()).filter((x): x is string => !!x))],
+          projectNumbers: [...new Set(ordered.map((k) => (k.project_number ?? k.case_number)?.trim()).filter((x): x is string => !!x))],
           disciplines: ordered.map((k) => k.installations?.discipline ?? ''),
           titles: ordered.map((k) => k.title),
           intro: org.report_mail_intro, outro: org.report_mail_outro,
@@ -167,8 +164,6 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           {n > 0 && !allMarked && <Menu.Item onClick={() => setSelected([])}>Fjern alle valg</Menu.Item>}
         </Menu.Dropdown>
       </Menu>
-      {askCase && <CaseNumberModal list={askCase} onClose={() => setAskCase(null)}
-        onDone={(l) => { setAskCase(null); refresh(); void sendMail(l); }} />}
       <BulkEditModal opened={editing} list={selected} onClose={() => setEditing(false)} onDone={refresh} />
       <Modal opened={!!printing} onClose={() => undefined} withCloseButton={false} centered title="Lager PDF-rapporter">
         {printing && (
@@ -183,56 +178,13 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   );
 }
 
-function CaseNumberModal({ list, onClose, onDone }: { list: InspectionWithPlace[]; onClose: () => void; onDone: (l: InspectionWithPlace[]) => void }) {
-  const missing = list.filter((k) => !k.case_number?.trim());
-  const [all, setAll] = useState('');
-  const [v, setV] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  async function save(skip: boolean) {
-    setBusy(true);
-    try {
-      const out: InspectionWithPlace[] = [];
-      for (const k of list) {
-        const nr = (v[k.id] ?? '').trim();
-        if (!skip && !k.case_number?.trim() && nr) { await updateRow('inspections', k.id, { case_number: nr }); out.push({ ...k, case_number: nr }); }
-        else out.push(k);
-      }
-      onDone(out);
-    } catch (e) { notifyError(e); } finally { setBusy(false); }
-  }
-  return (
-    <Modal opened onClose={onClose} title="Saksnummer mangler" size="lg">
-      <Stack gap="sm">
-        <Text size="sm">{missing.length === 1 ? '1 rapport mangler' : `${missing.length} rapporter mangler`} saksnummer. Saksnummeret står i emnefeltet og gjør at kontrollene og avvikene kan søkes opp. Fyll inn per rapport, eller likt for alle.</Text>
-        {missing.length > 1 && (
-          <Group align="flex-end" gap="xs">
-            <TextInput label="Saksnr. for alle" placeholder="F.eks. 37293" value={all} onChange={(e) => setAll(e.currentTarget.value)} style={{ flex: 1 }} />
-            <Button variant="default" disabled={!all.trim()} onClick={() => setV(Object.fromEntries(missing.map((k) => [k.id, all.trim()])))}>Bruk på alle</Button>
-          </Group>
-        )}
-        {missing.map((k) => (
-          <TextInput key={k.id} label={`${controlNumber(k)} ${placeLabel(k.installations)}`} placeholder="Saksnr."
-            value={v[k.id] ?? ''} onChange={(e) => { const t = e.currentTarget.value; setV((x) => ({ ...x, [k.id]: t })); }} />
-        ))}
-        <Group justify="space-between" mt="xs">
-          <Button variant="subtle" color="gray" disabled={busy} onClick={() => save(true)}>Send uten saksnr.</Button>
-          <Group gap="xs">
-            <Button variant="default" onClick={onClose}>Avbryt</Button>
-            <Button loading={busy} disabled={!missing.some((k) => (v[k.id] ?? '').trim())} onClick={() => save(false)}>Lagre og send</Button>
-          </Group>
-        </Group>
-      </Stack>
-    </Modal>
-  );
-}
-
 function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; list: InspectionWithPlace[]; onClose: () => void; onDone: () => void }) {
   const profiles = useProfiles();
   const now = dayjs();
   const [on, setOn] = useState<FieldKey[]>([]);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState({
-    title: '', case_number: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
+    title: '', project_number: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
     performed_by: null as string | null, responsible_id: null as string | null, observer_id: null as string | null,
     interval_months: null as number | null, hour_estimate: null as number | null,
   });
@@ -243,7 +195,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   async function save() {
     const patch: Record<string, unknown> = {};
     if (on.includes('title')) patch.title = v.title.trim() || null;
-    if (on.includes('case_number')) patch.case_number = v.case_number.trim() || null;
+    if (on.includes('project_number')) patch.project_number = v.project_number.trim() || null;
     if (on.includes('planned')) { patch.planned_year = v.planned_year; patch.planned_month = v.planned_month; }
     if (on.includes('planned_date')) {
       patch.planned_date = v.planned_date;
@@ -263,7 +215,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((s) => ({ ...s, [k]: val }));
   const input = (k: FieldKey) => {
     switch (k) {
-      case 'case_number': return <TextInput aria-label="Saksnr." placeholder="Vårt saksnr./ordrenr. – tom = fjern" value={v.case_number} onChange={(e) => set('case_number', e.currentTarget.value)} />;
+      case 'project_number': return <TextInput aria-label="Prosjektnr." placeholder="Prosjektnr. – tom = fjern" value={v.project_number} onChange={(e) => set('project_number', e.currentTarget.value)} />;
       case 'title': return <TextInput aria-label="Tittel" placeholder="Tom = malens navn" value={v.title} onChange={(e) => set('title', e.currentTarget.value)} />;
       case 'planned': return (
         <Group grow>

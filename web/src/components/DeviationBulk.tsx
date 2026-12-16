@@ -1,6 +1,6 @@
 import { Button, Group, Menu, Modal, Stack, Text, Textarea } from '@mantine/core';
 import {
-  IconCheck, IconChevronDown, IconCircleCheck, IconEdit, IconFileSpreadsheet, IconMail, IconPrinter, IconSquareCheck, IconTool, IconTrash,
+  IconCheck, IconChevronDown, IconCircleCheck, IconEdit, IconFileSpreadsheet, IconMail, IconPrinter, IconSquareCheck, IconTool, IconTrash, IconUsers,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -11,6 +11,8 @@ import { categoryInfo, devNumber, fmtDate, statusLabel } from '../lib/labels';
 import { placeLabel } from '../lib/queries';
 import type { DeviationWithPlace } from '../lib/types';
 import { FormModal } from './FormModal';
+import { TenantSelect } from './TenantSelect';
+import { tenantFields } from '../lib/tenants';
 import { confirmDelete, notifyError, notifyOk } from './Ui';
 
 const columns = (d: DeviationWithPlace) => [
@@ -61,7 +63,11 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
   const qc = useQueryClient();
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [tenanting, setTenanting] = useState(false);
   const n = selected.length;
+  // Leietaker kan bare settes når alle valgte avvik er på samme bygg
+  const bIds = [...new Set(selected.map((d) => d.installations?.buildings?.id ?? ''))];
+  const oneBuilding = bIds.length === 1 && bIds[0] ? bIds[0] : null;
   const open = selected.filter((d) => d.status === 'apen');
   const refresh = () => qc.invalidateQueries({ queryKey: ['deviations'] });
   const allMarked = all.length > 0 && n === all.length;
@@ -77,6 +83,8 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
           <Menu.Label>{n ? `${n} avvik valgt` : 'Trykk på avvik for å velge'}</Menu.Label>
           <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!open.length} onClick={() => setClosing(true)}>Lukk avvik{open.length ? ` (${open.length})` : ''}</Menu.Item>
           <Menu.Item leftSection={<IconEdit size={16} />} disabled={!n} onClick={() => (n === 1 ? onOpen(selected[0].id) : setEditing(true))}>{n > 1 ? 'Endre frist / ansvarlig' : 'Rediger'}</Menu.Item>
+          <Menu.Item leftSection={<IconUsers size={16} />} disabled={!oneBuilding} onClick={() => setTenanting(true)}
+            title={n && !oneBuilding ? 'Velg avvik fra ett bygg' : undefined}>Sett leietaker{n && !oneBuilding ? ' (ett bygg om gangen)' : ''}</Menu.Item>
           <Menu.Item leftSection={<IconTool size={16} />} disabled={!n} onClick={onOrder}>Lag ordre</Menu.Item>
           {isAdmin && <Menu.Item leftSection={<IconTrash size={16} />} color="red" disabled={!n}
             onClick={() => confirmDelete(n === 1 ? 'avviket' : `${n} avvik`, async () => { for (const d of selected) await softDelete('deviations', d.id); setSelected([]); refresh(); notifyOk('Slettet'); })}>Slett</Menu.Item>}
@@ -99,6 +107,11 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
         refresh();
         notifyOk(`${open.length} avvik lukket`);
       }} />
+      {tenanting && oneBuilding && <SetTenantModal buildingId={oneBuilding} count={n} onClose={() => setTenanting(false)} onSubmit={async (v) => {
+        for (const d of selected) await updateRow('deviations', d.id, tenantFields(v));
+        refresh();
+        notifyOk(`Leietaker satt på ${n} avvik`);
+      }} />}
       <FormModal opened={editing} onClose={() => setEditing(false)} title={`Endre ${n} avvik`} submitLabel="Lagre"
         fields={[
           { key: 'due_date', label: 'Ny frist', type: 'date', description: 'Tomt = uendret' },
@@ -113,6 +126,26 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
           notifyOk(`${n} avvik endret`);
         }} />
     </>
+  );
+}
+
+function SetTenantModal({ buildingId, count, onClose, onSubmit }: { buildingId: string; count: number; onClose: () => void; onSubmit: (v: string | null) => Promise<void> }) {
+  const [v, setV] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal opened onClose={onClose} title={`Sett leietaker på ${count} avvik`}>
+      <Stack>
+        <TenantSelect buildingId={buildingId} value={v} onChange={setV} />
+        <Text size="xs" c="dimmed">Tomt = ikke angitt.</Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Avbryt</Button>
+          <Button loading={busy} onClick={async () => {
+            setBusy(true);
+            try { await onSubmit(v); onClose(); } catch (e) { notifyError(e); } finally { setBusy(false); }
+          }}>Lagre</Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 

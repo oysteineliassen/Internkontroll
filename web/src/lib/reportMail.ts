@@ -44,13 +44,15 @@ export function recipients(b: Pick<Building, 'report_email' | 'contact_email' | 
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 
 export function mailText(o: {
-  building: string; customer: string; caseNumbers: string[]; year: number; disciplines: string[];
+  building: string; customer: string; projectNumbers?: string[]; year: number; disciplines: string[];
   /** Kontrolltitler i samme rekkefølge. Brukes når flere rapporter har samme fag, så linjene blir forskjellige. */
   titles?: (string | null | undefined)[];
   intro?: string | null; outro?: string | null;
 }) {
-  const vars = { bygg: o.building, kunde: o.customer, saksnr: o.caseNumbers.join(', ') };
-  const subject = `${o.caseNumbers.length ? `${o.caseNumbers.join(', ')} - ` : ''}Rapport internkontroll, ${o.building} - ${o.year}`;
+  const nr = (o.projectNumbers ?? []).join(', ');
+  const vars = { bygg: o.building, kunde: o.customer, prosjektnr: nr, saksnr: nr };
+  // Prosjektnummeret står i rapporten, ikke i emnet (avklart 15.12.2026)
+  const subject = `Rapport internkontroll, ${o.building} - ${o.year}`;
   const intro = fill(o.intro?.trim() || DEFAULT_INTRO, vars);
   const outro = fill(o.outro?.trim() || DEFAULT_OUTRO, vars);
   const count = (d: string) => o.disciplines.filter((x) => x === d).length;

@@ -29,6 +29,9 @@ import { CreateOrderModal, useOrders } from './Orders';
 import { useInspections } from './Inspections';
 import { orderNumber } from '../lib/labels';
 
+import { useTenants } from '../components/BuildingTenants';
+import { COMMON, COMMON_LABEL, deviationTenantText } from '../lib/tenants';
+
 export const DEVIATION_SELECT = `*, installations(${PLACE_SELECT})`;
 
 export function useDeviations() {
@@ -53,12 +56,12 @@ export function DeviationsPage() {
   // Fra Kontroller-lista: bare avvikene fra én kontroll (?kontroll=<id>&kt=<navn>)
   const inspectionId = params.get('kontroll');
   const clearInspection = () => { const n = new URLSearchParams(params); n.delete('kontroll'); n.delete('kt'); setParams(n, { replace: true }); };
-  // Fra søket: alle avvik fra kontrollene med et saksnummer (?saksnr=37293)
+  // Fra søket: alle avvik fra kontrollene med et prosjektnummer (?saksnr=37293)
   const caseNo = params.get('saksnr')?.trim() || null;
   const clearCase = () => { const n = new URLSearchParams(params); n.delete('saksnr'); setParams(n, { replace: true }); };
   const inspections = useInspections();
   const caseIds = useMemo(() => (caseNo ? new Set((inspections.data ?? [])
-    .filter((k) => (k.case_number ?? '').trim().toLowerCase() === caseNo.toLowerCase()).map((k) => k.id)) : null), [caseNo, inspections.data]);
+    .filter((k) => (k.project_number ?? k.case_number ?? '').trim().toLowerCase() === caseNo.toLowerCase()).map((k) => k.id)) : null), [caseNo, inspections.data]);
   const saved = fromUrl ? null : loadFilters();
   const [search, setSearch] = useState('');
   const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? saved?.statuses ?? DEFAULT_STATUSES);
@@ -69,6 +72,14 @@ export function DeviationsPage() {
   const [noOrder, setNoOrder] = useState(saved?.noOrder ?? false);
   const [sort, setSort] = useState<string>(saved?.sort ?? 'severity');
   const [more, setMore] = useState(false);
+  // Leietaker: id, COMMON (fellesareal) eller 'ingen' (ikke angitt)
+  const [tenant, setTenant] = useState<string | null>(params.get('leietaker'));
+  const tenants = useTenants(null);
+  const tenantOpts = useMemo(() => {
+    const bName = new Map((data ?? []).map((d) => [d.installations?.buildings?.id ?? '', d.installations?.buildings?.name ?? '']));
+    return [{ value: COMMON, label: COMMON_LABEL }, { value: 'ingen', label: 'Leietaker ikke angitt' },
+      ...(tenants.data ?? []).map((t) => ({ value: t.id, label: bName.get(t.building_id) ? `${t.name} – ${bName.get(t.building_id)}` : t.name }))];
+  }, [tenants.data, data]);
   const { userId } = useMe();
   const myBuildings = useMyBuildingIds(userId);
   useEffect(() => { saveFilters({ statuses, category, discipline, overdueOnly, mine, noOrder, sort }); }, [statuses, category, discipline, overdueOnly, mine, noOrder, sort]);
@@ -87,7 +98,8 @@ export function DeviationsPage() {
       (!overdueOnly || isOverdue(d)) &&
       (!mine || d.created_by === userId || d.responsible_profile_id === userId || myBuildings.has(d.installations?.buildings?.id ?? '')) &&
       (!noOrder || !d.work_order_id) &&
-      (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text]
+      (!tenant || (tenant === COMMON ? !!d.common_area : tenant === 'ingen' ? !d.common_area && !d.tenant_id : d.tenant_id === tenant)) &&
+      (!s || [d.title, d.description, d.location, placeLabel(d.installations), devNumber(d), d.responsible_text, deviationTenantText(d, tenants.data)]
         .filter(Boolean).some((x) => x!.toLowerCase().includes(s))),
     );
     const by: Record<string, (a: DeviationWithPlace, b: DeviationWithPlace) => number> = {
@@ -97,7 +109,7 @@ export function DeviationsPage() {
       place: (a, b) => placeLabel(a.installations).localeCompare(placeLabel(b.installations), 'nb'),
     };
     return [...list].sort(by[sort]);
-  }, [data, inspectionId, caseIds, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId, myBuildings]);
+  }, [data, inspectionId, caseIds, scope, search, statuses, category, discipline, overdueOnly, mine, noOrder, sort, userId, myBuildings, tenant, tenants.data]);
 
   // Avviket åpnes i popup over lista (?vis=<id>); nettleserens tilbakeknapp lukker den
   const openId = params.get('vis');
@@ -136,6 +148,7 @@ export function DeviationsPage() {
           <MultiSelect aria-label="Status" placeholder={statuses.length ? undefined : 'Alle statuser'} data={STATUSES} value={statuses} onChange={setStatuses} w={250} clearable />
           <MultiSelect aria-label="Kategori" placeholder={category.length ? undefined : 'Alle kategorier'} data={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))} value={category} onChange={setCategory} clearable w={230} />
           <Select aria-label="Fag" placeholder="Alle fag" data={DISCIPLINES} value={discipline} onChange={setDiscipline} clearable w={170} />
+          {!tenants.isError && <Select aria-label="Leietaker" placeholder="Alle leietakere" data={tenantOpts} value={tenant} onChange={setTenant} clearable searchable w={240} />}
           <Select aria-label="Sorter" value={sort} onChange={(v) => setSort(v ?? 'severity')} w={170} allowDeselect={false}
             data={[{ value: 'severity', label: 'Sorter: kategori' }, { value: 'due', label: 'Sorter: frist' }, { value: 'number', label: 'Sorter: nummer' }, { value: 'place', label: 'Sorter: kunde/sted' }]} />
         </Group>
@@ -143,7 +156,7 @@ export function DeviationsPage() {
       {(() => {
         const active: [string, () => void][] = [
           ...(inspectionId ? [[`Kontroll: ${params.get('kt') || 'valgt kontroll'}`, clearInspection] as [string, () => void]] : []),
-          ...(caseNo ? [[`Saksnr. ${caseNo}`, clearCase] as [string, () => void]] : []),
+          ...(caseNo ? [[`Prosjektnr. ${caseNo}`, clearCase] as [string, () => void]] : []),
           ...(statuses.length && !same(statuses, DEFAULT_STATUSES) ? [[`Status: ${statuses.map(statusLabel).join(', ')}`, () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
           ...(statuses.length === 0 ? [['Alle statuser', () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
           ...(category.length ? [[`Kategori: ${category.map((c) => CATEGORIES.find((x) => x.value === c)?.label ?? c).join(', ')}`, () => setCategory([])] as [string, () => void]] : []),
@@ -151,6 +164,7 @@ export function DeviationsPage() {
           ...(overdueOnly ? [['Passert frist', () => setOverdueOnly(false)] as [string, () => void]] : []),
           ...(mine ? [['Mine', () => setMine(false)] as [string, () => void]] : []),
           ...(noOrder ? [['Uten ordre', () => setNoOrder(false)] as [string, () => void]] : []),
+          ...(tenant ? [[`Leietaker: ${tenantOpts.find((o) => o.value === tenant)?.label ?? '–'}`, () => setTenant(null)] as [string, () => void]] : []),
           ...(search.trim() ? [[`Søk: «${search.trim()}»`, () => setSearch('')] as [string, () => void]] : []),
         ];
         if (!active.length) return <Text size="xs" c="dimmed" mb="md">Viser åpne avvik</Text>;
@@ -160,7 +174,7 @@ export function DeviationsPage() {
               <Badge key={label} variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}
                 rightSection={<CloseButton size="xs" aria-label={`Fjern ${label}`} onClick={clear} />}>{label}</Badge>
             ))}
-            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setSearch(''); if (inspectionId) clearInspection(); if (caseNo) clearCase(); }}>Nullstill</Button>
+            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setTenant(null); setSearch(''); if (inspectionId) clearInspection(); if (caseNo) clearCase(); }}>Nullstill</Button>
           </Group>
         );
       })()}
@@ -189,7 +203,8 @@ export function DeviationsPage() {
                         onChange={(e) => { const on = e.currentTarget.checked; setSelected((s) => on ? [...s, d.id] : s.filter((x) => x !== d.id)); }} />
                     </Table.Td>
                     <Table.Td>{devNumber(d)}</Table.Td>
-                    <Table.Td style={{ maxWidth: 380 }}><TitleWithPlace title={d.title} place={d.installations} /></Table.Td>
+                    <Table.Td style={{ maxWidth: 380 }}><TitleWithPlace title={d.title} place={d.installations} />
+                      {(d.tenant_id || d.common_area) && <Text size="xs" c="dimmed">{deviationTenantText(d, tenants.data)}</Text>}</Table.Td>
                     <Table.Td>{d.installations ? disciplineLabel(d.installations.discipline) : '–'}</Table.Td>
                     <Table.Td><SeverityBadge d={d} /></Table.Td>
                     <Table.Td><StatusBadge status={d.status} /></Table.Td>

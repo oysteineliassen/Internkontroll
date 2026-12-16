@@ -42,6 +42,7 @@ const T = {
   inspection_measurements: [], inspection_forms: [], work_orders: [c({ id: 'o1', number: 7, title: 'Utbedring Lagerbygget', assignee_id: ME, status: 'apen', building_id: 'b2', due_date: '2026-12-15' })],
   deviations: [c({ id: 'd1', installation_id: 'i2', inspection_id: 'k1', inspection_result_id: 'r4', number: 21, title: 'Detektor skadet', kind: 'avvik', severity: 3, status: 'apen', work_order_id: 'o1' })],
   deviation_actions: [], asset_items: [],
+  tenants: [c({ id: 'tn1', building_id: 'b2', name: 'Kiosken', area: '1. etg', active: true, previous_names: [], sort_order: 0 })],
   attachments: [c({ id: 'a1', building_id: 'b2', kind: 'forside', storage_path: `${ORG}/buildings/b2/a1.jpg`, mime_type: 'image/jpeg' })],
 };
 T.inspection_results.push(
@@ -181,6 +182,18 @@ const server = http.createServer((req, res) => {
     await wait(5000); const s = sent();
     if (!T.deviations.some((d) => d.title.startsWith('Manglende skilt') && d.location === 'Trapp B')) throw new Error('avviket kom ikke fram: ' + s.tables);
     if (s.files < 1) throw new Error('bildet ble ikke lastet opp');
+  });
+  await check('leietaker_i_appen', async () => {
+    await go('/m/avvik/d1');
+    await click(page.getByRole('textbox', { name: 'Leietaker' }), 'Leietaker');
+    await click(page.getByRole('option', { name: '+ Ny leietaker' }), 'Ny leietaker');
+    await dlg().getByLabel('Navn').fill('Bakeriet');
+    await click(dlg().getByRole('button', { name: 'Lagre' }), 'Lagre leietaker');
+    await wait(500); await click(btn(/^Lagre/).last(), 'Lagre avvik');
+    await wait(5000); sent();
+    const t = T.tenants.find((x) => x.name === 'Bakeriet');
+    if (!t || t.building_id !== 'b2') throw new Error('leietakeren kom ikke fram');
+    if (T.deviations.find((d) => d.id === 'd1').tenant_id !== t.id) throw new Error('avviket fikk ikke leietakeren');
   });
   await check('ny_maling', async () => {
     await go('/m/kontroll/k1'); await menu('Ny måling');

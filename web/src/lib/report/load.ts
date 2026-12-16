@@ -3,8 +3,9 @@ import { displayValue, fieldsOf, filledRows, isFormEmpty } from '../forms';
 import { PLACE_SELECT, q } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
-  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement,
+  Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement, Tenant,
 } from '../types';
+import { deviationTenantText } from '../tenants';
 import { buildCarryover, carriedFor, carryoverSummary, priorInspections } from '../carryover';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
@@ -47,6 +48,8 @@ export interface ReportSource {
   forms(inspectionId: string): Promise<InspectionForm[]>;
   formsByIds(ids: string[]): Promise<InspectionForm[]>;
   documents(inspectionId: string): Promise<Attachment[]>;
+  /** Leietakere på bygget (migrasjon 44, valgfri). */
+  tenants?(buildingId: string): Promise<Tenant[]>;
   /** Opplastede PDF-er som legges bakerst i rapporten (valgfri). */
   pdfAppendices?(inspectionId: string): Promise<{ name: string; bytes: ArrayBuffer }[]>;
   /** Bilde som data-URL, nedskalert til maxSide (null hvis det ikke finnes). */
@@ -77,6 +80,7 @@ export const onlineSource: ReportSource = {
     .eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)))[0] ?? null,
   forms: (id) => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order').order('created_at')),
   formsByIds: (ids) => (ids.length ? q<InspectionForm[]>(supabase.from('inspection_forms').select('*').in('id', ids)) : Promise.resolve([])),
+  tenants: (id) => q<Tenant[]>(supabase.from('tenants').select('*').eq('building_id', id)),
   documents: (id) => q<Attachment[]>(supabase.from('attachments').select('*').eq('inspection_id', id).eq('kind', 'dokument').is('deleted_at', null).order('created_at')),
   image: async (a, max) => {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrl(a.storage_path, 600);
@@ -167,6 +171,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     return { formTitle: f.title, values: fieldsOf(f.kind, f.definition).map((c): [string, string] => [c.label, displayValue(c, row.values[c.key])]).filter(([, v]) => v) };
   };
   const docs = await src.documents(inspectionId);
+  const tenants = await (src.tenants?.(inst.building_id) ?? Promise.resolve([] as Tenant[])).catch(() => [] as Tenant[]);
   const formAtt = await src.attachments('inspection_form_id', forms.map((f) => f.id));
   const formPhotos = await photosFor(formAtt);
   const rowPhotosOf = (formId: string) => {
@@ -184,6 +189,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     responsibleName: name(x.responsible_profile_id),
     fromCheckpoint: x.inspection_result_id ? resultText.get(x.inspection_result_id) ?? null : null,
     formRow: rowInfo(x),
+    tenantText: deviationTenantText(x, tenants),
     // Avviksbilder: bilder på avviket + bilder på sjekkpunktet avviket kom fra
     photos: [
       ...pick(devAtt, (a) => a.deviation_id === x.id),
@@ -221,7 +227,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
       serialNo: inst.serial_no, location: inst.location, installedYear: inst.installed_year, description: inst.description,
     },
     inspection: {
-      number: k.number, controlNumber: controlNumber(k), caseNumber: k.case_number?.trim() || null, title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
+      number: k.number, controlNumber: controlNumber(k), projectNumber: (k.project_number?.trim() || k.case_number?.trim()) || null, title: k.title ?? 'Kontroll', status: k.status, startedAt: k.started_at, completedAt: k.completed_at,
       plannedDate: k.planned_date, isSelfCheck: k.is_self_check, purpose: k.purpose, conclusion: k.conclusion,
       condition: k.condition, comment: k.summary, regulationLevel: k.regulation_level, declaration: k.declaration,
       intervalMonths: k.interval_months ?? null, nextPlanned: nextPlanned(k, allOnInst),
@@ -244,6 +250,37 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     })),
     documents: docs.map((a) => docPhotos.get(a.id)).filter((p): p is ReportPhoto => !!p),
     generatedAt: new Date().toISOString(),
+  };
+}
+
+export interface TenantReportOptions {
+  tenant: { id: string; name: string; area: string | null };
+  /** Ta med avvik i fellesareal. */
+  withCommon: boolean;
+  /** Ta med sjekklisten og målingene. */
+  withChecklist: boolean;
+  /** Ta med vedlegg og opplastede dokumenter. */
+  withForms: boolean;
+}
+
+/** Rapport for én leietaker: bare leietakerens avvik (eventuelt fellesareal); resten etter valg. */
+export function tenantView(data: ReportData, o: TenantReportOptions): ReportData {
+  const mine = (x: { tenant_id?: string | null; common_area?: boolean | null }) => x.tenant_id === o.tenant.id || (o.withCommon && !!x.common_area);
+  // Leietakerlinjen ved hvert avvik trengs ikke når hele rapporten gjelder én leietaker
+  const strip = <T extends { tenantText?: string | null; tenant_id?: string | null }>(x: T): T => (x.tenant_id === o.tenant.id ? { ...x, tenantText: null } : x);
+  const deviations = data.deviations.filter(mine).map(strip);
+  const nums = new Set(deviations.map((x) => x.number));
+  return {
+    ...data,
+    tenant: { name: o.tenant.name, area: o.tenant.area, withCommon: o.withCommon },
+    deviations,
+    previousOpen: data.previousOpen.filter(mine).map(strip),
+    recentlyClosed: (data.recentlyClosed ?? []).filter(mine).map(strip),
+    results: o.withChecklist ? data.results.map((r) => ({ ...r, deviationNumbers: r.deviationNumbers.filter((n) => nums.has(n)) })) : [],
+    measurements: o.withChecklist ? data.measurements : [],
+    carryover: o.withChecklist ? data.carryover : null,
+    forms: o.withForms ? data.forms : [],
+    documents: o.withForms ? data.documents : [],
   };
 }
 

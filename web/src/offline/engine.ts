@@ -275,10 +275,12 @@ export class SyncEngine {
           }
         }
         ok.add(spec.name);
+        if (spec.optional) await this.db.setMeta(`has:${spec.name}`, true);
       } catch (e) {
         if (!(e instanceof RejectedError)) throw e;
         // Valgfrie tabeller (f.eks. armaturregisteret før migrasjonen er kjørt) skal ikke gi synkfeil
         if (!spec.optional) r.tableErrors.push({ table: spec.name, message: e.message || 'Henting feilet' });
+        else await this.db.setMeta(`has:${spec.name}`, false);
       }
     }
     // Sikring: serveren svarer plutselig med ingen kontroller mens telefonen har aktive kontroller

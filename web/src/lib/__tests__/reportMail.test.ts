@@ -17,12 +17,12 @@ describe('send rapport', () => {
     expect(emails('a@b.no; A@b.no, ikke-epost')).toEqual(['a@b.no']);
   });
   it('emne og tekst', () => {
-    const m = mailText({ building: 'Skibåsen 36', customer: 'X', caseNumbers: ['37293'], year: 2026, disciplines: ['brannalarm', 'nodlys'] });
-    expect(m.subject).toBe('37293 - Rapport internkontroll, Skibåsen 36 - 2026');
+    const m = mailText({ building: 'Skibåsen 36', customer: 'X', projectNumbers: ['37293'], year: 2026, disciplines: ['brannalarm', 'nodlys'] });
+    expect(m.subject).toBe('Rapport internkontroll, Skibåsen 36 - 2026');
     expect(m.text).toContain('Vi har nå utført internkontroller på Skibåsen 36.');
     expect(m.text).toContain('• Rapport fra årskontroll nødlys');
     expect(m.text).not.toContain('hilsen');
-    const d = mailText({ building: 'B', customer: 'X', caseNumbers: [], year: 2026, disciplines: ['brannalarm', 'brannalarm', 'nodlys'], titles: ['Bygg A', 'Bygg B', 'Nødlys'] });
+    const d = mailText({ building: 'B', customer: 'X', year: 2026, disciplines: ['brannalarm', 'brannalarm', 'nodlys'], titles: ['Bygg A', 'Bygg B', 'Nødlys'] });
     expect(d.text).toContain('• Rapport fra årskontroll brannalarm – Bygg A\n• Rapport fra årskontroll brannalarm – Bygg B\n• Rapport fra årskontroll nødlys\n');
   });
   it('eml med vedlegg', async () => {

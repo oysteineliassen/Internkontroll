@@ -33,16 +33,17 @@ export function QuickSearch() {
   const profiles = useProfiles();
 
   const actions: SpotlightActionGroupData[] = useMemo(() => {
-    // Saksnummer (internt ordrenr.) → kontrollene med nummeret og avvikene fra dem
-    const caseOf = new Map((inspections.data ?? []).filter((k) => k.case_number?.trim()).map((k) => [k.id, k.case_number!.trim()]));
+    // Prosjektnummer (eldre: saksnr.) → kontrollene med nummeret og avvikene fra dem
+    const pnr = (k: { project_number?: string | null; case_number?: string | null }) => (k.project_number ?? k.case_number ?? '').trim();
+    const caseOf = new Map((inspections.data ?? []).filter((k) => pnr(k)).map((k) => [k.id, pnr(k)]));
     const cases = new Map<string, { k: number; d: number }>();
     for (const c of caseOf.values()) cases.set(c, { k: (cases.get(c)?.k ?? 0) + 1, d: 0 });
     for (const d of deviations.data ?? []) { const c = d.inspection_id && caseOf.get(d.inspection_id); if (c) cases.get(c)!.d++; }
-    const caseTxt = (id: string | null | undefined) => (id && caseOf.get(id) ? `Saksnr. ${caseOf.get(id)}` : '');
+    const caseTxt = (id: string | null | undefined) => (id && caseOf.get(id) ? `Prosjektnr. ${caseOf.get(id)}` : '');
     return [
-    { group: 'Saksnummer', actions: [...cases.entries()].map(([c, n]) => ({ id: `sak-${c}`, label: `Saksnr. ${c}`, description: `${n.k} ${n.k === 1 ? 'kontroll' : 'kontroller'} · ${n.d} avvik – vis avvikene`, onClick: () => nav(`/avvik?saksnr=${encodeURIComponent(c)}`), leftSection: <IconClipboardCheck size={18} /> })) },
+    { group: 'Prosjektnummer', actions: [...cases.entries()].map(([c, n]) => ({ id: `sak-${c}`, label: `Prosjektnr. ${c}`, description: `${n.k} ${n.k === 1 ? 'kontroll' : 'kontroller'} · ${n.d} avvik – vis avvikene`, onClick: () => nav(`/avvik?saksnr=${encodeURIComponent(c)}`), leftSection: <IconClipboardCheck size={18} /> })) },
     { group: 'Kunder', actions: (customers.data ?? []).map((c) => ({ id: `c-${c.id}`, label: c.name, description: [c.org_no, c.contact_name].filter(Boolean).join(' · '), onClick: () => nav(`/kunder/${c.id}`), leftSection: <IconBuildingFactory2 size={18} /> })) },
-    { group: 'Bygg', actions: (buildings.data ?? []).map((b) => ({ id: `b-${b.id}`, label: b.name, description: [b.address, b.city].filter(Boolean).join(', '), onClick: () => nav(`/bygg/${b.id}`), leftSection: <IconBuilding size={18} /> })) },
+    { group: 'Bygg', actions: (buildings.data ?? []).map((b) => ({ id: `b-${b.id}`, label: b.name, description: [[b.address, b.city].filter(Boolean).join(', '), b.project_number && `Prosjektnr. ${b.project_number}`].filter(Boolean).join(' · '), onClick: () => nav(`/bygg/${b.id}`), leftSection: <IconBuilding size={18} /> })) },
     { group: 'Anlegg', actions: (installations.data ?? []).map((i) => ({ id: `i-${i.id}`, label: i.name, description: [disciplineLabel(i.discipline), placeLabel(i), i.serial_no && `Serienr. ${i.serial_no}`, [i.manufacturer, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), onClick: () => nav(`/anlegg/${i.id}`), leftSection: <IconBuilding size={18} /> })) },
     { group: 'Avvik', actions: (deviations.data ?? []).map((d) => ({ id: `d-${d.id}`, label: `${devNumber(d)} ${d.title}`, description: [placeLabel(d.installations), caseTxt(d.inspection_id)].filter(Boolean).join(' · '), onClick: () => nav(`/avvik/${d.id}`), leftSection: <IconAlertTriangle size={18} /> })) },
     { group: 'Kontroller', actions: (inspections.data ?? []).map((k) => ({ id: `k-${k.id}`, label: `${controlNumber(k)} ${k.title ?? 'Kontroll'}`, description: [`Id ${k.number ?? 'ny'}`, placeLabel(k.installations), caseTxt(k.id)].filter(Boolean).join(' · '), onClick: () => nav(`/kontroller/${k.id}`), leftSection: <IconClipboardCheck size={18} /> })) },

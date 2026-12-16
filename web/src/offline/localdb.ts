@@ -43,6 +43,8 @@ export const SYNC_TABLES: SyncTableSpec[] = [
   { name: 'customers', push: true },
   { name: 'buildings', push: true },
   { name: 'installations', push: true },
+  // Leietakere (migrasjon 44): hele firmaet som bygg; kan legges til og endres i appen. Valgfri før migrasjonen er kjørt.
+  { name: 'tenants', push: true, optional: true },
   { name: 'checklist_templates', push: true },
   { name: 'checklist_items', push: true },
   // Sjekkpunktbanken: tekniker kan bare sende egne forslag (styres av databasen)
@@ -86,6 +88,7 @@ export class LocalDb extends Dexie {
       customers: 'id, _dirty',
       buildings: 'id, _dirty, customer_id',
       installations: 'id, _dirty, building_id',
+      tenants: 'id, _dirty, building_id',
       checklist_templates: 'id, _dirty, discipline',
       checklist_items: 'id, _dirty, template_id',
       checkpoint_bank: 'id, _dirty, fag',
@@ -106,9 +109,10 @@ export class LocalDb extends Dexie {
       conflicts: '++id, at',
       runs: '++id, startedAt',
     };
-    const { luminaires: _l, ...v3 } = idx; void _l;
+    const { luminaires: _l, tenants: _t, ...v3 } = idx; void _l; void _t;
     this.version(3).stores(v3); // 2: sjekkpunktbank, 3: vedlegg (PDF) på kontroll – indeks attachments.inspection_id
-    this.version(4).stores(idx); // 4: armaturregister (nødlys)
+    this.version(4).stores({ ...v3, luminaires: idx.luminaires }); // 4: armaturregister (nødlys)
+    this.version(5).stores(idx); // 5: leietakere
   }
 
   t(name: string): Table<Row, string> {

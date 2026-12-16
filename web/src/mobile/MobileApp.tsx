@@ -1,3 +1,4 @@
+import { TenantsPage } from './Tenants';
 import { startAutoPush } from '../offline/sync';
 import { Alert, Button, Center, Group, Loader, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { QMark } from '../components/QMark';
@@ -68,6 +69,7 @@ export function MobileApp() {
         <Route path="/m/kunde/:id" element={<CustomerPage />} />
         <Route path="/m/bygg/:id" element={<BuildingPage />} />
         <Route path="/m/anlegg/:id" element={<InstallationPage />} />
+        <Route path="/m/leietakere/:buildingId" element={<TenantsPage />} />
         <Route path="/m/synk" element={<SyncPage />} />
         <Route path="/m/konflikter" element={<ConflictsPage />} />
         <Route path="*" element={<Navigate to="/m" replace />} />

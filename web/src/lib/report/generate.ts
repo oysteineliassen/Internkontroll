@@ -1,18 +1,18 @@
 import { disciplineLabel } from '../labels';
-import { loadPdfAppendices, loadReportData, type ReportSource } from './load';
+import { loadPdfAppendices, loadReportData, tenantView, type ReportSource, type TenantReportOptions } from './load';
 
 /** Lager PDF i nettleseren og laster den ned. Biblioteket lastes først ved bruk (holder resten av siden rask). */
 /**
  * [source]: nettsiden henter fra Supabase; mobilappen fra telefonens lokale database (virker uten nett).
  * Opplastede PDF-er flettes inn bakerst (i appen fra telefonen, eller fra Supabase hvis filen ikke ligger lokalt).
  */
-export async function renderInspectionReport(inspectionId: string, source?: ReportSource): Promise<{ blob: Blob; filename: string }> {
+export async function renderInspectionReport(inspectionId: string, source?: ReportSource, tenant?: TenantReportOptions): Promise<{ blob: Blob; filename: string }> {
   const [{ pdf }, { ReportDocument, registerReportFonts }, regular, bold, data] = await Promise.all([
     import('@react-pdf/renderer'),
     import('./ReportDocument'),
     import('dejavu-fonts-ttf/ttf/DejaVuSans.ttf?url'),
     import('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf?url'),
-    loadReportData(inspectionId, source),
+    loadReportData(inspectionId, source).then((d) => (tenant ? tenantView(d, tenant) : d)),
   ]);
   registerReportFonts(regular.default, bold.default);
   const { createElement } = await import('react');
@@ -20,7 +20,7 @@ export async function renderInspectionReport(inspectionId: string, source?: Repo
   let blob = await pdf(doc).toBlob();
 
   // Opplastede PDF-er («Last opp fil») legges bakerst i rapporten
-  const appendices = source ? ((await source.pdfAppendices?.(inspectionId)) ?? []) : await loadPdfAppendices(inspectionId);
+  const appendices = tenant && !tenant.withForms ? [] : source ? ((await source.pdfAppendices?.(inspectionId)) ?? []) : await loadPdfAppendices(inspectionId);
   if (appendices.length) {
     const { PDFDocument } = await import('pdf-lib');
     const merged = await PDFDocument.load(await blob.arrayBuffer());
@@ -38,7 +38,8 @@ export async function renderInspectionReport(inspectionId: string, source?: Repo
     blob = new Blob([bytes], { type: 'application/pdf' });
   }
 
-  return { blob, filename: reportFilename(data.inspection.controlNumber, data.building?.name, data.installation.discipline) };
+  const filename = reportFilename(data.inspection.controlNumber, data.building?.name, data.installation.discipline);
+  return { blob, filename: tenant ? filename.replace(/\.pdf$/, ` - ${tenant.tenant.name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`) : filename };
 }
 
 /**
@@ -71,8 +72,8 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export async function downloadInspectionReport(inspectionId: string, source?: ReportSource): Promise<void> {
-  const { blob, filename } = await renderInspectionReport(inspectionId, source);
+export async function downloadInspectionReport(inspectionId: string, source?: ReportSource, tenant?: TenantReportOptions): Promise<void> {
+  const { blob, filename } = await renderInspectionReport(inspectionId, source, tenant);
   saveBlob(blob, filename);
 }
 

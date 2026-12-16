@@ -1014,3 +1014,36 @@ select pg_temp.assert((select count(*) from public.checklist_items i join public
   where t.name = 'Termografering – elektrisk anlegg' and t.org_id = '00000000-0000-4000-8000-000000000001' and i.deleted_at is null and i.bank_item_id is not null) = 22
   and (select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
   where t.name = 'Termografering – elektrisk anlegg' and i.deleted_at is null and i.bank_item_id is null) = 0, '41: termografimalen har 22 bankpunkter');
+
+-- ---------------------------------------------------------------- migrasjon 44: prosjektnummer og leietakere
+update public.buildings set project_number = 'P-1001' where id = 'aaaaaaaa-0000-4000-8000-00000000b001';
+insert into public.inspections (id, org_id, installation_id, status, planned_year, planned_month)
+  values ('aaaaaaaa-0000-4000-8000-0000000044a1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'planlagt', 2027, 1);
+select pg_temp.assert((select project_number from public.inspections where id = 'aaaaaaaa-0000-4000-8000-0000000044a1') = 'P-1001', '44: kontroll får byggets prosjektnummer');
+update public.buildings set project_number = 'P-2002' where id = 'aaaaaaaa-0000-4000-8000-00000000b001';
+select pg_temp.assert((select project_number from public.inspections where id = 'aaaaaaaa-0000-4000-8000-0000000044a1') = 'P-1001', '44: eldre kontroll beholder gammelt nummer');
+insert into public.inspections (id, org_id, installation_id, status, planned_year, planned_month, project_number)
+  values ('aaaaaaaa-0000-4000-8000-0000000044a2', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000a001', 'planlagt', 2027, 2, 'EGET');
+select pg_temp.assert((select project_number from public.inspections where id = 'aaaaaaaa-0000-4000-8000-0000000044a2') = 'EGET', '44: satt nummer overskrives ikke');
+set role authenticated;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000e2');
+do $$ begin
+  insert into public.tenants (org_id, building_id, name)
+    values ('aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'Utenfor tilgang');
+  raise exception 'TEST FEILET: begrenset tekniker la til leietaker utenfor tilgangen';
+exception when insufficient_privilege then raise notice 'ok: 44 begrenset tilgang gjelder leietakere';
+end $$;
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+insert into public.tenants (id, org_id, building_id, name)
+  values ('aaaaaaaa-0000-4000-8000-0000000044f1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'Butikk AS');
+update public.tenants set name = 'Ny Butikk AS', previous_names = '[{"name":"Butikk AS","until":"2027-01-01"}]' where id = 'aaaaaaaa-0000-4000-8000-0000000044f1';
+select pg_temp.assert((select previous_names->0->>'name' from public.tenants where id = 'aaaaaaaa-0000-4000-8000-0000000044f1') = 'Butikk AS', '44: tekniker legger til og endrer leietaker');
+do $$ begin
+  update public.tenants set deleted_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000044f1';
+  raise exception 'TEST FEILET: tekniker slettet leietaker';
+exception when insufficient_privilege then raise notice 'ok: 44 tekniker kan ikke slette leietaker';
+end $$;
+select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
+select pg_temp.assert((select count(*) from public.tenants where id = 'aaaaaaaa-0000-4000-8000-0000000044f1') = 0, '44: annen org ser ikke leietakeren');
+select pg_temp.login(null);
+reset role;

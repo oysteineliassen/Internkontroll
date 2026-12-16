@@ -9,6 +9,8 @@ export interface ReportDeviation extends Deviation {
   fromCheckpoint: string | null;
   /** Avvik fra en rad i et tabellvedlegg: vedleggets navn og radens verdier (som i Norik). */
   formRow: { formTitle: string; values: [string, string][] } | null;
+  /** Leietaker eller «Fellesareal» (migrasjon 44). */
+  tenantText?: string | null;
   photos: ReportPhoto[];
   actions: { performedAt: string; by: string; comment: string | null; newStatus: string | null; photos: ReportPhoto[] }[];
 }
@@ -33,8 +35,8 @@ export interface ReportData {
     isSelfCheck: boolean;
     purpose: string | null; conclusion: string | null; condition: string | null; comment: string | null;
     regulationLevel: string | null; declaration: string | null;
-    /** Vårt interne saksnr./ordrenr. */
-    caseNumber?: string | null;
+    /** Prosjektnummer (fra bygget da kontrollen ble opprettet; eldre: saksnr.). */
+    projectNumber?: string | null;
     /** Intervall i måneder og planlagt neste kontroll («Q4 2027»). */
     intervalMonths?: number | null; nextPlanned?: string | null;
     performedBy: ReportPerson | null; observer: ReportPerson | null;
@@ -56,6 +58,8 @@ export interface ReportData {
   /** Opplastede bilder på kontrollen («Last opp fil»). PDF-er flettes inn bakerst i generate.ts. */
   documents: ReportPhoto[];
   generatedAt: string;
+  /** Rapport for én leietaker (bare leietakerens avvik, eventuelt fellesareal). */
+  tenant?: { name: string; area: string | null; withCommon: boolean } | null;
 }
 
 export interface ReportForm {

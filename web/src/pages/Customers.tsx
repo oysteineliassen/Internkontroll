@@ -25,6 +25,7 @@ import { PLAN_MAX_SIDE } from '../lib/planMarker';
 import { controlNumber, plannedLabel } from '../lib/labels';
 import type { Attachment, DeviationAction, InspectionMeasurement, InspectionResult, WorkOrder } from '../lib/types';
 import { HistoryTimeline, TrendList } from '../components/History';
+import { BuildingProject, BuildingTenants } from '../components/BuildingTenants';
 import { buildHistory, buildTrends } from '../lib/history';
 
 /** Historikk og måletrend for et anlegg: utbedringer, ordre, resultater og målinger fra fullførte kontroller. */
@@ -268,6 +269,8 @@ export function BuildingPage() {
         )}
         <PhotoGrid photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
       </Card>
+      <BuildingProject b={b} />
+      <BuildingTenants buildingId={id} />
       <BuildingPlans buildingId={id} />
       <Card withBorder>
         <Group justify="space-between" mb="xs">

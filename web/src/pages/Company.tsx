@@ -106,7 +106,7 @@ function ReportMailSettings({ org }: { org: Organization }) {
       <Text fw={600}>E-post med rapporter</Text>
       <Text size="xs" c="dimmed" mb="sm">
         Brukes av «Send rapport på e-post» på Kontroller. Til: byggets e-post for servicerapporter (ellers kontaktpersonen på bygget).
-        Kopi: kundeansvarlig, ansvarlig for serviceavtaler og ekstra kopi på bygget. Plassholdere: {'{bygg}'}, {'{kunde}'}, {'{saksnr}'}.
+        Kopi: kundeansvarlig, ansvarlig for serviceavtaler og ekstra kopi på bygget. Plassholdere: {'{bygg}'}, {'{kunde}'}, {'{prosjektnr}'}.
       </Text>
       <Stack gap="sm">
         <MultiSelect label="Ansvarlig for serviceavtaler" description="Får alltid kopi" data={staff} value={ids} onChange={setIds} searchable clearable />

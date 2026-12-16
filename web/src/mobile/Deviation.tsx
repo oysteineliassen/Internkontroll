@@ -4,12 +4,20 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
-import { addPhoto, deleteDeviation, deletePhoto, isLocked, type Local, registerAction, saveDeviation } from '../offline/repo';
+import { addPhoto, deleteDeviation, deletePhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { notifyError, notifyOk } from './util';
+import { TenantPicker, useBuildingTenants } from './Tenants';
+import { deviationTenantText, tenantFields, tenantValue } from '../lib/tenants';
+
+function TenantHistoryHint({ d, buildingId }: { d: Deviation; buildingId: string | null | undefined }) {
+  const tenants = useBuildingTenants(buildingId);
+  const txt = deviationTenantText(d, tenants);
+  return txt?.includes('registrert hos') ? <Text size="xs" c="dimmed" mt={-6}>{txt}</Text> : null;
+}
 
 /** Avvik: felt kan endres til første synk (deretter bare på web); utbedring/status kan alltid registreres. */
 export function DeviationPage({ userId }: { userId: string }) {
@@ -57,6 +65,9 @@ export function DeviationPage({ userId }: { userId: string }) {
         <DeviationTextField title={d.title} description={d.description} disabled={locked} onChange={(v) => set(v)} />
         <Textarea label="Foreslått tiltak" autosize minRows={2} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
         <TextInput label="Lokasjon" disabled={locked} value={d.location ?? ''} onChange={(e) => set({ location: e.currentTarget.value || null })} />
+        <TenantPicker buildingId={place?.building?.id} disabled={locked} value={tenantValue(d)}
+          onChange={(v) => { set(tenantFields(v)); rememberTenant(d.inspection_id, v); }} />
+        {d.tenant_id && <TenantHistoryHint d={d} buildingId={place?.building?.id} />}
         <Select label="Kategori / grad" disabled={locked} allowDeselect={false} value={choiceOf(d)} data={choiceGroups(place?.installation?.discipline)}
           onChange={(v) => v && set(choicePatch(v as GradeChoice, d))} comboboxProps={{ withinPortal: true }} />
         {!utbedrer && <>

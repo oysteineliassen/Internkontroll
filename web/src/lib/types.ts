@@ -133,7 +133,30 @@ export interface Building extends Common {
   /** Koordinater fra Kartverkets adressesøk (WGS84). */
   lat?: number | null;
   lng?: number | null;
+  /** Gjeldende prosjektnummer (migrasjon 44), skrives inn for hånd. */
+  project_number?: string | null;
+  /** Tidligere prosjektnumre, eldst først. */
+  project_history?: ProjectHistoryEntry[] | null;
 }
+
+export interface ProjectHistoryEntry { number: string; from?: string | null; to: string; by?: string | null }
+
+/** Leietaker på et bygg (migrasjon 44). Avvik kobles til id-en, så nytt navn gjelder også gamle avvik. */
+export interface Tenant extends Common {
+  building_id: string;
+  name: string;
+  area: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  note: string | null;
+  active: boolean;
+  /** Tidligere leietakere i samme lokale: [{name, until, by}], eldst først. */
+  previous_names: TenantPrevName[] | null;
+  sort_order: number;
+  created_by?: string | null;
+}
+export interface TenantPrevName { name: string; until: string; by?: string | null }
 
 export interface Installation extends Common {
   building_id: string;
@@ -189,8 +212,10 @@ export interface ScheduleTask extends Common {
 
 export interface Inspection extends Common {
   installation_id: string;
-  /** Vårt saksnr./ordrenr. (migrasjon 34) – brukes i e-post og søk. */
+  /** Gammelt saksnr. (migrasjon 34). Erstattet av project_number, vises ikke lenger. */
   case_number?: string | null;
+  /** Prosjektnummer: hentes fra bygget når kontrollen opprettes (migrasjon 44). */
+  project_number?: string | null;
   template_id: string | null;
   schedule_task_id: string | null;
   title: string | null;
@@ -271,6 +296,9 @@ export interface Deviation extends Common {
   work_order_id: string | null;
   /** Hvem som registrerte avviket (settes av server). */
   created_by: string | null;
+  /** Leietaker avviket gjelder, eller fellesareal (migrasjon 44). Ingen av delene = ikke angitt. */
+  tenant_id?: string | null;
+  common_area?: boolean | null;
 }
 
 export interface DeviationAction extends Common {

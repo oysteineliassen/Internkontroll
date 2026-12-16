@@ -3,7 +3,7 @@ import { toDataUrl } from '../lib/report/load';
 import { supabase } from '../lib/supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionMeasurement, InspectionResult,
-  InstallationWithPlace, Organization, Profile,
+  InstallationWithPlace, Organization, Profile, Tenant,
 } from '../lib/types';
 import { localDb } from './localdb';
 import { SupabaseFiles } from './remote';
@@ -38,7 +38,16 @@ async function blobToDataUrl(blob: Blob, max: number, png = false) {
 }
 
 export const localSource: ReportSource = {
-  inspection: (id) => get<Inspection>('inspections', id),
+  inspection: async (id) => {
+    const k = await get<Inspection>('inspections', id);
+    // Ikke synket ennå: serveren setter prosjektnummeret fra bygget ved første synk – vis det samme nå
+    if (k.project_number == null && k.updated_at == null) {
+      const inst = await db().t('installations').get(k.installation_id);
+      const b = inst ? await db().t('buildings').get(inst.building_id as string) : undefined;
+      if (b?.project_number) return { ...k, project_number: String(b.project_number) };
+    }
+    return k;
+  },
   organization: (id) => get<Organization>('organizations', id),
   installation: async (id) => {
     const inst = await get<InstallationWithPlace>('installations', id);
@@ -69,6 +78,7 @@ export const localSource: ReportSource = {
   cover: async (bId) => byCreated(alive(await rows<Attachment>('attachments', 'building_id', bId)).filter((a) => a.kind === 'forside')).pop() ?? null,
   forms: async (id) => alive(await rows<InspectionForm>('inspection_forms', 'inspection_id', id)).sort((a, b) => a.sort_order - b.sort_order),
   formsByIds: async (ids) => (await Promise.all(ids.map((id) => db().t('inspection_forms').get(id)))).filter(Boolean).map((r) => strip<InspectionForm>(r)),
+  tenants: async (id) => alive(await rows<Tenant>('tenants', 'building_id', id)),
   documents: async (id) => byCreated(alive(await rows<Attachment>('attachments')).filter((a) => a.inspection_id === id && a.kind === 'dokument')),
   pdfAppendices: async (id) => {
     const docs = byCreated(alive(await rows<Attachment>('attachments')).filter((a) => a.inspection_id === id && a.kind === 'dokument' && a.mime_type === 'application/pdf'));

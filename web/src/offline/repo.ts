@@ -5,7 +5,8 @@ import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, di
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
-  Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer, PlanMarker } from '../lib/types';
+  Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer, PlanMarker, Tenant } from '../lib/types';
+import { COMMON } from '../lib/tenants';
 import { type AttachmentRow, localDb, type Row } from './localdb';
 import { nowIso } from './time';
 
@@ -188,6 +189,7 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
   const ms = (await db().t('inspection_measurements').where('inspection_result_id').equals(r.id).toArray()) as unknown as InspectionMeasurement[];
   const measured = measurementLinesFor(r.id, ms);
   const title = opts.title ?? (kind === 'avvik' ? item?.default_deviation_title : null) ?? r.item_text;
+  const tenantPrefill = await lastTenantFields(insp.id);
   await write(async (now) => {
     if (kind === 'avvik' && !opts.keepResult) await save('inspection_results', { ...r, result: 'avvik' }, now);
     await save('deviations', {
@@ -200,6 +202,7 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
       action_text: opts.action !== undefined ? opts.action : kind === 'avvik' ? item?.default_deviation_action ?? null : null,
       kind, severity, status: 'apen',
       location: opts.location ?? null,
+      ...tenantPrefill,
       ...agCode,
       ...(opts.grade ?? {}),
       created_by: requireUserId(), created_at: now,
@@ -212,12 +215,42 @@ export async function createStandaloneDeviation(installationId: string, inspecti
   extra: { title?: string; description?: string | null; action_text?: string | null; severity?: number | null } = {}): Promise<string> {
   const orgId = await requireOrgId();
   const id = newId();
+  const tenantPrefill = await lastTenantFields(inspectionId);
   await write((now) => save('deviations', {
     id, org_id: orgId, installation_id: installationId, inspection_id: inspectionId, kind, title: titleFor(kind),
-    severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...extra,
+    severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...tenantPrefill, ...extra,
   }, now));
   return id;
 }
+
+// ---------------------------------------------------------------- leietakere (migrasjon 44)
+const TENANT_KEY = (inspectionId: string) => `ik:leietaker:${inspectionId}`;
+/** Appen husker siste leietakervalg under kontrollen, så neste avvik får samme valg. */
+export function rememberTenant(inspectionId: string | null | undefined, value: string | null) {
+  if (!inspectionId) return;
+  try { if (value) localStorage.setItem(TENANT_KEY(inspectionId), value); else localStorage.removeItem(TENANT_KEY(inspectionId)); } catch { /* privat modus */ }
+}
+async function lastTenantFields(inspectionId: string | null | undefined): Promise<Partial<Deviation>> {
+  if (!inspectionId) return {};
+  let v: string | null = null;
+  try { v = localStorage.getItem(TENANT_KEY(inspectionId)); } catch { return {}; }
+  if (!v) return {};
+  if (v === COMMON) return { common_area: true };
+  const t = (await db().t('tenants').get(v)) as unknown as Tenant | undefined;
+  return t && !t.deleted_at && t.active !== false ? { tenant_id: t.id } : {};
+}
+
+export async function createTenant(buildingId: string, name: string, area: string | null = null): Promise<string> {
+  const orgId = await requireOrgId();
+  const id = newId();
+  const count = await db().t('tenants').where('building_id').equals(buildingId).count();
+  await write((now) => save('tenants', {
+    id, org_id: orgId, building_id: buildingId, name: name.trim(), area: area?.trim() || null, active: true,
+    previous_names: [], sort_order: count, created_by: requireUserId(), created_at: now,
+  }, now));
+  return id;
+}
+export const saveTenant = (t: Local<Tenant>) => write((now) => save('tenants', t, now));
 
 /**
  * Slett feilregistrert avvik.
@@ -439,6 +472,7 @@ export async function createDeviationFromRow(formId: string, rowId: string, resu
   const severity = item?.default_severity ?? null;
   const inst = (await db().t('installations').get(insp.installation_id)) as unknown as Installation | undefined;
   const id = newId();
+  const tenantPrefill = await lastTenantFields(insp.id);
   await write(async (now) => {
     const rows = (form.data.rows ?? []).map((r) => (r.id === rowId ? { ...r, status: 'avvik' as const } : r));
     await save('inspection_forms', { ...form, data: { ...form.data, rows } }, now);
@@ -452,6 +486,7 @@ export async function createDeviationFromRow(formId: string, rowId: string, resu
       description: (result ? [head, ...lines] : lines).join('\n') || null,
       action_text: result ? item?.default_deviation_action ?? null : null,
       location,
+      ...tenantPrefill,
       created_by: requireUserId(), created_at: now,
     }, now);
   });

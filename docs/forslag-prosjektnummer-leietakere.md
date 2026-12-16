@@ -1,4 +1,4 @@
-# Forslag: prosjektnummer og leietakere (ikke bygget)
+# Prosjektnummer og leietakere (bygget 16.12.2026, migrasjon 44)
 
 ## 1. Prosjektnummer i stedet for saksnummer
 
@@ -6,9 +6,9 @@
 
 **Forslag**
 - Prosjektnummeret settes på **bygget**, ikke på kontrollen. Det legges inn én gang og står til noen oppretter et nytt prosjekt.
-- Ny tabell `building_projects`: bygg, prosjektnummer, startet, avsluttet og merknad. Det aktive prosjektet er det som ikke er avsluttet.
+- Bygget har feltet `project_number` (gjeldende) og `project_history` (tidligere numre med fra–til-dato).
 - På byggsiden: feltet «Prosjektnummer» og knappen «Nytt prosjekt». Knappen avslutter det gamle prosjektet og starter et nytt. Historikken vises under.
-- Når en kontroll opprettes, kobles den til byggets aktive prosjekt (`inspections.project_id`). Rapporten og søket i Internkontroll bruker prosjektnummeret.
+- Når en kontroll opprettes, kopieres byggets nummer til kontrollen (`inspections.project_number`, satt av databasen). Rapporten og søket bruker prosjektnummeret. Nummeret kan rettes på kontrollen for den ene rapporten.
 - Prosjektnummeret står **ikke** i e-postemnet. Det holder at det står i rapporten, siden søk i e-post også finner tekst i vedlagte PDF-er.
 - Eldre rapporter beholder nummeret de ble laget med, også etter at et nytt prosjekt er startet. Da stemmer en rapport som sendes på nytt med det kunden har fått før.
 - Saksnummeret fjernes fra skjermbildene. Eksisterende saksnumre blir liggende i databasen som historikk.
@@ -25,7 +25,7 @@
 
 **Datamodell**
 - Ny tabell `tenants`: bygg, navn, område/etasje, kontaktperson, e-post, telefon, aktiv (ja/nei) og sortering.
-- Ny tabell `tenant_name_history`: tidligere navn med dato, slik at man kan se hvem det var før («Tidligere: …»).
+- Tidligere navn ligger på leietakeren (`previous_names`: navn, til-dato og hvem som endret), slik at man kan se hvem det var før («Tidligere: …»). Det synkes sammen med leietakeren, også uten nett.
 - Nye felt på avvik: `tenant_id` (leietaker) og `common_area` (ja/nei). Ingen av dem satt = ikke angitt. Slik skilles «fellesareal» fra «ikke valgt».
 - En leietaker som flytter ut uten at noen ny kommer inn, settes til **inaktiv**. Den skjules da i valglistene, men gamle avvik beholder navnet.
 
@@ -57,3 +57,12 @@
 4. Et avvik gjelder én leietaker eller fellesareal. Feltet er tomt som standard (ikke angitt).
 5. Leietakere kan opprettes og endres i appen under kontrollen.
 6. Prosjektnummeret tas ikke med i e-postemnet, bare i rapporten.
+
+## Bygget 16.12.2026
+- Migrasjon 44 (`supabase/migrations/20270102000044_prosjekt_leietakere.sql`) må kjøres i produksjon. Før den er kjørt, skjules prosjektnummer og leietakere i nettsiden og appen.
+- Nettside: byggsiden har «Prosjektnummer» (rett nummeret / nytt prosjekt, historikk) og «Leietakere» (ny, rediger, nytt navn med valget ny leietaker/skrivefeil, inaktiv, navnehistorikk).
+- Avvik: feltet «Leietaker» (tomt, Fellesareal, leietakerne, + Ny leietaker). Avvikslisten har filter på leietaker og «Sett leietaker» på flere avvik (ett bygg om gangen).
+- Kontrollen: «Rapport for leietaker» – bare leietakerens avvik, med valg for fellesareal, sjekkliste og vedlegg. Last ned PDF eller e-postutkast til leietakerens e-post.
+- Rapporten viser «Prosjektnr.» og leietaker ved hvert avvik. E-postemnet har ikke lenger nummer.
+- Appen: leietakervalg på avvik (husker siste valg under kontrollen), «Leietakere» i menyen på kontrollen, og påminnelse ved fullføring når avvik mangler valg.
+- Vedleggsmalen «Leietakere» er ikke fjernet ennå. Den kan tas bort når registeret er i bruk.

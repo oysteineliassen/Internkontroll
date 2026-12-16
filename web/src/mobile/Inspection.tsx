@@ -2,6 +2,7 @@ import { ActionIcon, Box, Button, FileButton, Group, Modal, Progress, Stack, Tab
 import {
   IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
   IconCircleMinus, IconFileTypePdf, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+  IconUsers,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { QMark } from '../components/QMark';
@@ -15,7 +16,9 @@ import {
   addDocument, addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
 } from '../offline/repo';
 import { useSyncAction } from './useSync';
-import { useCard, useCarryover, useRows, useTable } from './data';
+import { useCard, useCarryover, usePlace, useRows, useTable } from './data';
+import { useBuildingTenants, useTenantsEnabled } from './Tenants';
+import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk } from './util';
@@ -65,6 +68,9 @@ export function InspectionPage() {
   const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
   const sync = useSyncAction();
   const carry = useCarryover(id);
+  const tplace = usePlace(card?.inspection?.installation_id);
+  const tenants = tenantsFor(useBuildingTenants(tplace?.building?.id), tplace?.building?.id);
+  const tenantsOn = useTenantsEnabled();
 
   if (card === undefined) return null;
   if (card === null) return <Screen top={<DarkHeader title="Kontroll" onBack={() => nav(-1)} />}><Empty>Fant ikke kontrollen</Empty></Screen>;
@@ -220,6 +226,7 @@ export function InspectionPage() {
         { label: 'Ny observasjon', icon: IconEye, color: C.obs, disabled: locked, onClick: () => newDeviation('observasjon') },
         { label: 'Ny måling', icon: IconGauge, color: C.maling, disabled: locked, onClick: () => nav(`/m/maling?inspectionId=${id}`) },
         { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: locked, onClick: () => setAddingForm(true) },
+        ...(tenantsOn ? [{ label: `Leietakere${tenants.length ? ` (${tenants.length})` : ''}`, icon: IconUsers, disabled: !tplace?.building, onClick: () => nav(`/m/leietakere/${tplace!.building!.id}`) }] : []),
         { label: 'Last ned rapport (PDF)', icon: IconFileTypePdf, divider: true, onClick: () => void downloadReport(id) },
         { label: 'Detaljer og forsidebilde', icon: IconCamera, onClick: () => nav(`/m/detaljer/${id}`) },
         { label: 'Synkroniser', icon: IconRefresh, onClick: () => void sync() },
@@ -248,6 +255,11 @@ export function InspectionPage() {
 
       <Modal opened={completing} onClose={() => setCompleting(false)} title="Fullføre kontrollen?" centered>
         {results.length - answered > 0 && <Text c="red" size="sm" mb="xs">{results.length - answered} punkt(er) er ikke besvart.</Text>}
+        {(() => {
+          // Påminnelse (kan fullføre likevel): bygget har leietakere, men noen avvik mangler leietaker/fellesareal
+          const n = tenants.length ? deviations.filter((d) => !d.tenant_id && !d.common_area).length : 0;
+          return n > 0 ? <Text c="orange.8" size="sm" mb="xs">{n === 1 ? '1 avvik mangler' : `${n} avvik mangler`} leietaker eller fellesareal.</Text> : null;
+        })()}
         <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>

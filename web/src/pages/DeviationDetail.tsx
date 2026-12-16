@@ -20,15 +20,27 @@ import { displayValue, fieldsOf } from '../lib/forms';
 import { DEVIATION_SELECT } from './Deviations';
 import { useOrders } from './Orders';
 import { orderNumber } from '../lib/labels';
+import { TenantSelect } from '../components/TenantSelect';
+import { useTenants } from '../components/BuildingTenants';
+import { deviationTenantText, tenantFields, tenantValue } from '../lib/tenants';
+
+/** «Registrert hos Gammel AS» når leietakeren har byttet navn siden avviket ble registrert. */
+function TenantHint({ d }: { d: Deviation }) {
+  const tenants = useTenants(null);
+  const txt = deviationTenantText(d, tenants.data);
+  return txt?.includes('registrert hos') ? <Text size="xs" c="dimmed" mt={-6}>{txt}</Text> : null;
+}
 
 type Form = Pick<Deviation, 'title' | 'description' | 'action_text' | 'location' | 'kind' | 'severity' | 'cost_estimate' |
-  'responsible_profile_id' | 'responsible_text' | 'due_date' | 'grade_code'>;
+  'responsible_profile_id' | 'responsible_text' | 'due_date' | 'grade_code'> & { tenant?: string | null };
 
 const toForm = (d: Deviation): Form => ({
   title: d.title, description: d.description, action_text: d.action_text, location: d.location, kind: d.kind ?? 'avvik', severity: d.severity,
   cost_estimate: d.cost_estimate, responsible_profile_id: d.responsible_profile_id, responsible_text: d.responsible_text, due_date: d.due_date,
   // Bare med når kolonnen finnes (migrasjon 22), så lagring virker før den er kjørt
   ...(d.grade_code !== undefined ? { grade_code: d.grade_code } : {}),
+  // Leietaker/fellesareal (migrasjon 44)
+  ...(d.common_area !== undefined ? { tenant: tenantValue(d) } : {}),
 });
 
 export function DeviationDetailPage() {
@@ -108,7 +120,8 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
     if (!form!.title?.trim()) { notifyError('Første linje i avviket må fylles ut'); return; }
     setSaving(true);
     try {
-      await updateRow('deviations', id, blanksToNull({ ...form! }));
+      const { tenant, ...rest } = form!;
+      await updateRow('deviations', id, blanksToNull({ ...rest, ...('tenant' in form! ? tenantFields(tenant ?? null) : {}) }));
       notifyOk('Avviket er lagret');
       refresh();
     } catch (e) { notifyError(e); } finally { setSaving(false); }
@@ -140,7 +153,11 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
             <Stack gap="sm">
               <DeviationTextField title={form.title} description={form.description} onChange={(v) => { set('title', v.title); set('description', v.description ?? ''); }} />
               <Textarea label="Foreslått tiltak" autosize minRows={2} value={form.action_text ?? ''} onChange={(e) => set('action_text', e.currentTarget.value)} />
-              <TextInput label="Lokasjon" value={form.location ?? ''} onChange={(e) => set('location', e.currentTarget.value)} />
+              <Group grow align="flex-start">
+                <TextInput label="Lokasjon" value={form.location ?? ''} onChange={(e) => set('location', e.currentTarget.value)} />
+                {'tenant' in form && <TenantSelect buildingId={inst?.buildings?.id} value={form.tenant ?? null} onChange={(v) => set('tenant', v)} />}
+              </Group>
+              {d.tenant_id && <TenantHint d={d} />}
               <Group grow>
                 <Select label="Kategori / grad" data={choiceGroups(d.installations?.discipline)} value={choiceOf(form)} allowDeselect={false} searchable
                   onChange={(v) => { const p = choicePatch((v ?? 'annet') as GradeChoice, form); setForm((f) => (f ? { ...f, ...p } : f)); }} />
