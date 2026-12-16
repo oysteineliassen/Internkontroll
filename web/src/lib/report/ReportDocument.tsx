@@ -152,7 +152,7 @@ function Photos({ photos, big }: { photos: ReportPhoto[]; big?: boolean }) {
   return <View style={s.photos}>{photos.map((p, i) => <Image key={i} src={p.src} style={big ? s.photo : s.thumb} />)}</View>;
 }
 
-const personText = (p: ReportPerson | null) => (p ? [p.name, p.certificate].filter(Boolean).join('\n') : null);
+const personText = (p: ReportPerson | null) => (p ? [p.name, p.certificate].filter((x): x is string => !!x) : null);
 
 /** Felles ramme for innholdssider: topptekst, bunntekst og evt. «UTKAST». */
 function ContentPage({ data, children, landscape }: { data: ReportData; children: ReactNode; landscape?: boolean }) {
@@ -207,7 +207,7 @@ function CoverPage({ data }: { data: ReportData }) {
   // og «Anlegg» bare når navnet sier mer enn faget (f.eks. «Brannalarm, AutroSafe»).
   const norm = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/anlegg$/, '').replace(/[^a-zæøå0-9]/g, '');
   const sameAsFag = (v: string | null | undefined) => !v?.trim() || norm(v) === norm(fag);
-  const facts: [string, string | null | undefined][] = [
+  const facts: [string, string | string[] | null | undefined][] = [
     ['KONTROLLOBJEKT', clean(data.building?.name) || address],
     ['LEIETAKER', data.tenant ? [data.tenant.name, data.tenant.area].filter(Boolean).join(', ') + (data.tenant.withCommon ? ' (med fellesareal)' : '') : null],
     ['TYPE KONTROLL', sameAsFag(k.title) ? null : k.title],
@@ -234,7 +234,7 @@ function CoverPage({ data }: { data: ReportData }) {
         {facts.filter(([, v]) => v).map(([label, v]) => (
           <View key={label} style={s.fact}>
             <Text style={s.factLabel}>{label}</Text>
-            <Text style={s.factValue}>{v}</Text>
+            {(Array.isArray(v) ? v : [v]).map((line, i) => <Text key={i} style={s.factValue}>{line}</Text>)}
           </View>
         ))}
       </View>
@@ -377,7 +377,7 @@ function SummaryPage({ data, sections }: { data: ReportData; sections: NumberedS
         <InfoCard style={{ flex: 1 }} title="Kontrollgrunnlag" rows={[
           ['Kontrolldato', reportDate(data)], ['Rapportnr.', reportNo(data)], ['Prosjektnr.', k.projectNumber],
           ['Forskrift/norm', k.regulationLevel], ['Egenkontroll', k.isSelfCheck ? 'Ja' : null],
-          ['Kontrollør', personText(k.performedBy)], ['Kontakt', [k.performedBy?.phone, k.performedBy?.email].filter(Boolean).join(' · ')],
+          ['Kontrollør', k.performedBy?.name], ['Sertifikat', k.performedBy?.certificate], ['Kontakt', [k.performedBy?.phone, k.performedBy?.email].filter(Boolean).join(' · ')],
           ['Observatør', k.observer?.name],
           ['Intervall', k.intervalMonths ? intervalLabel(k.intervalMonths)!.replace(/^./, (x) => x.toUpperCase()) : null],
           ['Neste kontroll', k.nextPlanned ? `Planlagt ${k.nextPlanned}` : null],
