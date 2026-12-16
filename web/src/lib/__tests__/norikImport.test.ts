@@ -97,3 +97,25 @@ describe('Norik-import: bilder', () => {
     expect(r.findings.map((f) => f.images.map((i) => i.page))).toEqual([[2], [2, 3]]);
   });
 });
+
+describe('forsidebilde fra Norik', () => {
+  it('tar det største bildet på side 1 og klipper bort bølgebåndet nederst', async () => {
+    const { coverImage, COVER_WAVE } = await import('../norikImport/parse');
+    const photo = { x: 0, y: 351.92, w: 595.2, h: 490.08 }; // 1280×1054 px
+    const logo = { x: 30, y: 67, w: 123, h: 48 };
+    const c = coverImage([{ idYs: [], images: [logo, photo] }])!;
+    expect(c.page).toBe(1);
+    expect(c.box.w).toBe(595.2);
+    expect(c.box.y).toBeCloseTo(351.92 + 595.2 * COVER_WAVE, 3); // bunnen flyttes opp
+    expect(c.box.y + c.box.h).toBeCloseTo(351.92 + 490.08, 3);   // toppen beholdes
+    // Lavere bilde: samme bånd målt fra bunnen
+    const low = coverImage([{ idYs: [], images: [{ x: 0, y: 400, w: 595.2, h: 435 }] }])!;
+    expect(low.box.y - 400).toBeCloseTo(595.2 * COVER_WAVE, 3);
+  });
+  it('ingen forside uten stort bilde, eller hvis lite blir igjen', async () => {
+    const { coverImage } = await import('../norikImport/parse');
+    expect(coverImage([{ idYs: [], images: [{ x: 30, y: 67, w: 123, h: 48 }] }])).toBeNull();
+    expect(coverImage([{ idYs: [], images: [{ x: 0, y: 0, w: 595, h: 220 }] }])).toBeNull();
+    expect(coverImage([])).toBeNull();
+  });
+});

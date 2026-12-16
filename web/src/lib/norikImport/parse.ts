@@ -227,6 +227,20 @@ function parseFindings(body: string[], kind: FindingKind, page: number, out: Nor
  * Et bilde hører til nærmeste Id-linje over seg på samme side; står det øverst på en side uten Id over,
  * fortsetter det kortet fra forrige side. Små bilder (logo i toppteksten) tas ikke med.
  */
+/**
+ * Bildet av objektet på forsiden (det største bildet på side 1), uten Norik-bølgen.
+ * Bølgen er brent inn nederst i selve bildet som et bånd med fast høyde (412 av 1280 px
+ * bredde), uansett hvor høyt bildet er. Vi klipper derfor bort et bånd målt fra bunnen.
+ */
+export const COVER_WAVE = (412 + 16) / 1280;
+export function coverImage(layout: PageLayout[]): ImageRef | null {
+  const big = (layout[0]?.images ?? []).filter((b) => b.w >= 200 && b.h >= 100).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  if (!big) return null;
+  const cut = big.w * COVER_WAVE;
+  if (big.h - cut < big.w * 0.3) return null; // for lite igjen av bildet
+  return { page: 1, box: { x: big.x, y: big.y + cut, w: big.w, h: big.h - cut } };
+}
+
 export function assignImages(rep: NorikReport, layout: PageLayout[]) {
   const byPage = new Map<number, NorikFinding[]>();
   for (const f of rep.findings) byPage.set(f.page, [...(byPage.get(f.page) ?? []), f]);

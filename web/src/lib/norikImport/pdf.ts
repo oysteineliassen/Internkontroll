@@ -44,7 +44,7 @@ export async function readPdfWith(p: Pick<PdfJs, 'OPS' | 'getDocument'>, data: A
       lines.push(ly.map((l) => l.text));
       const idYs = ly.filter((l) => /^Id:\s*\d+/.test(l.text)).map((l) => l.y + 8);
       const images: Box[] = [];
-      if (idYs.length || n > 1) {
+      if (idYs.length || n >= 1) {
         const ops = await page.getOperatorList();
         let ctm = [1, 0, 0, 1, 0, 0]; const stack: number[][] = [];
         ops.fnArray.forEach((fn, i) => {

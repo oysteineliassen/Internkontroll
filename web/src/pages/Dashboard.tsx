@@ -1,3 +1,4 @@
+import { useTwoLevelSort } from '../components/TwoLevelSort';
 import { CardTable } from '../components/CardTable';
 import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { MediaOrMap, useBuildingPoints, CustomerLogo } from '../components/PlaceMedia';
@@ -380,37 +381,20 @@ function RecentInspections() {
   const inspections = useInspections();
   const profiles = useProfiles();
   const deviations = useDeviations();
-  const [sort, setSortState] = useState<[RecentSort, RecentSort]>(() => {
-    try { const v = JSON.parse(localStorage.getItem(RECENT_SORT_KEY) ?? 'null'); if (Array.isArray(v) && v.every((x) => x in RECENT_SORTS)) return v as [RecentSort, RecentSort]; } catch { /* privat modus */ }
-    return ['status', 'navn'];
-  });
-  const setSort = (v: [RecentSort, RecentSort]) => { setSortState(v); try { localStorage.setItem(RECENT_SORT_KEY, JSON.stringify(v)); } catch { /* privat modus */ } };
-  // Klikk på en kolonne: den blir første sortering, den forrige blir nummer to
-  const byColumn = (k: RecentSort) => setSort(k === sort[0] ? sort : [k, sort[0]]);
+  const { compare, selects, th } = useTwoLevelSort<Inspection, RecentCtx, RecentSort>(RECENT_SORT_KEY, RECENT_SORTS, ['status', 'navn']);
   const devCount = (id: string) => (deviations.data ?? []).filter((d) => d.inspection_id === id).length;
   // De siste seks (etter dato) i utvalget, deretter sortert som valgt
   const latest = (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status !== 'planlagt')
     .sort((a, b) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? '')).slice(0, 6);
   const ctx = { devCount, who: (id: string | null) => profileName(profiles.data, id) };
-  const rows = [...latest].sort((a, b) => RECENT_SORTS[sort[0]].cmp(a, b, ctx) || RECENT_SORTS[sort[1]].cmp(a, b, ctx)
+  const rows = [...latest].sort((a, b) => compare(a, b, ctx)
     || (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? ''));
   if (!rows.length) return null;
-  const th = (k: RecentSort, label: string) => (
-    <Table.Th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => byColumn(k)} aria-sort={sort[0] === k ? 'ascending' : undefined}>
-      {label}{sort[0] === k ? ' ▾' : sort[1] === k ? ' ▿' : ''}
-    </Table.Th>
-  );
-  const opts = Object.entries(RECENT_SORTS).map(([value, x]) => ({ value, label: x.label }));
   return (
     <>
       <Group justify="space-between" align="flex-end" mb="xs" wrap="wrap">
         <Title order={4}>Siste kontroller</Title>
-        <Group gap="xs">
-          <Select size="xs" w={150} aria-label="Sorter etter" data={opts} value={sort[0]} allowDeselect={false}
-            leftSection={<Text size="xs" c="dimmed" pl={6}>1.</Text>} onChange={(v) => v && setSort([v as RecentSort, v === sort[1] ? sort[0] : sort[1]])} />
-          <Select size="xs" w={150} aria-label="Deretter etter" data={opts.filter((o) => o.value !== sort[0])} value={sort[1]} allowDeselect={false}
-            leftSection={<Text size="xs" c="dimmed" pl={6}>2.</Text>} onChange={(v) => v && setSort([sort[0], v as RecentSort])} />
-        </Group>
+        {selects}
       </Group>
       <Paper withBorder mb="lg" style={{ overflow: 'hidden' }}>
         <CardTable minWidth={600}><Table highlightOnHover verticalSpacing={6}>

@@ -34,6 +34,7 @@ async function norikPdf() {
     lines.forEach((l, j) => (Array.isArray(l) ? l : [[40, l]]).forEach(([x, t]) => p.drawText(t, { x, y: 800 - j * 18, size: 10, font })));
     p.drawText(`01.02.2026 10:00:00 - www.norik.no ${i + 1}/${pages.length}`, { x: 40, y: 30, size: 8, font });
     if (i === 0) p.drawImage(logo, { x: 444, y: 780, width: 123, height: 48 }); // logo i toppen – skal ikke tas med
+    if (i === 0) p.drawImage(logo, { x: 0, y: 250, width: 595, height: 490 }); // forsidebilde av objektet (med bølgebånd nederst)
     if (lines[0] === 'Avvik') p.drawImage(logo, { x: 325, y: 800 - 4 * 18 - 190, width: 180, height: 180 }); // bilde i kort Id 17
   });
   return Buffer.from(await doc.save());
@@ -103,7 +104,7 @@ function data(table, params) {
         c({ id: 'dc3', building_id: 'b1', kind: 'plantegning', caption: 'O-plan 1. etg', storage_path: 'plan.jpg', mime_type: 'image/jpeg', size_bytes: 400000 }),
         c({ id: 'dc4', building_id: 'b2', kind: 'dokument', category: 'Loggfil/konfig', caption: 'AutroSafe konfig', file_name: 'Config_B.xml', storage_path: 'cfg.xml', mime_type: 'application/xml', size_bytes: 52000 }),
       ];
-      if (eq('building_id')) return [c({ id: 'cov', building_id: eq('building_id'), kind: 'forside', storage_path: 'cover.jpg', mime_type: 'image/jpeg' })];
+      if (eq('building_id') && ['b1', 'b2'].includes(eq('building_id'))) return [c({ id: 'cov', building_id: eq('building_id'), kind: 'forside', storage_path: 'cover.jpg', mime_type: 'image/jpeg' })];
       const ids = params.get('deviation_id');
       if (ids && ids.startsWith('in.')) return ids.slice(4, -1).split(',').filter((id) => photoOf[id]).map((id) => c({ id: 'p' + id, deviation_id: id, kind: 'foto', storage_path: photoOf[id] + '.jpg', mime_type: 'image/jpeg' }));
       if (eq('deviation_id') && photoOf[eq('deviation_id')]) return [c({ id: 'px', deviation_id: eq('deviation_id'), kind: 'foto', storage_path: photoOf[eq('deviation_id')] + '.jpg', mime_type: 'image/jpeg' })];
@@ -250,7 +251,7 @@ const server = http.createServer((req, res) => {
       if (!(await el.isVisible()) || (await el.inputValue().catch(() => ''))) continue;
       if ((await el.getAttribute('readonly')) !== null || (await el.getAttribute('aria-haspopup'))) {
         await el.click(); await page.waitForTimeout(300);
-        const opt = page.locator('[role="option"]').first(); if (await opt.count()) await opt.click();
+        const opt = page.locator('[role="option"]:visible').first(); if (await opt.count()) await opt.click();
       } else await el.fill((await el.getAttribute('type')) === 'number' ? '1' : 'Test ' + k);
     }
   }
@@ -364,7 +365,8 @@ const server = http.createServer((req, res) => {
     await dlg().getByRole('button', { name: /^Importer 1 rapport/ }).click();
     const body = (await formsReq).postData() ?? '';
     for (const t of ['Testfabrikk', 'Risikoklasse 4 (ref tegning)', 'Markeringslys', 'Ledelys', '"status":"avvik"', '"template_id":"ft9"']) if (!body.includes(t)) throw new Error('vedlegg mangler ' + t);
-    await page.getByText(/Importert: 3 punkter, 1 bilder, 2 vedlegg/).waitFor({ timeout: 10000 });
+    await page.getByText(/Importert: 3 punkter, 1 bilder, 2 vedlegg, forsidebilde på bygget/).waitFor({ timeout: 10000 });
+    if (!reqs.some((r) => r.startsWith('POST attachments') && r.includes('"kind":"forside"'))) throw new Error('forsidebildet ble ikke lagret på bygget');
     for (const t of ['customers', 'buildings', 'installations', 'inspections', 'attachments']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
   }, /POST deviations \[/, { note: /1 rapport er importert/ });
 

@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { InspectionBulkMenu } from '../components/InspectionBulk';
+import { useTwoLevelSort, type SortDef } from '../components/TwoLevelSort';
 import { IntervalInput } from '../components/IntervalInput';
 import { NewInstallationCard } from '../components/NewInstallation';
 import { InspectionStatusBadge, inspectionEdge, inspectionRowBg, PageHeader, PlaceText, notifyError, notifyOk, Loading } from '../components/Ui';
@@ -34,6 +35,24 @@ export const useInspections = () =>
   });
 
 /** Sorteringsdato: utført → startet → planlagt. */
+type ListCtx = { devCount: Record<string, number>; who: (id: string | null) => string };
+const STATUS_RANK: Record<string, number> = { utkast: 0, planlagt: 1, fullfort: 2 };
+const plannedKey = (k: Inspection) => k.planned_date ?? (k.planned_year ? `${k.planned_year}-${String(k.planned_month ?? 1).padStart(2, '0')}` : '');
+const byText = (x: string, y: string) => (!x ? 1 : !y ? -1 : x.localeCompare(y, 'nb', { numeric: true })); // tomme sist
+/** Sorteringer for kontrollisten. Standard: status, deretter navn. */
+const LIST_SORTS = {
+  status: { label: 'Status', cmp: (a: Inspection, b: Inspection) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) },
+  navn: { label: 'Kontroll (navn)', cmp: (a: Inspection, b: Inspection) => byText(`${controlNumber(a)} ${a.title ?? ''}`, `${controlNumber(b)} ${b.title ?? ''}`) },
+  sted: { label: 'Sted', cmp: (a: Inspection & { installations?: InstallationWithPlace | null }, b: Inspection & { installations?: InstallationWithPlace | null }) => byText(a.installations ? placeLabel(a.installations) : '', b.installations ? placeLabel(b.installations) : '') },
+  planlagt: { label: 'Planlagt (først)', cmp: (a: Inspection, b: Inspection) => byText(plannedKey(a), plannedKey(b)) },
+  utfort: { label: 'Utført (nyest)', cmp: (a: Inspection, b: Inspection) => (b.completed_at ?? '').localeCompare(a.completed_at ?? '') },
+  dato: { label: 'Dato (nyest)', cmp: (a: Inspection, b: Inspection) => whenOf(b).localeCompare(whenOf(a)) },
+  avvik: { label: 'Avvik (flest)', cmp: (a: Inspection, b: Inspection, c: ListCtx) => (c.devCount[b.id] ?? 0) - (c.devCount[a.id] ?? 0) },
+  utfores: { label: 'Utføres av', cmp: (a: Inspection, b: Inspection, c: ListCtx) => byText(a.performed_by ? c.who(a.performed_by) : '', b.performed_by ? c.who(b.performed_by) : '') },
+  ansvarlig: { label: 'Ansvarlig', cmp: (a: Inspection, b: Inspection, c: ListCtx) => byText(a.responsible_id ? c.who(a.responsible_id) : '', b.responsible_id ? c.who(b.responsible_id) : '') },
+} satisfies Record<string, SortDef<Inspection, ListCtx>>;
+type ListSort = keyof typeof LIST_SORTS;
+
 const whenOf = (k: Inspection) =>
   k.completed_at ?? k.started_at ?? k.planned_date ?? (k.planned_year ? `${k.planned_year}-${String(k.planned_month ?? 1).padStart(2, '0')}-01` : k.created_at ?? '');
 
@@ -56,12 +75,14 @@ export function InspectionsPage() {
     return m;
   }, [deviations.data]);
 
-  const rows = useMemo(() => (inspections.data ?? [])
-    .filter((k) => inScope(scope, k.installations))
-    .filter((k) => shown.includes(k.status))
-    // Nyeste først
-    .sort((a, b) => whenOf(b).localeCompare(whenOf(a)) || (b.number ?? 0) - (a.number ?? 0)),
-  [inspections.data, scope, shown]);
+  const { sort, compare, selects, th } = useTwoLevelSort<Inspection, ListCtx, ListSort>('ik.kontroller.sort', LIST_SORTS, ['status', 'navn']);
+  const rows = useMemo(() => {
+    const ctx: ListCtx = { devCount, who: (id) => profileName(profiles.data, id) };
+    return (inspections.data ?? [])
+      .filter((k) => inScope(scope, k.installations))
+      .filter((k) => shown.includes(k.status))
+      .sort((a, b) => compare(a, b, ctx) || whenOf(b).localeCompare(whenOf(a)) || (b.number ?? 0) - (a.number ?? 0));
+  }, [inspections.data, scope, shown, sort, devCount, profiles.data]);
   // Flervalg: avkrysning per rad + handlingsmeny
   const [selIds, setSelIds] = useState<string[]>([]);
   const selected = rows.filter((k) => selIds.includes(k.id));
@@ -81,7 +102,10 @@ export function InspectionsPage() {
               <Chip key={v} value={v} variant="outline">{l} ({countOf(v)})</Chip>
             ))}
           </Group>
-          <InspectionBulkMenu selected={selected} all={rows} setSelected={setSelIds} />
+          <Group gap="xs">
+            {selects}
+            <InspectionBulkMenu selected={selected} all={rows} setSelected={setSelIds} />
+          </Group>
         </Group>
       </Chip.Group>
       {inspections.isLoading ? <Loading what="kontroller" /> : (
@@ -93,8 +117,8 @@ export function InspectionsPage() {
                   <Checkbox size="sm" aria-label="Velg alle" checked={allSel} indeterminate={selected.length > 0 && !allSel}
                     onChange={() => setSelIds(allSel ? [] : rows.map((k) => k.id))} />
                 </Table.Th>
-                <Table.Th>Kontroll</Table.Th><Table.Th>Sted</Table.Th><Table.Th>Status</Table.Th>
-                <Table.Th>Planlagt</Table.Th><Table.Th>Utført</Table.Th><Table.Th ta="right">Avvik</Table.Th><Table.Th style={{ whiteSpace: 'nowrap' }}>Utføres av</Table.Th><Table.Th>Ansvarlig</Table.Th>
+                {th('navn', 'Kontroll')}{th('sted', 'Sted')}{th('status', 'Status')}
+                {th('planlagt', 'Planlagt')}{th('utfort', 'Utført')}{th('avvik', 'Avvik', { ta: 'right' })}{th('utfores', 'Utføres av')}{th('ansvarlig', 'Ansvarlig')}
               </Table.Tr></Table.Thead>
               <Table.Tbody>
                 {rows.map((k) => (
@@ -151,7 +175,6 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [addingInst, setAddingInst] = useState(false);
-  useEffect(() => { if (opened) { setV(initial()); setShowAll(false); setAddingInst(false); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
   const set = <K extends keyof ReturnType<typeof initial>>(k: K, val: ReturnType<typeof initial>[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const inst = installation ?? (installations.data ?? []).find((i) => i.id === v.installation_id);
@@ -176,7 +199,6 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
   // Velg mal automatisk når anlegget bare har én
   useEffect(() => {
     if (!v.template_id && tplOptions.length === 1) set('template_id', tplOptions[0].value);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tplOptions.length, v.installation_id]);
 
   async function save() {

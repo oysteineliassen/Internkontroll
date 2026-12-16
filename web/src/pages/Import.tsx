@@ -12,13 +12,13 @@ import { deviationRow, gradeFields, inspectionTitle } from '../lib/norikImport/m
 import { looksLikeAddress, normName, suggestPlacement, type BuildingRef, type InstallationRef, type Placement } from '../lib/norikImport/match';
 import type { NorikAttachment } from '../lib/norikImport/attachments';
 import { planForms, type PlannedForm } from '../lib/norikImport/forms';
-import type { NorikFinding, NorikReport } from '../lib/norikImport/parse';
+import type { ImageRef, NorikFinding, NorikReport } from '../lib/norikImport/parse';
 import { uploadPhoto } from '../lib/photos';
 import { q, useCustomers } from '../lib/queries';
 import { BUCKET, supabase } from '../lib/supabase';
 import type { FormTemplate, Inspection } from '../lib/types';
 
-interface Item { key: string; file: File; rep: NorikReport | null; atts: NorikAttachment[]; error: string | null; done: string | null; open: boolean }
+interface Item { key: string; file: File; rep: NorikReport | null; cover: ImageRef | null; atts: NorikAttachment[]; error: string | null; done: string | null; open: boolean }
 
 const TEMPLATE = { internkontroll: 'Internkontroll', servicerapport: 'Servicerapport', kontrollrapport: 'Kontrollrapport', ukjent: 'Ukjent mal' } as const;
 const NEW = '__new';
@@ -51,18 +51,18 @@ export function ImportPage() {
     if (!pdfs.length) return;
     setReading(true);
     try {
-      const [{ readPdf }, { parseNorik, assignImages }, { extractAttachments }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse'), import('../lib/norikImport/attachments')]);
+      const [{ readPdf }, { parseNorik, assignImages, coverImage }, { extractAttachments }] = await Promise.all([import('../lib/norikImport/pdf'), import('../lib/norikImport/parse'), import('../lib/norikImport/attachments')]);
       for (const file of pdfs) {
         const key = `${file.name}-${file.size}-${file.lastModified}`;
         if (items.some((x) => x.key === key)) continue;
-        let rep: NorikReport | null = null; let error: string | null = null; let atts: NorikAttachment[] = [];
+        let rep: NorikReport | null = null; let error: string | null = null; let atts: NorikAttachment[] = []; let cover: ImageRef | null = null;
         try {
           const { lines, layout, items: pageItems } = await readPdf(await file.arrayBuffer());
-          rep = parseNorik(lines); assignImages(rep, layout);
+          rep = parseNorik(lines); assignImages(rep, layout); cover = coverImage(layout);
           atts = extractAttachments(rep.sections, pageItems);
         } catch (e) { error = e instanceof Error ? e.message : String(e); }
         if (rep && !rep.isNorik) error = 'Ikke en Norik-rapport (fant ikke Norik-bunntekst).';
-        setItems((xs) => [...xs, { key, file, rep, atts, error, done: null, open: false }]);
+        setItems((xs) => [...xs, { key, file, rep, cover, atts, error, done: null, open: false }]);
       }
     } finally { setReading(false); }
   }
@@ -94,7 +94,8 @@ export function ImportPage() {
           (await insertRow<{ id: string }>('buildings', orgId, { customer_id: customerId, name: pl.buildingName.trim(), address: looksLikeAddress(pl.buildingName) ? pl.buildingName.trim() : null })).id);
         const installationId = pl.installationId ?? await ensure(`i:${buildingId}:${pl.discipline}:${normName(pl.installationName)}`, async () =>
           (await insertRow<{ id: string }>('installations', orgId, { building_id: buildingId, discipline: pl.discipline, name: pl.installationName.trim() || disciplineLabel(pl.discipline) })).id);
-        const msg = await importOne(it, installationId);
+        let msg = await importOne(it, installationId);
+        if (await addCover(it, buildingId)) msg += ', forsidebilde på bygget';
         patch(it.key, { done: msg });
         if (msg.startsWith('Importert')) ok++;
       } catch (e) { notifyError(e); patch(it.key, { error: e instanceof Error ? e.message : String(e) }); }
@@ -157,6 +158,19 @@ export function ImportPage() {
     })));
     if (error) throw new Error(`Vedlegg: ${error.message}`);
     return list.length;
+  }
+
+  /** Forsidebildet fra rapporten (uten bølgen) blir forsidebilde på bygget – bare hvis bygget ikke har et fra før. */
+  async function addCover(it: Item, buildingId: string): Promise<boolean> {
+    if (!it.cover) return false;
+    try {
+      const has = await q<{ id: string }[]>(supabase.from('attachments').select('id').eq('building_id', buildingId).eq('kind', 'forside').is('deleted_at', null).limit(1));
+      if (has.length) return false;
+      const { cropImages } = await import('../lib/norikImport/pdf');
+      const [blob] = await cropImages(await it.file.arrayBuffer(), [it.cover]);
+      await uploadPhoto(orgId, { table: 'buildings', id: buildingId }, blob, 'forside', { caption: 'Fra Norik-rapport' });
+      return true;
+    } catch (e) { notifyError(e); return false; }
   }
 
   /** Bildene i avvikskortene klippes ut av PDF-en (lokalt) og lastes opp som foto på avviket. */
