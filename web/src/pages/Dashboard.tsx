@@ -359,6 +359,20 @@ function BuildingHero({ id }: { id: string }) {
   );
 }
 
+type RecentCtx = { devCount: (id: string) => number; who: (id: string | null) => string };
+const STATUS_RANK: Record<string, number> = { utkast: 0, planlagt: 1, fullfort: 2 };
+const nameOf = (k: Inspection & { installations?: { name?: string } | null }) => `${k.title ?? ''} ${k.installations?.name ?? ''}`.trim();
+/** Sorteringer for «Siste kontroller». Status: pågår før fullført. Navn: kontrolltittel og anlegg, A–Å. */
+const RECENT_SORTS = {
+  status: { label: 'Status', cmp: (a: Inspection, b: Inspection) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) },
+  navn: { label: 'Navn', cmp: (a: Inspection, b: Inspection) => nameOf(a).localeCompare(nameOf(b), 'nb', { numeric: true }) },
+  dato: { label: 'Dato (nyest)', cmp: (a: Inspection, b: Inspection) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? '') },
+  avvik: { label: 'Avvik (flest)', cmp: (a: Inspection, b: Inspection, c: RecentCtx) => c.devCount(b.id) - c.devCount(a.id) },
+  utfort: { label: 'Utført av', cmp: (a: Inspection, b: Inspection, c: RecentCtx) => c.who(a.performed_by).localeCompare(c.who(b.performed_by), 'nb') },
+} satisfies Record<string, { label: string; cmp: (a: Inspection, b: Inspection, c: RecentCtx) => number }>;
+type RecentSort = keyof typeof RECENT_SORTS;
+const RECENT_SORT_KEY = 'ik.siste.sort';
+
 /** Siste kontroller i valgt utvalg (kunde, bygg eller anlegg). */
 function RecentInspections() {
   const nav = useNavigate();
@@ -366,16 +380,41 @@ function RecentInspections() {
   const inspections = useInspections();
   const profiles = useProfiles();
   const deviations = useDeviations();
-  const rows = (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status !== 'planlagt')
-    .sort((a, b) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? '')).slice(0, 6);
-  if (!rows.length) return null;
+  const [sort, setSortState] = useState<[RecentSort, RecentSort]>(() => {
+    try { const v = JSON.parse(localStorage.getItem(RECENT_SORT_KEY) ?? 'null'); if (Array.isArray(v) && v.every((x) => x in RECENT_SORTS)) return v as [RecentSort, RecentSort]; } catch { /* privat modus */ }
+    return ['status', 'navn'];
+  });
+  const setSort = (v: [RecentSort, RecentSort]) => { setSortState(v); try { localStorage.setItem(RECENT_SORT_KEY, JSON.stringify(v)); } catch { /* privat modus */ } };
+  // Klikk på en kolonne: den blir første sortering, den forrige blir nummer to
+  const byColumn = (k: RecentSort) => setSort(k === sort[0] ? sort : [k, sort[0]]);
   const devCount = (id: string) => (deviations.data ?? []).filter((d) => d.inspection_id === id).length;
+  // De siste seks (etter dato) i utvalget, deretter sortert som valgt
+  const latest = (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status !== 'planlagt')
+    .sort((a, b) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? '')).slice(0, 6);
+  const ctx = { devCount, who: (id: string | null) => profileName(profiles.data, id) };
+  const rows = [...latest].sort((a, b) => RECENT_SORTS[sort[0]].cmp(a, b, ctx) || RECENT_SORTS[sort[1]].cmp(a, b, ctx)
+    || (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? ''));
+  if (!rows.length) return null;
+  const th = (k: RecentSort, label: string) => (
+    <Table.Th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => byColumn(k)} aria-sort={sort[0] === k ? 'ascending' : undefined}>
+      {label}{sort[0] === k ? ' ▾' : sort[1] === k ? ' ▿' : ''}
+    </Table.Th>
+  );
+  const opts = Object.entries(RECENT_SORTS).map(([value, x]) => ({ value, label: x.label }));
   return (
     <>
-      <Title order={4} mb="xs">Siste kontroller</Title>
+      <Group justify="space-between" align="flex-end" mb="xs" wrap="wrap">
+        <Title order={4}>Siste kontroller</Title>
+        <Group gap="xs">
+          <Select size="xs" w={150} aria-label="Sorter etter" data={opts} value={sort[0]} allowDeselect={false}
+            leftSection={<Text size="xs" c="dimmed" pl={6}>1.</Text>} onChange={(v) => v && setSort([v as RecentSort, v === sort[1] ? sort[0] : sort[1]])} />
+          <Select size="xs" w={150} aria-label="Deretter etter" data={opts.filter((o) => o.value !== sort[0])} value={sort[1]} allowDeselect={false}
+            leftSection={<Text size="xs" c="dimmed" pl={6}>2.</Text>} onChange={(v) => v && setSort([sort[0], v as RecentSort])} />
+        </Group>
+      </Group>
       <Paper withBorder mb="lg" style={{ overflow: 'hidden' }}>
         <CardTable minWidth={600}><Table highlightOnHover verticalSpacing={6}>
-          <Table.Thead><Table.Tr><Table.Th>Kontroll</Table.Th><Table.Th>Status</Table.Th><Table.Th>Dato</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Utført av</Table.Th></Table.Tr></Table.Thead>
+          <Table.Thead><Table.Tr>{th('navn', 'Kontroll')}{th('status', 'Status')}{th('dato', 'Dato')}{th('avvik', 'Avvik')}{th('utfort', 'Utført av')}</Table.Tr></Table.Thead>
           <Table.Tbody>
             {rows.map((k) => (
               <Table.Tr key={k.id} style={{ cursor: 'pointer', background: inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>

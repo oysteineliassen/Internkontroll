@@ -230,6 +230,13 @@ const server = http.createServer((req, res) => {
   const shot = (n) => OUTDIR ? page.screenshot({ path: OUTDIR + '/' + n + '.png' }) : null;
   const go=async(h)=>{ await page.goto('http://localhost:' + PORT + '/#'+h); await page.reload(); await page.waitForTimeout(2500); };
   await setScope({ kind: 'all' });
+  // E2E_PAGES=1 E2E_OUT=<mappe>: bare skjermbilder av hovedsidene (før/etter-sammenligning av utseendet)
+  if (process.env.E2E_PAGES) {
+    const pages = [['oversikt', '/'], ['kunder', '/kunder'], ['kunde', '/kunder/c1'], ['bygg', '/bygg/b1'], ['anlegg', '/anlegg/i1'],
+      ['kontroller', '/kontroller'], ['kontroll', '/kontroller/k1'], ['avvik', '/avvik'], ['avvik_detalj', '/avvik/d1'], ['ordre', '/ordre'], ['dokumenter', '/dokumenter']];
+    for (const [n, r] of pages) { await go(r); await page.screenshot({ path: OUTDIR + '/' + n + '.png', fullPage: true }); }
+    await browser.close(); server.close(); return;
+  }
 
 
   const dlg = () => page.locator('[role="dialog"]').last();
