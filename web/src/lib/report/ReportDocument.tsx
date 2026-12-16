@@ -54,9 +54,6 @@ const s = StyleSheet.create({
   draftTag: { fontSize: 8, fontWeight: 'bold', color: '#ffffff', backgroundColor: C.accent, paddingVertical: 2, paddingHorizontal: 6, borderRadius: 2, alignSelf: 'flex-end', marginBottom: 3 },
   // Forside
   coverPage: { fontFamily: 'DejaVu', fontSize: 9, color: C.text, padding: 0 },
-  coverPhoto: { width: '100%', height: 400, objectFit: 'cover' },
-  coverNoPhoto: { width: '100%', height: 400, backgroundColor: C.soft },
-  coverBand: { position: 'relative', overflow: 'hidden', backgroundColor: C.navy, paddingHorizontal: 40, paddingTop: 28, paddingBottom: 30, borderTopWidth: 5, borderTopColor: C.accent },
   coverKicker: { fontSize: 9.5, color: '#F4708C', letterSpacing: 2 },
   coverTitle: { fontSize: 26, color: '#ffffff', fontWeight: 'bold', marginTop: 4 },
   coverSub: { fontSize: 12, color: '#c9c9cf', marginTop: 4 },
@@ -64,7 +61,6 @@ const s = StyleSheet.create({
   fact: { width: '50%', paddingVertical: 10, paddingRight: 14, borderBottomWidth: 0.5, borderBottomColor: C.line },
   factLabel: { fontSize: 7.5, color: C.accent, letterSpacing: 0.8 },
   factValue: { fontSize: 11, marginTop: 2 },
-  coverFooter: { position: 'absolute', top: 770, left: 40, right: 40, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   // Innhold
   h1: { fontSize: 15, fontWeight: 'bold', color: C.navy, marginBottom: 10, borderLeftWidth: 3, borderLeftColor: C.accent, paddingLeft: 7 },
   h2: { fontSize: 10.5, fontWeight: 'bold', color: C.navy, marginTop: 12, marginBottom: 5 },
@@ -219,32 +215,30 @@ function CoverPage({ data }: { data: ReportData }) {
     ['PROSJEKTNUMMER', k.projectNumber],
     ['KONTROLLØR', personText(k.performedBy)],
   ];
+  // Forside «10b»: lys og luftig, logo øverst, stor tittel, innrammet bilde og en stor grå Q nederst til høyre
+  const kicker = `KONTROLLRAPPORT${data.tenant ? ' · LEIETAKER' : ''}${k.isSelfCheck ? ' · EGENKONTROLL' : ''}${k.status !== 'fullfort' ? '   ·   UTKAST' : ''}`;
   return (
     <Page size="A4" style={s.coverPage}>
-      {data.cover ? <Image src={data.cover} style={s.coverPhoto} /> : <View style={s.coverNoPhoto} />}
-      <View style={s.coverBand}>
-        {/* Svak Q fra logoen i høyre del, som i profilens bannere */}
-        <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 160, height: 160, right: -8, top: -12 }}>
-          <Path d={Q_MARK_PATH} fill="#3C3E53" />
-        </Svg>
-        <Text style={s.coverKicker}>KONTROLLRAPPORT{data.tenant ? ' · LEIETAKER' : ''}{k.isSelfCheck ? ' · EGENKONTROLL' : ''}{k.status !== 'fullfort' ? '   ·   UTKAST' : ''}</Text>
-        <Text style={s.coverTitle}>{fag}</Text>
+      <Svg viewBox="0 0 100 100" style={{ position: 'absolute', width: 440, height: 440, right: -50, bottom: -40 }}>
+        <Path d={Q_MARK_PATH} fill={C.soft} />
+      </Svg>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 36, marginHorizontal: 40 }}>
+        <View>{data.org.logo ? <Image src={data.org.logo} style={{ width: 150, height: 38, objectFit: 'contain', objectPosition: 'left' }} /> : <Text style={s.logoText}>{data.org.name}</Text>}</View>
+        <View>{[data.org.address, data.org.phone, data.org.email].filter(Boolean).map((v) => <Text key={v} style={[s.small, { textAlign: 'right' }]}>{v}</Text>)}</View>
       </View>
-      <View style={s.coverFacts}>
+      <View style={{ marginTop: 44, marginHorizontal: 40 }}>
+        <Text style={[s.coverKicker, { color: C.accent }]}>{kicker}</Text>
+        <Text style={[s.coverTitle, { color: C.navy, fontSize: 30 }]}>{fag}</Text>
+        <View style={{ width: 46, height: 4, backgroundColor: C.accent, marginTop: 12 }} />
+      </View>
+      {data.cover ? <Image src={data.cover} style={{ height: 300, objectFit: 'cover', marginTop: 24, marginHorizontal: 40, borderRadius: 2 }} /> : null}
+      <View style={[s.coverFacts, { marginTop: 16 }]}>
         {facts.filter(([, v]) => v).map(([label, v]) => (
           <View key={label} style={s.fact}>
             <Text style={s.factLabel}>{label}</Text>
             {(Array.isArray(v) ? v : [v]).map((line, i) => <Text key={i} style={s.factValue}>{line}</Text>)}
           </View>
         ))}
-      </View>
-      <View style={s.coverFooter}>
-        <View>
-          {data.org.logo ? <Image src={data.org.logo} style={{ width: 170, height: 42, objectFit: 'contain', objectPosition: 'left' }} /> : <Text style={s.logoText}>{data.org.name}</Text>}
-        </View>
-        <View>
-          {[data.org.address, data.org.phone, data.org.email].filter(Boolean).map((v) => <Text key={v} style={[s.small, { textAlign: 'right' }]}>{v}</Text>)}
-        </View>
       </View>
     </Page>
   );
