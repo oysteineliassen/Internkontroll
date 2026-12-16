@@ -277,7 +277,7 @@ const server = http.createServer((req, res) => {
       if (await page.locator('[role="dialog"]').count()) problem = 'dialogen er fortsatt åpen';
       else if (!reqs.some((r) => expect.test(r))) problem = 'forventet ' + expect + ', fikk: ' + (reqs.join(' || ').slice(0, 300) || 'ingen skriving');
       else if (opts.note && !opts.note.test(await notes())) problem = 'forventet melding ' + opts.note + ', fikk: ' + await notes();
-    } catch (e) { problem = e.message.split('\n')[0]; }
+    } catch (e) { problem = (process.env.E2E_FULLERR ? e.message : e.message.split('\n')[0]); }
     if (!problem && realErrors().length) problem = 'JS-feil: ' + realErrors().join(' | ').slice(0, 300);
     console.log(problem ? '✗' : '✓', name, problem);
     if (problem) failures.push(name + ': ' + problem);
@@ -299,8 +299,8 @@ const server = http.createServer((req, res) => {
   await flow('ny_kontroll_fra_anlegg', '/anlegg/i1', btn('Ny kontroll'), /POST inspections/, { note: /planlagt/ });
   await flow('ny_oppgave_fra_anlegg', '/anlegg/i1', btn('Ny oppgave'), /POST schedule_tasks/);
   await flow('ny_kontroll', '/kontroller', btn('Ny kontroll'), /POST inspections/);
-  await flow('planlegging', '/kontroller/k1', btn('Planlegging'), /PATCH inspections/);
-  await flow('opplysninger', '/kontroller/k1', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await btn('Lagre')(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
+  await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
+  await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
   await flow('nytt_prosjekt', '/bygg/b1', btn('Nytt prosjekt'), /PATCH buildings .*"project_history":\[\{"number":"P-100"/, { fill: async (d) => { await d.getByLabel('Prosjektnummer').fill('P-200'); } });
   await flow('ny_leietaker', '/bygg/b1', btn('Ny leietaker'), /POST tenants .*"building_id":"b1"/);
   await flow('nytt_navn_leietaker', '/bygg/b1', async () => { await page.getByRole('button', { name: 'Rediger Kiwi Storgata' }).click(); await page.waitForTimeout(400); await dlg().getByLabel('Navn').fill('Rema Storgata'); },
@@ -326,7 +326,7 @@ const server = http.createServer((req, res) => {
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
 
-  await flow('maling_to_batterier', '/kontroller/k1', async () => {
+  await flow('maling_to_batterier', '/kontroller/k1?fane=malinger', async () => {
     await btn('Ny måling')(); await page.waitForTimeout(400);
     await dlg().getByLabel('Type').fill('Batterispenning'); await dlg().getByLabel('Enhet').fill('V');
     await dlg().getByLabel('Batteri 1: verdi').fill('13,6'); await dlg().getByLabel('Batteri 2: verdi').fill('13,7');
@@ -372,9 +372,9 @@ const server = http.createServer((req, res) => {
   const trash = () => page.locator('button[aria-label="Slett"]').first().click();
   await del('slett_oppgave', '/arshjul', btn('Slett'), 'schedule_tasks');
   await del('slett_armatur', '/armaturer', trash, 'luminaires');
-  await del('slett_maling', '/kontroller/k1', trash, 'inspection_measurements');
+  await del('slett_maling', '/kontroller/k1?fane=malinger', trash, 'inspection_measurements');
   await del('slett_avvik', '/avvik/d1', btn(/Slett/), 'deviations');
-  await del('slett_kontroll', '/kontroller/k1', btn(/Slett/), 'inspections');
+  await del('slett_kontroll', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click(); }, 'inspections');
 
   await browser.close(); server.close();
   if (failures.length) { console.error('\n' + failures.length + ' flyt(er) feilet:\n- ' + failures.join('\n- ')); process.exit(1); }

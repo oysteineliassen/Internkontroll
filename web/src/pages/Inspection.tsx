@@ -218,16 +218,16 @@ export function InspectionPage() {
             <Grid>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Stack gap="xs">
-                  <Textarea label="Formål/hensikt" autosize minRows={2} value={info.purpose ?? ''} onChange={(e) => setInfo((s) => ({ ...s, purpose: e.currentTarget.value }))} />
-                  <Textarea label="Konklusjon" autosize minRows={2} value={info.conclusion ?? ''} onChange={(e) => setInfo((s) => ({ ...s, conclusion: e.currentTarget.value }))} />
-                  <TextInput label="Tilstand" placeholder="F.eks. God / Tilfredsstillende / Ikke tilfredsstillende" value={info.condition ?? ''} onChange={(e) => setInfo((s) => ({ ...s, condition: e.currentTarget.value }))} />
+                  <Textarea label="Formål/hensikt" autosize minRows={2} value={info.purpose ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, purpose: v })); }} />
+                  <Textarea label="Konklusjon" autosize minRows={2} value={info.conclusion ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, conclusion: v })); }} />
+                  <TextInput label="Tilstand" placeholder="F.eks. God / Tilfredsstillende / Ikke tilfredsstillende" value={info.condition ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, condition: v })); }} />
                 </Stack>
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 6 }}>
                 <Stack gap="xs">
-                  <TextInput label="Referansenivå forskrift/norm" placeholder="F.eks. NS 3960:2019, TEK17" value={info.regulation_level ?? ''} onChange={(e) => setInfo((s) => ({ ...s, regulation_level: e.currentTarget.value }))} />
-                  <Textarea label="Kommentar" autosize minRows={2} description="Fylles også fra appen (oppsummering ved fullføring)" value={info.summary ?? ''} onChange={(e) => setInfo((s) => ({ ...s, summary: e.currentTarget.value }))} />
-                  <Textarea label="Kontrollerklæring" autosize minRows={2} value={info.declaration ?? ''} onChange={(e) => setInfo((s) => ({ ...s, declaration: e.currentTarget.value }))} />
+                  <TextInput label="Referansenivå forskrift/norm" placeholder="F.eks. NS 3960:2019, TEK17" value={info.regulation_level ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, regulation_level: v })); }} />
+                  <Textarea label="Kommentar" autosize minRows={2} description="Fylles også fra appen (oppsummering ved fullføring)" value={info.summary ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, summary: v })); }} />
+                  <Textarea label="Kontrollerklæring" autosize minRows={2} value={info.declaration ?? ''} onChange={(e) => { const v = e.currentTarget.value; setInfo((s) => ({ ...s, declaration: v })); }} />
                 </Stack>
               </Grid.Col>
             </Grid>

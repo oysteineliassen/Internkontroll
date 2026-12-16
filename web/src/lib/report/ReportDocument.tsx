@@ -152,7 +152,7 @@ function Photos({ photos, big }: { photos: ReportPhoto[]; big?: boolean }) {
   return <View style={s.photos}>{photos.map((p, i) => <Image key={i} src={p.src} style={big ? s.photo : s.thumb} />)}</View>;
 }
 
-const personText = (p: ReportPerson | null) => (p ? [p.name, p.certificate].filter(Boolean).join(', ') : null);
+const personText = (p: ReportPerson | null) => (p ? [p.name, p.certificate].filter(Boolean).join('\n') : null);
 
 /** Felles ramme for innholdssider: topptekst, bunntekst og evt. «UTKAST». */
 function ContentPage({ data, children, landscape }: { data: ReportData; children: ReactNode; landscape?: boolean }) {
