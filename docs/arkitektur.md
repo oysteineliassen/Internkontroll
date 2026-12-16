@@ -202,6 +202,8 @@ Alle skrivinger går gjennom `web/src/offline/repo.ts`, som i én transaksjon se
 
 ### 4.6 Låsing av avvik etter synk
 
+> **Endret 06.12.2026 / migrasjon 45:** synkede avvik kan nå endres fra appen. Låsen under gjelder bare utbedrer og de avviklede Android-/iPhone-appene. Synk skjer også automatisk (se `docs/drift/4-beslutninger.md`).
+
 Målet er at et avvik ikke skal kunne endres i appen og på web samtidig.
 
 - **I appen:** Et avvik er låst når serveren har bekreftet raden (`updated_at` fra serveren finnes).

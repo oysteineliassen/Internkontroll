@@ -11,7 +11,7 @@ Nye beslutninger legges nederst.
 | 30.11–01.12.2026 | **Én webapp (PWA) i stedet for Android-app** | Egen Android- og iPhone-app | Én kodebase, virker på alle telefoner, ingen app-butikk. Android-appen ligger i git-historikken |
 | 06.12.2026 | Roller: **admin, tekniker, utbedrer, forvalter**, tilgang per kunde/bygg | Bare admin/tekniker | Eksterne utbedrere og forvaltere skal bare se sitt (migrasjon 28, 30) |
 | 06.12.2026 | **Appen sender automatisk** når det er nett (etter lagring, ved åpning, når nettet kommer tilbake) | Bare manuell synk (beslutning 12 i arkitektur §0) | Teknikere glemte å synke. `docs/arkitektur.md` §0 nr. 12 og §4.5 er **utdatert** på dette punktet (`web/src/offline/sync.ts`, `startAutoPush`) |
-| 06.12.2026 | **Avvik kan endres i appen også etter synk** | Låst etter første synk (beslutning 11 i arkitektur §0) | Avklart i runde 6. **NB:** serveren låser fortsatt – se `3-hvis-x-sjekk-y.md`. `docs/arkitektur.md` §0 nr. 11 og §4.6 er utdatert |
+| 06.12.2026 | **Avvik kan endres i appen også etter synk** | Låst etter første synk (beslutning 11 i arkitektur §0) | Avklart i runde 6. Serveren låste fortsatt til migrasjon 45 (16.12). `docs/arkitektur.md` §0 nr. 11 og §4.6 er utdatert |
 | 2026 | **Ingen kundedata til KI-tjenester** som ikke er godkjent. Bare Copilot er godkjent. Innlesing av sentralfiler og PDF skjer lokalt i nettleseren | Sende filer til en KI-tjeneste for tolkning | Personvern og avtaler |
 | 2026 | **Ikke kopiere Norik-tekster** ordrett | Kopiere sjekklister og standardtekster | Opphavsrett. Egne tekster skrives |
 | 2026 | Tilgangskoder i sentralfiler (installatør-/masterkoder, passord) **vises og lagres aldri** | Ta dem med i importen | Sikkerhet |

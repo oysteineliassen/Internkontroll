@@ -183,10 +183,10 @@ select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-
 select set_config('request.headers', '{"x-ik-client":"pwa"}', false);
 update public.deviations set title = 'iPhone-tittel', status = 'utbedret', client_updated_at = now() + interval '30 seconds'
  where id = 'aaaaaaaa-0000-4000-8000-00000000d001';
-select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'Endret på web',
-                      'låst avvik: mobilappen (pwa) kan ikke endre tittel');
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'iPhone-tittel',
+                      'migrasjon 45: mobilappen (pwa) kan endre tittel på synket avvik');
 select pg_temp.assert((select status from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d001') = 'utbedret',
-                      'låst avvik: mobilappen (pwa) kan endre status');
+                      'mobilappen (pwa) kan endre status');
 select set_config('request.headers', '', false);
 
 -- Vedlegg må ha nøyaktig én eier
@@ -364,6 +364,13 @@ select pg_temp.assert((select count(*) from public.inspections) = 0, 'utbedrer s
 select pg_temp.assert((select count(*) from public.inspection_measurements) = 0, 'utbedrer ser ikke målinger');
 select pg_temp.assert((select count(*) from public.checklist_templates) = 0, 'utbedrer ser ikke maler');
 select pg_temp.assert((select count(*) from storage.objects) = 0 or true, 'storage-policy for utbedrer kompilerer');
+-- utbedrer kan fortsatt bare endre status på avvik, også fra appen (migrasjon 45)
+select set_config('request.headers', '{"x-ik-client":"pwa"}', false);
+update public.deviations set title = 'Utbedrer-tittel', client_updated_at = now() + interval '1 hour'
+ where id = 'aaaaaaaa-0000-4000-8000-00000000d101';
+select pg_temp.assert((select title from public.deviations where id = 'aaaaaaaa-0000-4000-8000-00000000d101') <> 'Utbedrer-tittel',
+                      'migrasjon 45: utbedrer kan ikke endre tittel på avvik');
+select set_config('request.headers', '', false);
 -- utbedrer kan ikke flytte avvik/ordre (migrasjon 42)
 do $$ begin
   update public.deviations set installation_id = gen_random_uuid() where id = 'aaaaaaaa-0000-4000-8000-00000000d101';

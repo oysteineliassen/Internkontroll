@@ -27,7 +27,7 @@ Start med feilene vi allerede har truffet – det er de som kommer tilbake.
 | Rød linje «endringer ble overstyrt» | Noen endret det samme på nettsiden. Trykk «Se gjennom» | `web/src/mobile/Conflicts.tsx`, `docs/arkitektur.md` §4.6 |
 | Bilde lastes ikke opp | Synk viser «Prøv igjen» etter 10 mislykkede forsøk | `docs/arkitektur.md` §4.4 |
 | «Varig lagring er ikke bekreftet» | Legg appen på hjemskjermen. Ikke slett nettleserdata | `web/src/mobile/Sync.tsx` |
-| Endring på et synket avvik i appen «forsvinner» etter synk | **Kjent feil (16.12):** appen lar deg endre synkede avvik, men serveren beholder gamle verdier for alt unntatt status. Endre på nettsiden inntil feilen er rettet | `web/src/mobile/Deviation.tsx` vs. `supabase/migrations/20261205000014_lock_from_pwa.sql` |
+| Endring på et synket avvik i appen «forsvinner» etter synk | Migrasjon 45 er ikke kjørt i produksjon. Før den forkastet serveren alt unntatt status fra appen (feil funnet 16.12) | `supabase/migrations/20270103000045_avvik_kan_endres_fra_appen.sql` |
 | Gammel versjon av appen | Trykk «Ny versjon – Oppdater» | `web/src/mobile/Update.tsx` |
 | Data borte etter innlogging | En annen bruker logget inn på telefonen – da tømmes lokale data | `web/src/offline/sync.ts` (`claimDevice`) |
 | Synk feiler etter ny versjon | Ny tabell/kolonne finnes ikke på serveren ennå. Valgfrie tabeller (f.eks. leietakere) hoppes over til migrasjonen er kjørt | `web/src/offline/localdb.ts` (`optional`) |
