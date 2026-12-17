@@ -349,7 +349,16 @@ const server = http.createServer((req, res) => {
 
   // Import av Norik-PDF (fiktiv rapport laget her, leses lokalt i nettleseren)
   await flow('importer_norik', '/import', async () => {
-    await page.locator('input[type=file]').setInputFiles({ name: 'norik-test.pdf', mimeType: 'application/pdf', buffer: await norikPdf() });
+    // Dra og slipp PDF-en på kortet (samme vei som «Velg PDF-filer»)
+    const b64 = (await norikPdf()).toString('base64');
+    const dt = await page.evaluateHandle((b) => {
+      const bytes = Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0));
+      const d = new DataTransfer(); d.items.add(new File([bytes], 'norik-test.pdf', { type: 'application/pdf' })); return d;
+    }, b64);
+    const card = page.getByText('Norik-rapporter (PDF)');
+    await card.dispatchEvent('dragenter', { dataTransfer: dt });
+    await page.getByText('Slipp PDF-filene her').waitFor({ timeout: 3000 });
+    await card.dispatchEvent('drop', { dataTransfer: dt });
     await page.getByText('2 avvik').waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: /^Gå videre med 1 rapport/ }).click();
     await dlg().getByText('Dette blir opprettet nytt').waitFor();

@@ -3,7 +3,7 @@ import {
 } from '@mantine/core';
 import { IconDownload, IconPencil, IconPlus, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { coverage, type Coverage, type DetectorSort, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../lib/detectors';
 import { newId } from '../lib/db';
 import { downloadFile, parseCsv, parseXlsx, toCsv, toXlsx } from '../lib/sheet';
@@ -40,8 +40,13 @@ export function subLine(v: Record<string, string | undefined>): string {
   return [!inAddr && v.sloyfe && `Sløyfe ${v.sloyfe}`, v.sone, plass].filter(Boolean).join(' · ');
 }
 
-export function DetectorListEditor({ title, columns, data, onChange, readOnly }: {
+/** Regneark detektorlisten kan importere (også ved dra og slipp). */
+export const SHEET_ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export function DetectorListEditor({ title, columns, data, onChange, readOnly, file }: {
   title: string; columns: FormField[]; data: DetectorData; onChange: (d: DetectorData) => void; readOnly?: boolean;
+  /** Regneark dratt inn i vinduet: importeres som med «Importer». */
+  file?: File | null;
 }) {
   const [sort, setSort] = useState<DetectorSort>('adresse');
   const [q, setQ] = useState('');
@@ -54,6 +59,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
     .filter((r) => !s || Object.values(r.values).some((v) => String(v ?? '').toLowerCase().includes(s))), [data.rows, sort, s]);
   const setRows = (rows: DetectorRow[]) => onChange({ ...data, rows });
 
+  useEffect(() => { if (file && !readOnly) void readFile(file); }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
   async function readFile(f: File | null) {
     if (!f) return;
     try {
@@ -86,7 +92,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly }:
         <TextInput size="xs" placeholder="Søk" leftSection={<IconSearch size={14} />} value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 1, minWidth: 120 }} />
         {!readOnly && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEdit({ id: newId(), values: {}, tested: false, last_tested: null })}>Ny</Button>}
         {!readOnly && (
-          <FileButton accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(f) => void readFile(f)}>
+          <FileButton accept={SHEET_ACCEPT} onChange={(f) => void readFile(f)}>
             {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconUpload size={14} />}>Importer</Button>}
           </FileButton>
         )}

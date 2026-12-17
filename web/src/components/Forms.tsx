@@ -23,9 +23,10 @@ import type {
   Attachment, ChecklistAnswer, Deviation, FormData, FormField, FormRow, FormTemplate, Inspection, InspectionForm, Luminaire, RowStatus,
 } from '../lib/types';
 import { PhotoGrid, confirmDelete, notifyError, notifyOk } from './Ui';
-import { DetectorListEditor } from './DetectorList';
+import { DetectorListEditor, SHEET_ACCEPT } from './DetectorList';
+import { accepts, DropFiles } from './DropFiles';
 import { coverage } from '../lib/detectors';
-import { PanelImportButton, panelImportTarget, type OtherForm } from './PanelImport';
+import { PANEL_ACCEPT, PanelImportButton, panelImportTarget, type OtherForm } from './PanelImport';
 import { applyImport as applyPanelImport } from '../lib/panelImport/apply';
 import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, valuesFromLuminaire } from '../lib/luminaires';
 import { LuminairePicker } from './LuminairePicker';
@@ -109,6 +110,9 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
   const nav = useNavigate();
   const [data, setData] = useState<FormData>({});
   const [busy, setBusy] = useState(false);
+  // Filer dratt inn i vinduet: sentralfil til «Les inn fra sentralfil», regneark til detektorlisten
+  const [panelFile, setPanelFile] = useState<File | null>(null);
+  const [sheetFile, setSheetFile] = useState<File | null>(null);
   useEffect(() => { if (form) setData(structuredClone(form.data ?? {})); }, [form]);
 
   const rowPhotos = useQuery({
@@ -216,9 +220,17 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
 
   return (
     <Modal opened onClose={() => (dirty ? confirmLeave(onClose) : onClose())} size={form.kind === 'table' ? '100%' : 'xl'}
-      title={<Group gap="xs"><Text fw={600}>{form.title}</Text><Badge variant="light">{formKindLabel(form.kind)}</Badge></Group>}>
+      styles={{ title: { flex: 1 } }}
+      title={<Group gap="xs" wrap="nowrap"><Text fw={600}>{form.title}</Text><Badge variant="light">{formKindLabel(form.kind)}</Badge>
+        {/* Lagre øverst også: toppen av vinduet står fast mens man blar i lange lister */}
+        <Button size="xs" ml="auto" mr="sm" loading={busy} disabled={!dirty} onClick={() => save(data, false).then(() => notifyOk('Lagret')).catch(() => undefined)}>Lagre</Button></Group>}>
+      <DropFiles disabled={!importTarget && form.kind !== 'detectors'} multiple={false}
+        accept={[importTarget ? PANEL_ACCEPT : '', form.kind === 'detectors' ? SHEET_ACCEPT : ''].filter(Boolean).join(',')}
+        label={form.kind === 'detectors' ? 'Slipp sentralfil eller regneark her' : 'Slipp sentralfilen her'}
+        onRejected={(f) => notifyError(new Error(`Kan ikke lese «${f[0].name}» her`))}
+        onFiles={([f]) => { if (form.kind === 'detectors' && accepts(f, SHEET_ACCEPT)) setSheetFile(f); else setPanelFile(f); }}>
       {importTarget && (
-        <PanelImportButton target={importTarget} fields={fields} current={data.values} onApply={applyImport} others={otherForms} onApplyOthers={applyOthers} />
+        <PanelImportButton target={importTarget} fields={fields} current={data.values} onApply={applyImport} others={otherForms} onApplyOthers={applyOthers} file={panelFile} />
       )}
       {form.kind === 'fields' && (
         <Grid>
@@ -231,7 +243,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
       )}
 
       {form.kind === 'detectors' && (
-        <DetectorListEditor title={form.title} columns={fields} data={asDetectors(data)} onChange={(d) => setData(d as unknown as FormData)} />
+        <DetectorListEditor title={form.title} columns={fields} data={asDetectors(data)} onChange={(d) => setData(d as unknown as FormData)} file={sheetFile} />
       )}
 
       {form.kind === 'table' && (
@@ -369,6 +381,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
           </Stack>
         </Modal>
       )}
+      </DropFiles>
       <Group justify="flex-end" mt="md">
         <Button variant="default" onClick={() => (dirty ? confirmLeave(onClose) : onClose())}>Lukk</Button>
         <Button loading={busy} disabled={!dirty} onClick={() => save().catch(() => undefined)}>Lagre</Button>
@@ -416,8 +429,17 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
   const refresh = () => { qc.invalidateQueries({ queryKey: ['inspection_forms', inspection.id] }); qc.invalidateQueries({ queryKey: ['inspection_docs', inspection.id] }); };
   const available = useMemo(() => templatesFor(templates.data ?? [], discipline), [templates.data, discipline]);
   const maxOrder = Math.max(0, ...(forms.data ?? []).map((f) => f.sort_order));
+  const uploadDocs = async (files: File[]) => {
+    try {
+      for (const f of files) await uploadDocument(orgId, inspection.id, f);
+      notifyOk(`${files.length} fil(er) lastet opp`);
+      refresh();
+    } catch (e) { notifyError(e); }
+  };
 
   return (
+    <DropFiles accept="application/pdf,image/*" label="Slipp PDF-er eller bilder her" onFiles={(f) => void uploadDocs(f)} disabled={!!open}
+      onRejected={(f) => notifyError(new Error(`Bare PDF og bilder kan lastes opp (${f.map((x) => x.name).join(', ')})`))}>
     <Card withBorder mb="md">
       <Group justify="space-between" mb="xs">
         <div>
@@ -446,13 +468,7 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
               {available.length === 0 && <Menu.Item disabled>Ingen vedleggsmaler for faget</Menu.Item>}
             </Menu.Dropdown>
           </Menu>
-          <FileButton accept="application/pdf,image/*" multiple onChange={async (files) => {
-            try {
-              for (const f of files) await uploadDocument(orgId, inspection.id, f);
-              notifyOk(`${files.length} fil(er) lastet opp`);
-              refresh();
-            } catch (e) { notifyError(e); }
-          }}>
+          <FileButton accept="application/pdf,image/*" multiple onChange={uploadDocs}>
             {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconUpload size={14} />}>Last opp fil</Button>}
           </FileButton>
         </Group>
@@ -506,5 +522,6 @@ export function InspectionForms({ inspection, discipline }: { inspection: Inspec
       </Table></Table.ScrollContainer>
       {open && <FormEditor form={open} inspection={inspection} onClose={() => setOpen(null)} />}
     </Card>
+    </DropFiles>
   );
 }

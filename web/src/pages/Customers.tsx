@@ -20,6 +20,7 @@ import { PlanInspectionModal } from './Inspections';
 import { ActionIcon, FileButton, Image } from '@mantine/core';
 import { IconCamera, IconTrash } from '@tabler/icons-react';
 import { PhotoGrid, notifyError, notifyOk } from '../components/Ui';
+import { DropFiles } from '../components/DropFiles';
 import { uploadPhoto, useSignedUrls } from '../lib/photos';
 import { PLAN_MAX_SIDE } from '../lib/planMarker';
 import { controlNumber, plannedLabel } from '../lib/labels';
@@ -225,6 +226,11 @@ export function BuildingPage() {
   const { orgId, isAdmin } = useMe();
   const qc = useQueryClient();
   const nav = useNavigate();
+  const uploadCover = async (f: File | null) => {
+    if (!f) return;
+    try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); qc.invalidateQueries({ queryKey: ['covers', id] }); }
+    catch (e) { notifyError(e); }
+  };
   const building = useQuery({
     queryKey: ['building', id],
     queryFn: () => q<Building & { customers: Customer }>(supabase.from('buildings').select('*, customers(*)').eq('id', id).single()),
@@ -291,16 +297,13 @@ export function BuildingPage() {
                 {b.account_manager_id && <Text size="sm" c="dimmed">Kundeansvarlig: {profileName(profilesB.data, b.account_manager_id)}</Text>}
               </Stack>
             </Card>
+            <DropFiles accept="image/*" multiple={false} label="Slipp bildet her" onFiles={([f]) => void uploadCover(f)}>
             <Card>
               <Group justify="space-between" mb="sm">
                 <Title order={4}>Forsidebilde</Title>
                 <Group gap={6}>
                   {!!covers.data?.length && <ActionIcon variant="default" size="lg" aria-label="Juster utsnitt" onClick={() => setCropping(true)}><IconCrop size={16} /></ActionIcon>}
-                  <FileButton accept="image/*" onChange={async (f) => {
-                    if (!f) return;
-                    try { await uploadPhoto(orgId, { table: 'buildings', id }, f, 'forside'); notifyOk('Forsidebildet er lastet opp'); qc.invalidateQueries({ queryKey: ['covers', id] }); }
-                    catch (e) { notifyError(e); }
-                  }}>
+                  <FileButton accept="image/*" onChange={uploadCover}>
                     {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconCamera size={14} />}>Last opp</Button>}
                   </FileButton>
                 </Group>
@@ -311,6 +314,7 @@ export function BuildingPage() {
               <PhotoGrid single photos={covers.data?.slice(0, 1)} empty="Ingen forsidebilde. Ta et bilde av bygget i appen eller last opp her." />
               <Text size="xs" c="dimmed" mt="xs">Brukes på forsiden av rapportene.</Text>
             </Card>
+            </DropFiles>
             <BuildingPlans buildingId={id} />
           </Stack>
         </Grid.Col>
@@ -461,19 +465,22 @@ function BuildingPlans({ buildingId }: { buildingId: string }) {
     queryFn: () => q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', buildingId).eq('kind', 'plantegning').is('deleted_at', null).order('caption')),
   });
   const urls = useSignedUrls(plans.data);
+  // Ett bilde: navnet fra feltet (ellers filnavnet). Flere (dra og slipp): filnavnene.
+  const uploadPlans = async (files: File[]) => {
+    try {
+      for (const f of files) await uploadPhoto(orgId, { table: 'buildings', id: buildingId }, f, 'plantegning',
+        { caption: (files.length === 1 && name.trim()) || f.name.replace(/\.[^.]+$/, ''), maxSide: PLAN_MAX_SIDE });
+      setName(''); notifyOk(files.length > 1 ? `${files.length} tegninger er lastet opp` : 'Tegningen er lastet opp'); qc.invalidateQueries({ queryKey: ['plans', buildingId] });
+    } catch (e) { notifyError(e); }
+  };
   return (
+    <DropFiles accept="image/*" label="Slipp tegningene her" onFiles={(f) => void uploadPlans(f)}>
     <Card>
       <Group justify="space-between" mb="sm" align="center">
         <Title order={4}>Plantegninger</Title>
         <Group gap="xs" align="flex-end">
           <TextInput size="xs" placeholder="Navn, f.eks. 1. etg" value={name} onChange={(e) => setName(e.currentTarget.value)} w={130} aria-label="Navn på tegningen" />
-          <FileButton accept="image/*" onChange={async (f) => {
-            if (!f) return;
-            try {
-              await uploadPhoto(orgId, { table: 'buildings', id: buildingId }, f, 'plantegning', { caption: name.trim() || f.name.replace(/\.[^.]+$/, ''), maxSide: PLAN_MAX_SIDE });
-              setName(''); notifyOk('Tegningen er lastet opp'); qc.invalidateQueries({ queryKey: ['plans', buildingId] });
-            } catch (e) { notifyError(e); }
-          }}>
+          <FileButton accept="image/*" onChange={(f) => f && void uploadPlans([f])}>
             {(props) => <Button {...props} size="xs" variant="default" leftSection={<IconPlus size={14} />}>Last opp</Button>}
           </FileButton>
         </Group>
@@ -497,5 +504,6 @@ function BuildingPlans({ buildingId }: { buildingId: string }) {
         </Group>
       )}
     </Card>
+    </DropFiles>
   );
 }

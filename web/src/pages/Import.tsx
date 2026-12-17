@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { CardTable } from '../components/CardTable';
 import { PageHeader, notifyError, notifyOk } from '../components/Ui';
+import { DropFiles } from '../components/DropFiles';
 import { NorikFormsPreview } from '../components/NorikFormsPreview';
 import { useMe } from '../lib/auth';
 import { insertRow, newId, nowIso } from '../lib/db';
@@ -192,12 +193,14 @@ export function ImportPage() {
   return (
     <>
       <PageHeader title="Importer" subtitle="Hent inn tidligere kontroller og avvik fra andre systemer" />
+      <DropFiles accept="application/pdf,.pdf" label="Slipp PDF-filene her" onFiles={(f) => void addFiles(f)}
+        onRejected={(f) => notifyError(new Error(`Bare PDF-filer kan importeres (${f.map((x) => x.name).join(', ')})`))}>
       <Card withBorder>
         <Stack>
           <Group justify="space-between" wrap="wrap">
             <div>
               <Text fw={600}>Norik-rapporter (PDF)</Text>
-              <Text size="sm" c="dimmed">Internkontroll, servicerapport og kontrollrapport. Avvik, anbefalinger og observasjoner blir avvik på anlegget, samlet i en fullført kontroll. Kunde og bygg som ikke finnes, kan opprettes.</Text>
+              <Text size="sm" c="dimmed">Velg filene eller dra dem hit. Internkontroll, servicerapport og kontrollrapport. Avvik, anbefalinger og observasjoner blir avvik på anlegget, samlet i en fullført kontroll. Kunde og bygg som ikke finnes, kan opprettes.</Text>
             </div>
             <FileButton onChange={(f) => addFiles(f)} accept="application/pdf,.pdf" multiple>
               {(props) => <Button {...props} leftSection={<IconFileImport size={16} />} loading={reading}>Velg PDF-filer</Button>}
@@ -278,6 +281,7 @@ export function ImportPage() {
           )}
         </Stack>
       </Card>
+      </DropFiles>
       {plan && (
         <ConfirmModal items={importable} plan={plan} setPlan={setPlan} forms={forms} setForms={setForms} busy={busy} onImport={runImport} onClose={() => !busy && setPlan(null)}
           customers={(customers.data ?? []).map((c) => ({ id: c.id, name: c.name }))} buildings={buildings.data ?? []} installations={installations.data ?? []} />

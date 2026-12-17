@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Checkbox, FileButton, Group, Loader, Modal, ScrollArea, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconFileImport, IconInfoCircle } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormData, FormField } from '../lib/types';
 import { applyImport, importRows, TARGET_NOUN, type PanelImportTarget } from '../lib/panelImport/apply';
 import type { PanelImport } from '../lib/panelImport';
@@ -25,10 +25,15 @@ const TARGET_TEXT: Record<PanelImportTarget, string> = {
   panel: 'Bare feltene som er krysset av fylles inn.',
 };
 
-export function PanelImportButton({ target, fields, current, onApply, others = [], onApplyOthers }: {
+/** Filtypene «Les inn fra sentralfil» godtar (også ved dra og slipp). */
+export const PANEL_ACCEPT = '.xml,.bz2,.tar,.gfd,.gfl,.fepx,.fep,.bck,.mdb,.json,.fsc,.ac';
+
+export function PanelImportButton({ target, fields, current, onApply, others = [], onApplyOthers, file }: {
   target: PanelImportTarget; fields: FormField[]; current?: Rec; onApply: (rows: Rec[]) => void;
   /** Andre vedlegg som kan fylles samtidig; de lagres med en gang. */
   others?: OtherForm[]; onApplyOthers?: (items: { id: string; data: FormData; count: number; title: string }[]) => Promise<void>;
+  /** Fil dratt inn i vinduet: leses som om den var valgt med knappen. */
+  file?: File | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -36,6 +41,7 @@ export function PanelImportButton({ target, fields, current, onApply, others = [
   // Hvor mange rader/felt filen gir for hvert av de andre vedleggene (0 = ikke aktuelt)
   const otherCounts = preview ? others.map((o) => ({ o, n: importRows(o.target, preview.result, o.fields, o.data.values).filter((r) => r.__on).length })).filter((x) => x.n > 0) : [];
 
+  useEffect(() => { if (file) void read(file); }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
   async function read(file: File | null) {
     if (!file) return;
     setBusy(true);
@@ -61,11 +67,11 @@ export function PanelImportButton({ target, fields, current, onApply, others = [
   return (
     <>
       <Group gap="xs" mb="sm">
-        <FileButton onChange={read} accept=".xml,.bz2,.tar,.gfd,.gfl,.fepx,.fep,.bck,.mdb,.json,.fsc,.ac">
+        <FileButton onChange={read} accept={PANEL_ACCEPT}>
           {(props) => <Button {...props} size="xs" variant="light" leftSection={busy ? <Loader size={14} /> : <IconFileImport size={16} />} disabled={busy}>Les inn fra sentralfil</Button>}
         </FileButton>
         <Badge size="sm" variant="outline" color="grape">Beta</Badge>
-        <Text size="xs" c="dimmed">AutroPrime, AutroSafe, Elotec, Eltek FireWin, Nortek, Esmi, Siemens. Filen leses bare her i nettleseren.</Text>
+        <Text size="xs" c="dimmed">AutroPrime, AutroSafe, Elotec, Eltek FireWin, Nortek, Esmi, Siemens. Velg eller dra filen hit. Filen leses bare her i nettleseren.</Text>
       </Group>
 
       <Modal opened={!!preview} onClose={() => setPreview(null)} size={target === 'panel' ? 'lg' : '100%'}

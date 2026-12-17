@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DeviationTextField } from '../components/DeviationTextField';
+import { DropFiles } from '../components/DropFiles';
 import { MoreMenu, PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
@@ -107,6 +108,13 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
     qc.invalidateQueries({ queryKey: ['deviation_actions', id] });
     qc.invalidateQueries({ queryKey: ['deviation_photos', id] });
     qc.invalidateQueries({ queryKey: ['deviations'] });
+  };
+  const uploadPhotos = async (files: File[]) => {
+    try {
+      for (const f of files) await uploadPhoto(orgId, { table: 'deviations', id }, f);
+      notifyOk(`${files.length} bilde(r) lastet opp`);
+      refresh();
+    } catch (e) { notifyError(e); }
   };
 
   if (dev.isLoading || !form) return <Loading what="avviket" />;
@@ -220,16 +228,11 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
               </Timeline>
             )}
           </Card>
-          <Card withBorder mt="lg">
+          <DropFiles accept="image/*" label="Slipp bildene her" onFiles={(f) => void uploadPhotos(f)} style={{ marginTop: 'var(--mantine-spacing-lg)' }}>
+          <Card withBorder>
             <Group justify="space-between" mb="xs">
               <Title order={4}>Bilder</Title>
-              <FileButton multiple accept="image/*" onChange={async (files) => {
-                try {
-                  for (const f of files) await uploadPhoto(orgId, { table: 'deviations', id }, f);
-                  notifyOk(`${files.length} bilde(r) lastet opp`);
-                  refresh();
-                } catch (e) { notifyError(e); }
-              }}>
+              <FileButton multiple accept="image/*" onChange={uploadPhotos}>
                 {(props) => <Button {...props} variant="default" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
               </FileButton>
             </Group>
@@ -237,6 +240,7 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
             {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} />}
             {(photos.data?.before.length ?? 0) === 0 && <Text c="dimmed" size="sm">Ingen bilder</Text>}
           </Card>
+          </DropFiles>
         </Grid.Col>
       </Grid>
 
