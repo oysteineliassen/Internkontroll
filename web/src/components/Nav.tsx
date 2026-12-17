@@ -1,6 +1,6 @@
-import { ActionIcon, Group, Menu, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
-  IconBuildingFactory2, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconFileImport, IconSettings, IconUsers, IconX,
+  IconArrowRight, IconBuilding, IconTool, IconBuildingFactory2, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconFileImport, IconSettings, IconUsers, IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -94,17 +94,31 @@ export function NavTab({ to, label, count, active, h = 56 }: { to: string; label
 }
 
 /** «Viser: Kunde › Bygg  ✕ Alle kunder» – hva tallene og listene gjelder. */
+const KIND_WORD = { customer: 'kundesiden', building: 'byggsiden', installation: 'anleggssiden' } as const;
+const KIND_ICON = { customer: IconUsers, building: IconBuilding, installation: IconTool } as const;
+
+/** Tydelig linje over listene når de er filtrert på en kunde/et bygg/et anlegg, med vei til siden. */
 export function ScopeBar() {
   const { scope, setScope } = useScope();
   if (scope.kind === 'all') return null;
+  const parts = scope.label.split(' › ');
+  const name = parts.pop();
+  const Icon = KIND_ICON[scope.kind];
   return (
-    <Group gap={8} mb="sm" wrap="nowrap">
-      <Text size="sm" c="dimmed">Viser:</Text>
-      <Text size="sm" fw={600} truncate component={Link} to={scopeLink(scope)} style={{ color: 'inherit' }}>{scope.label}</Text>
-      <UnstyledButton onClick={() => setScope({ kind: 'all' })} px={8} py={1}
-        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 10, fontSize: 12, display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-        <IconX size={11} /> Alle kunder
-      </UnstyledButton>
+    <Group gap="sm" mb="md" px="md" py={10} wrap="nowrap"
+      style={{ background: 'var(--mantine-color-brand-0)', border: '1px solid var(--mantine-color-brand-1)', borderRadius: 'var(--mantine-radius-md)' }}>
+      <Icon size={20} color="var(--mantine-color-brand-7)" style={{ flexShrink: 0 }} />
+      <div style={{ minWidth: 0 }}>
+        <Text fw={600} truncate>{name}</Text>
+        {parts.length > 0 && <Text size="xs" c="dimmed" truncate>{parts.join(' › ')}</Text>}
+      </div>
+      <Button component={Link} to={scopeLink(scope)} size="sm" variant="filled" rightSection={<IconArrowRight size={16} />} style={{ flexShrink: 0 }}>
+        Åpne {KIND_WORD[scope.kind]}
+      </Button>
+      <div style={{ flex: 1 }} />
+      <Button size="xs" variant="subtle" color="gray" leftSection={<IconX size={14} />} onClick={() => setScope({ kind: 'all' })} style={{ flexShrink: 0 }}>
+        Vis alle
+      </Button>
     </Group>
   );
 }

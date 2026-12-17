@@ -230,7 +230,8 @@ const server = http.createServer((req, res) => {
   }, [ME, sc]);
   const shot = (n) => OUTDIR ? page.screenshot({ path: OUTDIR + '/' + n + '.png' }) : null;
   const go=async(h)=>{ await page.goto('http://localhost:' + PORT + '/#'+h); await page.reload(); await page.waitForTimeout(2500); };
-  await setScope({ kind: 'all' });
+  // E2E_SCOPE=building:b1 gir skjermbilder med et valgt bygg
+  await setScope(process.env.E2E_SCOPE ? { kind: process.env.E2E_SCOPE.split(':')[0], id: process.env.E2E_SCOPE.split(':')[1], label: process.env.E2E_SCOPE.split(':')[2] || '' } : { kind: 'all' });
   // E2E_PAGES=1 E2E_OUT=<mappe>: bare skjermbilder av hovedsidene (før/etter-sammenligning av utseendet)
   if (process.env.E2E_PAGES) {
     const pages = [['oversikt', '/'], ['kunder', '/kunder'], ['kunde', '/kunder/c1'], ['bygg', '/bygg/b1'], ['anlegg', '/anlegg/i1'],

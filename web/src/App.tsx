@@ -123,7 +123,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
         <ClientTree onNavigate={close} />
       </AppShell.Navbar>
       <AppShell.Main>
-        {SCOPED_PATHS.includes(location.pathname) && <ScopeBar />}
+        {SCOPED_PATHS.includes(location.pathname) && location.pathname !== '/' && <ScopeBar />}
         <PageErrorBoundary key={location.pathname}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
