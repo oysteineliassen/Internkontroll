@@ -1,0 +1,69 @@
+import { Box, SegmentedControl } from '@mantine/core';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { disciplineLabel } from '../lib/labels';
+import type { Inspection, Installation } from '../lib/types';
+import { localDb as db } from '../offline/localdb';
+import { currentUser, type Local } from '../offline/repo';
+
+/*
+ * Bryter mellom to kontroller som er i gang på samme bygg (f.eks. brannalarm og nødlys).
+ * Appen husker siste side i hver kontroll (sjekkliste, punkt eller vedlegg), og bryteren
+ * tar deg rett dit. Rulleposisjonen huskes av Screen (scrollKey).
+ */
+const KEY = (id: string) => `ik.m.sted.${id}`;
+const getSpot = (id: string) => { try { return localStorage.getItem(KEY(id)); } catch { return null; } };
+const setSpot = (id: string, path: string) => { try { localStorage.setItem(KEY(id), path); } catch { /* privat modus */ } };
+
+export interface SwitchOption { id: string; label: string }
+
+/** Den andre kontrollen i gang på samme bygg (maks én til), i fast rekkefølge. */
+export async function switchPair(inspectionId: string): Promise<SwitchOption[]> {
+  const t = (n: string) => db().t(n);
+  const me = (await t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined;
+  if (!me || me.deleted_at || me.status !== 'utkast') return [];
+  const inst = (await t('installations').get(me.installation_id)) as unknown as Installation | undefined;
+  if (!inst) return [];
+  const siblings = ((await t('installations').where('building_id').equals(inst.building_id).toArray()) as unknown as Installation[]);
+  const byInst = new Map(siblings.map((s) => [s.id, s]));
+  const all = (await t('inspections').toArray()) as unknown as Local<Inspection>[];
+  const other = all
+    .filter((i) => i.id !== me.id && !i.deleted_at && i.status === 'utkast' && byInst.has(i.installation_id)
+      && [i.performed_by, i.responsible_id, i.observer_id].includes(currentUser()))
+    .sort((a, b) => (b.started_at ?? b.created_at ?? '').localeCompare(a.started_at ?? a.created_at ?? ''))[0];
+  if (!other) return [];
+  const pair = [me, other].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id));
+  const label = (i: Local<Inspection>) => {
+    const ins = i.id === me.id ? inst : byInst.get(i.installation_id);
+    return disciplineLabel(ins?.discipline ?? '') || ins?.name || i.title || 'Kontroll';
+  };
+  const labels = pair.map(label);
+  // Samme fag på begge: bruk anleggsnavnet
+  if (labels[0] === labels[1]) pair.forEach((i, k) => { labels[k] = byInst.get(i.installation_id)?.name || i.title || labels[k]; });
+  return pair.map((i, k) => ({ id: i.id, label: labels[k] }));
+}
+
+/** Bryterlinje under toppfeltet. Vises bare når to kontroller er i gang på samme bygg. */
+export function InspectionSwitch({ inspectionId }: { inspectionId: string | null | undefined }) {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const here = loc.pathname + loc.search;
+  useEffect(() => { if (inspectionId) setSpot(inspectionId, here); }, [inspectionId, here]);
+  const pair = useLiveQuery(() => (inspectionId ? switchPair(inspectionId) : Promise.resolve([])), [inspectionId]) ?? [];
+  if (!inspectionId || pair.length < 2) return null;
+  const go = (id: string) => {
+    if (id === inspectionId) return;
+    const list = `/m/kontroll/${id}`;
+    const spot = getSpot(id);
+    // Kontrollsiden legges under, så «tilbake» fra punkt/vedlegg går til riktig kontroll
+    nav(list);
+    if (spot && spot !== list) nav(spot);
+  };
+  return (
+    <Box px={12} pb={8} pt={2}>
+      <SegmentedControl fullWidth size="sm" radius="xl" className="ik-seg-dark" value={inspectionId} onChange={go}
+        data={pair.map((p) => ({ value: p.id, label: p.label }))} aria-label="Bytt kontroll" />
+    </Box>
+  );
+}

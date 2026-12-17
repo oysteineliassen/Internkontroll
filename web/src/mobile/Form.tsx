@@ -10,6 +10,7 @@ import { columnSuggestions, copyRowValues, isLuminaireTable, recordUsage, values
 import { LuminairePicker } from '../components/LuminairePicker';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
 import { usePhotos, useRow, useRows, useTable } from './data';
+import { InspectionSwitch } from './Switcher';
 import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
 import { notifyError } from './util';
 
@@ -39,6 +40,10 @@ export function FormPage() {
     const t = setTimeout(() => saveFormData(id, data).catch(notifyError), 500);
     return () => clearTimeout(t);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lagre det siste når siden forlates (f.eks. ved bytte til den andre kontrollen)
+  const latest = useRef<{ data: FormData | null; saved: FormData | null }>({ data: null, saved: null });
+  latest.current = { data, saved: form?.data ?? null };
+  useEffect(() => () => { const l = latest.current; if (l.data && l.data !== l.saved) void saveFormData(id, l.data).catch(notifyError); }, [id]);
 
   if (form === undefined || (form && !data)) return null;
   if (form === null || !data) return <Screen top={<DarkHeader title="Vedlegg" onBack={() => nav(-1)} />}><Empty>Fant ikke vedlegget</Empty></Screen>;
@@ -107,8 +112,9 @@ export function FormPage() {
     setData((d) => ({ ...d!, rows: (d!.rows ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
 
   return (
-    <Screen top={<DarkHeader title={form.title} onBack={() => { if (data !== form.data) void saveFormData(id, data); nav(-1); }}
-      right={!locked ? <ActionIcon variant="transparent" c="white" onClick={() => setConfirmDelete(true)} aria-label="Slett vedlegg"><IconTrash /></ActionIcon> : undefined} />}>
+    <Screen scrollKey={`vedlegg-${id}`} top={<><DarkHeader title={form.title} onBack={() => { if (data !== form.data) void saveFormData(id, data); nav(-1); }}
+      right={!locked ? <ActionIcon variant="transparent" c="white" onClick={() => setConfirmDelete(true)} aria-label="Slett vedlegg"><IconTrash /></ActionIcon> : undefined} />
+      <Box bg={C.header}><InspectionSwitch inspectionId={form.inspection_id} /></Box></>}>
       <Stack p={12} gap="sm">
         <Text size="xs" c="dimmed">{formKindLabel(form.kind)}{locked ? ' · kontrollen er fullført' : ' · lagres automatisk'}</Text>
 

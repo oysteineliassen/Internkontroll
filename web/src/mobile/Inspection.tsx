@@ -20,6 +20,7 @@ import { useCard, useCarryover, usePlace, useRows, useTable } from './data';
 import { useBuildingTenants, useTenantsEnabled } from './Tenants';
 import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
+import { InspectionSwitch } from './Switcher';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk } from './util';
 import { measurementText } from './Measurement';
@@ -101,6 +102,7 @@ export function InspectionPage() {
         <Box style={{ position: 'relative' }}>
         <DarkHeader title={i.title ?? disciplineLabel(card.installation?.discipline ?? '') ?? 'Kontroll'} onBack={goBack} transparent
           right={<ActionIcon variant="transparent" c="white" size="lg" onClick={() => nav(`/m/detaljer/${id}`)} aria-label="Detaljer"><IconInfoCircle /></ActionIcon>} />
+        <InspectionSwitch inspectionId={id} />
         <PlaceStrip card={card} onClick={() => nav(`/m/detaljer/${id}`)} />
         <Tabs className="ik-dark-tabs" value={tab} onChange={(v) => setTab(v ?? 'sjekkliste')} styles={{ list: { background: 'transparent', paddingBottom: 6, '--tab-border-color': 'transparent' }, tab: { color: C.onHeaderDim, borderBottomWidth: 3 } }} color="white">
           <Tabs.List grow>

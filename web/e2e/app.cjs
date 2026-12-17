@@ -21,7 +21,7 @@ const T = {
   profiles: [c({ id: ME, org_id: ORG, full_name: 'Kari Tekniker', email: 'tek@firma.no', role: 'tekniker', active: true })],
   customers: [c({ id: 'c1', name: 'Testkunde Handel AS', contact_name: 'Kari', contact_phone: '99887766' }), c({ id: 'c2', name: 'Testkunde Eiendom AS' })],
   buildings: [c({ id: 'b1', customer_id: 'c1', name: 'Butikksenteret', address: 'Testveien 1', city: 'Testby' }), c({ id: 'b2', customer_id: 'c2', name: 'Lagerbygget' })],
-  installations: [c({ id: 'i1', building_id: 'b1', discipline: 'nodlys', name: 'Nødlys sentralt' }), c({ id: 'i2', building_id: 'b2', discipline: 'brannalarm', name: 'Brannalarm' })],
+  installations: [c({ id: 'i1', building_id: 'b1', discipline: 'nodlys', name: 'Nødlys sentralt' }), c({ id: 'i2', building_id: 'b2', discipline: 'brannalarm', name: 'Brannalarm' }), c({ id: 'i3', building_id: 'b1', discipline: 'brannalarm', name: 'Brannalarm senter' })],
   checklist_templates: [c({ id: 't1', discipline: 'brannalarm', name: 'Brannalarm', is_active: true, version: 1 })],
   checklist_items: [],
   form_templates: [c({ id: 'ft1', name: 'Utstyr', kind: 'table', disciplines: ['brannalarm'], auto_add: false, sort_order: 10, is_active: true, definition: { columns: [{ key: 'type', label: 'Type', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] } })],
@@ -32,6 +32,7 @@ const T = {
     c({ id: 'k0', installation_id: 'i2', title: 'Brannalarm', performed_by: ME, status: 'fullfort', started_at: '2026-03-12T08:00:00Z', completed_at: '2026-03-12T12:00:00Z', number: 9 }),
     c({ id: 'k00', installation_id: 'i2', title: 'Brannalarm', performed_by: ME, status: 'fullfort', started_at: '2025-03-14T08:00:00Z', completed_at: '2025-03-14T12:00:00Z', number: 5 }),
     c({ id: 'k3', installation_id: 'i1', title: 'Andres kontroll', performed_by: 'x', status: 'utkast', number: 14 }),
+    c({ id: 'k4', installation_id: 'i3', title: 'Brannalarm', performed_by: ME, status: 'utkast', started_at: '2026-11-11T08:00:00Z', number: 15 }),
   ],
   inspection_results_extra: [],
   inspection_results: [
@@ -225,6 +226,24 @@ const server = http.createServer((req, res) => {
     await go('/m/kontroll/k2'); await click(btn('Start kontroll').first(), 'Start kontroll');
     await wait(5000); sent();
     if (T.inspections.find((k) => k.id === 'k2').status !== 'utkast') throw new Error('kontrollen er ikke startet på serveren');
+  });
+
+  await check('bytt_kontroll', async () => {
+    // k2 (nødlys) og k4 (brannalarm) er i gang på samme bygg: bryteren tar deg til siste sted i den andre
+    await go('/m/kontroll/k4?tab=malinger'); await wait(1500);
+    await go('/m/kontroll/k2'); await wait(1500);
+    const sw = page.getByRole('radiogroup', { name: 'Bytt kontroll' });
+    if (!(await sw.count())) throw new Error('fant ikke bryteren');
+    await click(sw.getByText('Brannalarm'), 'Brannalarm');
+    await wait(1500);
+    await shot('bytt_kontroll_brannalarm');
+    if (!/\/m\/kontroll\/k4\?tab=malinger/.test(page.url())) throw new Error('havnet ikke på siste sted i k4: ' + page.url());
+    await click(page.getByRole('radiogroup', { name: 'Bytt kontroll' }).getByText('Nødlys'), 'Nødlys');
+    await wait(1500);
+    await shot('bytt_kontroll_nodlys');
+    if (!/\/m\/kontroll\/k2$/.test(page.url())) throw new Error('kom ikke tilbake til k2: ' + page.url());
+    await go('/m/kontroll/k1'); await wait(1000);
+    if (await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).count()) throw new Error('bryter vist uten to kontroller på bygget');
   });
 
   await browser.close(); server.close();

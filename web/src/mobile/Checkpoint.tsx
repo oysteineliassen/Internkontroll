@@ -16,6 +16,7 @@ import { lineKey, resultKey, type Trend } from '../lib/history';
 import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/multiValue';
 import { MultiValueEditor } from '../components/MultiValueEditor';
 import { measurementText } from './Measurement';
+import { InspectionSwitch } from './Switcher';
 import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
 import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
 import { IconDots } from '@tabler/icons-react';
@@ -106,6 +107,7 @@ export function CheckpointPage() {
     <Screen
       top={<>
         <DarkHeader title={inspection?.title ?? 'Sjekkpunkt'} onBack={toList} />
+        <Box bg={C.header}><InspectionSwitch inspectionId={r.inspection_id} /></Box>
         <Box px={14} py={8} bg={C.header}>
           <Group justify="space-between" gap={8}>
             <Text size="sm" fw={700} c="white">Punkt {index + 1} av {siblings.length}</Text>
