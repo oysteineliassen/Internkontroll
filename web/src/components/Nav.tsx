@@ -108,13 +108,14 @@ export function ScopeBar() {
     <Group gap="sm" mb="md" px="md" py={10} wrap="nowrap"
       style={{ background: 'var(--mantine-color-brand-0)', border: '1px solid var(--mantine-color-brand-1)', borderRadius: 'var(--mantine-radius-md)' }}>
       <Icon size={20} color="var(--mantine-color-brand-7)" style={{ flexShrink: 0 }} />
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <Text size="sm" truncate><Text span c="dimmed">Viser bare </Text><Text span fw={600}>{name}</Text></Text>
+      <div style={{ minWidth: 0 }}>
+        <Text fw={600} truncate>{name}</Text>
         {parts.length > 0 && <Text size="xs" c="dimmed" truncate>{parts.join(' › ')}</Text>}
       </div>
-      <Button component={Link} to={scopeLink(scope)} size="xs" variant="filled" rightSection={<IconArrowRight size={14} />} style={{ flexShrink: 0 }}>
+      <Button component={Link} to={scopeLink(scope)} size="sm" variant="filled" rightSection={<IconArrowRight size={16} />} style={{ flexShrink: 0 }}>
         Åpne {KIND_WORD[scope.kind]}
       </Button>
+      <div style={{ flex: 1 }} />
       <Button size="xs" variant="subtle" color="gray" leftSection={<IconX size={14} />} onClick={() => setScope({ kind: 'all' })} style={{ flexShrink: 0 }}>
         Vis alle
       </Button>
