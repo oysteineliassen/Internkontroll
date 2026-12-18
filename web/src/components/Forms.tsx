@@ -374,7 +374,7 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
                       {(props) => <Button {...props} size="xs" variant="light" leftSection={<IconUpload size={14} />}>Last opp</Button>}
                     </FileButton>
                   </Group>
-                  <PhotoGrid photos={list} empty={kind === 'ir' ? 'Ingen IR-bilder' : 'Ingen foto'} />
+                  <PhotoGrid photos={list} empty={kind === 'ir' ? 'Ingen IR-bilder' : 'Ingen foto'} onMarked={() => qc.invalidateQueries({ queryKey: ['form_photos', form.id] })} />
                 </div>
               );
             })}

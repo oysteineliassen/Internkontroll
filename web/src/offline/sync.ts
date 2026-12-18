@@ -149,6 +149,15 @@ export async function claimDevice(userId: string) {
   void navigator.storage?.persist?.();
 }
 
+/** Last ned originalbildet (umarkert) for å endre en markering. Krever nett. */
+export async function downloadOriginal(a: AttachmentRow): Promise<Blob> {
+  if (!a.original_path) throw new Error('Bildet har ingen original');
+  if (!navigator.onLine) throw new Error('Originalbildet er ikke på telefonen. Koble til nett for å endre markeringen.');
+  const blob = await new SupabaseFiles(supabase).download(a.original_path as string);
+  await localDb().files.put({ id: `orig:${a.id}`, blob });
+  return blob;
+}
+
 /** Last ned ett bilde ved behov (trykk på et bilde som ikke er på telefonen). Krever nett. */
 export async function downloadOne(a: AttachmentRow): Promise<void> {
   if (!navigator.onLine) throw new Error('Ingen nettforbindelse');

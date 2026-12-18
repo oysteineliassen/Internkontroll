@@ -11,7 +11,7 @@ import { LuminairePicker } from '../components/LuminairePicker';
 import { addPhoto, createDeviationFromRow, deleteForm, deletePhoto, type Local, saveFormData } from '../offline/repo';
 import { usePhotos, useRow, useRows, useTable } from './data';
 import { InspectionSwitch } from './Switcher';
-import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
+import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker, useMarkNew } from './ui';
 import { notifyError } from './util';
 
 /** Utfylling av vedlegg (skjema, tabell, sjekkliste) – lagres lokalt mens man skriver. */
@@ -302,10 +302,11 @@ function RowPhotos({ formId, rowId, locked, ir }: { formId: string; rowId: strin
   const all = usePhotos('inspection_form_id', formId) ?? [];
   const photos = all.filter((a) => a.form_row_id === rowId);
   const [openIr, irInput] = useFilePicker((f) => addPhoto({ table: 'inspection_forms', id: formId, rowId }, f, 'ir').catch(notifyError), false);
-  const [openCam, camInput] = useFilePicker((f) => addPhoto({ table: 'inspection_forms', id: formId, rowId }, f, 'foto').catch(notifyError));
+  const [markNew, markNode] = useMarkNew();
+  const [openCam, camInput] = useFilePicker((f, n) => addPhoto({ table: 'inspection_forms', id: formId, rowId }, f, 'foto').then((pid) => (n === 1 ? markNew(pid) : undefined)).catch(notifyError));
   return (
     <>
-      {irInput}{camInput}
+      {irInput}{camInput}{markNode}
       {photos.length > 0 && <PhotoStrip photos={photos} onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />}
       {!locked && (
         <Group gap={6}>

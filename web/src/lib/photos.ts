@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { insertRow, newId } from './db';
+import { insertRow, newId, updateRow } from './db';
+import { markedPath, type Markup } from './markup';
 import { compressImage } from './images';
 import { BUCKET, supabase } from './supabase';
 import type { Attachment } from './types';
@@ -37,6 +38,25 @@ export function useSignedUrls(attachments: Attachment[] | undefined) {
       for (const d of data ?? []) if (d.path && d.signedUrl) map[d.path] = d.signedUrl;
       return map;
     },
+  });
+}
+
+/** Originalbildet (umarkert) som URL, for å markere eller endre markering. */
+export async function originalUrl(a: Attachment): Promise<string> {
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(a.original_path ?? a.storage_path, 600);
+  if (error || !data) throw new Error(error?.message ?? 'Fant ikke bildet');
+  return data.signedUrl;
+}
+
+/** Lagre markert bilde fra nettsiden: ny fil (originalen blir liggende), så metadata. */
+export async function saveMarkupWeb(a: Attachment, marked: Blob, markup: Markup): Promise<Attachment> {
+  const { blob, width, height } = await compressImage(marked);
+  const path = markedPath(a.storage_path);
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+  if (error) throw new Error(`Opplasting feilet: ${error.message}`);
+  return updateRow<Attachment>('attachments', a.id, {
+    storage_path: path, original_path: a.original_path ?? a.storage_path, annotations: markup,
+    mime_type: 'image/jpeg', width, height, size_bytes: blob.size,
   });
 }
 

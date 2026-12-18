@@ -176,7 +176,7 @@ export function InspectionPage() {
                         <Table.Td>
                           <Text size="sm">{r.item_text}</Text>
                           {r.regulation_ref && <Text size="xs" c="dimmed">{r.regulation_ref}</Text>}
-                          {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} /></div>}
+                          {pics.length > 0 && <div style={{ marginTop: 6 }}><PhotoGrid photos={pics} onMarked={readOnly ? undefined : () => qc.invalidateQueries({ queryKey: ['inspection_photos', id] })} /></div>}
                           {!readOnly && <CreateDeviationButton r={r} installationId={k.installation_id} deviations={deviations.data ?? []} measurements={measurements.data ?? []} />}
                         </Table.Td>
                         <Table.Td><ResultButtons r={r} inspectionId={id} readOnly={readOnly} /></Table.Td>

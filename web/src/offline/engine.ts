@@ -160,7 +160,10 @@ export class SyncEngine {
   private merged(table: string, existing: Row | undefined, server: Record<string, unknown>, v: number): Row {
     const local = isAttachments(table)
       ? existing
-        ? { _file: (existing as AttachmentRow)._file, _attempts: (existing as AttachmentRow)._attempts, _next: (existing as AttachmentRow)._next, _terr: (existing as AttachmentRow)._terr }
+        ? (existing as AttachmentRow).storage_path !== server.storage_path && ['DOWNLOADED', 'UPLOADED'].includes((existing as AttachmentRow)._file ?? '')
+          // Bildet er byttet (markert på en annen enhet): hent den nye versjonen
+          ? { _file: 'REMOTE_ONLY', _attempts: 0, _next: 0, _terr: null, _orig: (existing as AttachmentRow)._orig }
+          : { _file: (existing as AttachmentRow)._file, _attempts: (existing as AttachmentRow)._attempts, _next: (existing as AttachmentRow)._next, _terr: (existing as AttachmentRow)._terr, _orig: (existing as AttachmentRow)._orig }
         : { _file: 'REMOTE_ONLY', _attempts: 0, _next: 0, _terr: null }
       : {};
     return { ...(server as Row), ...local, _dirty: 0, _v: v, _err: null };
@@ -350,7 +353,7 @@ export class SyncEngine {
         const ids = rows.filter((x) => !keepLocal(x)).map((x) => x.id);
         if (!ids.length) continue;
         await this.db.t(table).bulkDelete(ids);
-        if (isAttachments(table)) await this.db.files.bulkDelete(ids);
+        if (isAttachments(table)) await this.db.files.bulkDelete([...ids, ...ids.map((i) => `orig:${i}`)]);
       }
     });
   }
@@ -439,8 +442,16 @@ export class SyncEngine {
         const file = await this.db.files.get(a.id);
         if (!file) { await this.attemptFailed(a, 'Lokal bildefil mangler', true); continue; }
         try {
+          // Markert bilde som ikke var lastet opp ennå: originalen først (til original_path)
+          if (a._orig === 'LOCAL_PENDING' && a.original_path) {
+            const orig = await this.db.files.get(`orig:${a.id}`);
+            if (orig) await this.files!.upload(a.original_path as string, orig.blob, 'image/jpeg');
+            await this.db.t('attachments').update(a.id, { _orig: 'UPLOADED' });
+          }
           await this.files!.upload(a.storage_path as string, file.blob, (a.mime_type as string) || 'image/jpeg');
-          await this.db.t('attachments').update(a.id, { _file: 'UPLOADED', _attempts: 0, _next: 0, _terr: null });
+          // Bare hvis bildet ikke ble byttet (markert) mens det ble lastet opp – ellers må den nye versjonen opp også
+          await this.db.t('attachments').where('id').equals(a.id)
+            .modify((x: AttachmentRow) => { if (x.storage_path === a.storage_path) Object.assign(x, { _file: 'UPLOADED', _attempts: 0, _next: 0, _terr: null }); });
           count++;
         } catch (e) {
           if (e instanceof NetworkError || e instanceof AuthError) throw e;

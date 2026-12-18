@@ -170,6 +170,29 @@ describe('SyncEngine (PWA)', () => {
     expect(await db.files.get('a2')).toBeTruthy();
   });
 
+  it('markert bilde som ikke var lastet opp: originalen går til original_path, markert versjon til ny sti', async () => {
+    await db.files.put({ id: 'a1', blob: new Blob(['markert']) });
+    await db.files.put({ id: 'orig:a1', blob: new Blob(['original']) });
+    await localSave('attachments', { id: 'a1', storage_path: 'o/d/a1-m1.jpg', original_path: 'o/d/a1.jpg', mime_type: 'image/jpeg',
+      _file: 'LOCAL_PENDING', _orig: 'LOCAL_PENDING', _attempts: 0, _next: 0 }, ts(1));
+    await engine.sync();
+    expect(await files.stored.get('o/d/a1.jpg')?.text()).toBe('original');
+    expect(await files.stored.get('o/d/a1-m1.jpg')?.text()).toBe('markert');
+    expect(server.t('attachments').get('a1')?.original_path).toBe('o/d/a1.jpg');
+    expect((await db.t('attachments').get('a1'))?._orig).toBe('UPLOADED');
+  });
+
+  it('bilde markert på en annen enhet: ny versjon lastes ned', async () => {
+    files.stored.set('o/x/a2.jpg', new Blob(['gammel']));
+    server.serverEdit('attachments', { id: 'a2', storage_path: 'o/x/a2.jpg', mime_type: 'image/jpeg', client_updated_at: ts(1) });
+    await engine.sync();
+    files.stored.set('o/x/a2-m9.jpg', new Blob(['ny']));
+    server.serverEdit('attachments', { id: 'a2', storage_path: 'o/x/a2-m9.jpg', original_path: 'o/x/a2.jpg', mime_type: 'image/jpeg', client_updated_at: ts(2) });
+    await engine.sync();
+    expect((await db.t('attachments').get('a2'))?._file).toBe('DOWNLOADED');
+    expect(await (await db.files.get('a2'))?.blob.text()).toBe('ny');
+  });
+
   it('uten nett: runden avbrytes, ingenting markeres synket', async () => {
     await localSave('customers', { id: 'c1', name: 'Kunde' }, ts(1));
     server.offline = true;

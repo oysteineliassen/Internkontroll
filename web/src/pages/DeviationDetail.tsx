@@ -2,14 +2,14 @@ import {
   Alert, Anchor, Box, Button, Card, Image, FileButton, Grid, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
-import { IconCamera, IconDeviceFloppy, IconTool } from '@tabler/icons-react';
+import { IconCamera, IconDeviceFloppy, IconPencil, IconTool } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { DropFiles } from '../components/DropFiles';
-import { MoreMenu, PageHeader, PhotoGrid, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
+import { MoreMenu, PageHeader, PhotoGrid, WebMarkup, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, statusPatch, updateRow } from '../lib/db';
 import { STATUSES, choiceGroups, choiceOf, choicePatch, devNumber, fmtDateTime, isOverdue, statusLabel, type GradeChoice } from '../lib/labels';
@@ -50,12 +50,18 @@ export function DeviationDetailPage() {
 }
 
 /** Stort bilde øverst, så det er lett å se hva avviket gjelder. */
-function BigPhoto({ photo }: { photo: Attachment | undefined }) {
+function BigPhoto({ photo, onMarked }: { photo: Attachment | undefined; onMarked?: () => void }) {
   const urls = useSignedUrls(photo ? [photo] : undefined);
   const url = photo ? urls.data?.[photo.storage_path] : undefined;
+  const [marking, setMarking] = useState(false);
   if (!photo) return null;
   return (
-    <Box mb="sm" style={{ background: '#1d1f2b', borderRadius: 10, overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+    <Box mb="sm" pos="relative" style={{ background: '#1d1f2b', borderRadius: 10, overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+      {onMarked && url && (
+        <Button pos="absolute" right={8} bottom={8} size="xs" color="dark" leftSection={<IconPencil size={14} />} style={{ zIndex: 1, opacity: 0.92 }}
+          onClick={() => setMarking(true)}>{photo.original_path ? 'Endre markering' : 'Marker'}</Button>
+      )}
+      {marking && <WebMarkup a={photo} onClose={() => setMarking(false)} onSaved={() => { setMarking(false); onMarked?.(); }} />}
       {url
         ? <a href={url} target="_blank" rel="noreferrer" title="Åpne bildet i full størrelse"><Image src={url} mah="34vh" fit="contain" alt="Bilde av avviket" /></a>
         : <Box h={300} />}
@@ -236,8 +242,8 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
                 {(props) => <Button {...props} variant="default" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
               </FileButton>
             </Group>
-            <BigPhoto photo={photos.data?.before[0]} />
-            {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} />}
+            <BigPhoto photo={photos.data?.before[0]} onMarked={refresh} />
+            {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} onMarked={refresh} />}
             {(photos.data?.before.length ?? 0) === 0 && <Text c="dimmed" size="sm">Ingen bilder</Text>}
           </Card>
           </DropFiles>

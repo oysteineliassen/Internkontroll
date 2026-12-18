@@ -1,12 +1,16 @@
 import { ActionIcon, Box, Button, Group, Image, Indicator, Modal, Stack, Text, UnstyledButton } from '@mantine/core';
 import {
   IconArrowLeft, IconBuildingSkyscraper, IconCamera, IconCheck, IconPhoto, IconChevronDown, IconChevronUp, IconCloudDownload,
-  IconCloudUpload, IconDots, IconMinus, IconQuestionMark, IconX, type Icon,
+  IconCloudUpload, IconDots, IconMinus, IconPencil, IconQuestionMark, IconX, type Icon,
 } from '@tabler/icons-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type AttachmentRow, localDb } from '../offline/localdb';
-import { downloadOne } from '../offline/sync';
+import { downloadOne, downloadOriginal } from '../offline/sync';
+import { localOriginal, saveMarkup } from '../offline/repo';
+import { PhotoMarkup } from '../components/PhotoMarkup';
+import { loadImage } from '../lib/markup';
+import { notifyError, notifyOk } from './util';
 import type { LocalAttachment } from '../offline/repo';
 
 export const C = {
@@ -179,14 +183,14 @@ export function Thumb({ attachmentId, size = 64, round = false }: { attachmentId
  * Bildevelger: «Ta bilde» (kamera) eller «Velg fra galleri» (flere bilder samtidig).
  * [camera] = false hopper over valget og åpner galleriet direkte.
  */
-export function useFilePicker(onFile: (f: File) => void, camera = true): [() => void, ReactNode] {
+export function useFilePicker(onFile: (f: File, count: number) => void, camera = true): [() => void, ReactNode] {
   const camRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
   const [choose, setChoose] = useState(false);
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.currentTarget.files ?? [])];
     e.currentTarget.value = '';
-    files.forEach((f) => onFile(f));
+    files.forEach((f) => onFile(f, files.length));
   };
   const node = (
     <>
@@ -202,9 +206,24 @@ export function useFilePicker(onFile: (f: File) => void, camera = true): [() => 
 }
 
 /** Bilderad med kameraknapp; trykk viser stort, langt trykk/✕ sletter (bare usynkede). */
-export function PhotoStrip({ photos, onAdd, onDelete }: { photos: LocalAttachment[]; onAdd?: (f: File) => void; onDelete?: (a: LocalAttachment) => void }) {
+export function PhotoStrip({ photos, onAdd, onDelete }: {
+  photos: LocalAttachment[];
+  /** Returnerer id-en til det nye bildet, så det kan åpnes for markering med en gang. */
+  onAdd?: (f: File) => Promise<string | void> | void;
+  onDelete?: (a: LocalAttachment) => void;
+}) {
   const [viewing, setViewing] = useState<LocalAttachment | null>(null);
-  const [open, input] = useFilePicker((f) => onAdd?.(f));
+  const [marking, setMarking] = useState<{ a: LocalAttachment; fresh?: boolean } | null>(null);
+  // Markering er lov der bilder kan legges til eller slettes (ikke på låste/fullførte)
+  const editable = !!onAdd || !!onDelete;
+  const [open, input] = useFilePicker(async (f, count) => {
+    const id = await onAdd?.(f);
+    // Ett nytt bilde: åpne markering med en gang («Hopp over» lar det være umarkert)
+    if (typeof id === 'string' && count === 1) {
+      const a = (await localDb().t('attachments').get(id)) as unknown as LocalAttachment | undefined;
+      if (a) setMarking({ a, fresh: true });
+    }
+  });
   return (
     <>
       <Group gap={8} py={6} wrap="nowrap" style={{ overflowX: 'auto' }}>
@@ -231,10 +250,52 @@ export function PhotoStrip({ photos, onAdd, onDelete }: { photos: LocalAttachmen
           {viewing && onDelete && viewing.updated_at == null
             ? <UnstyledButton c="red" onClick={() => { onDelete(viewing); setViewing(null); }}><Text c="red" fw={600}>Slett bilde</Text></UnstyledButton>
             : <span />}
+          {viewing && editable && viewing._file !== 'REMOTE_ONLY' && (
+            <Button size="sm" color="dark" leftSection={<IconPencil size={16} />} onClick={() => { setMarking({ a: viewing }); setViewing(null); }}>
+              {viewing.original_path ? 'Endre markering' : 'Marker'}
+            </Button>
+          )}
           <UnstyledButton onClick={() => setViewing(null)}><Text fw={600}>Lukk</Text></UnstyledButton>
         </Group>
       </Modal>
+      {marking && <MarkupHost a={marking.a} fresh={marking.fresh} onClose={() => setMarking(null)} />}
     </>
+  );
+}
+
+/** Åpner markering rett etter at et nytt bilde er tatt: mark(id) etter addPhoto. Node må rendres. */
+export function useMarkNew(): [(id: string | void) => Promise<void>, ReactNode] {
+  const [a, setA] = useState<LocalAttachment | null>(null);
+  const mark = async (id: string | void) => {
+    if (typeof id !== 'string') return;
+    const row = (await localDb().t('attachments').get(id)) as unknown as LocalAttachment | undefined;
+    if (row) setA(row);
+  };
+  return [mark, a ? <MarkupHost a={a} fresh onClose={() => setA(null)} /> : null];
+}
+
+/** Åpner markering for et bilde i appen: originalen (lokalt eller lastet ned) + tidligere figurer. */
+function MarkupHost({ a, fresh, onClose }: { a: LocalAttachment; fresh?: boolean; onClose: () => void }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      try {
+        const blob = (await localOriginal(a)) ?? (await downloadOriginal(a as unknown as AttachmentRow));
+        const im = await loadImage(blob);
+        if (!off) setImg(im);
+      } catch (e) { notifyError(e); onClose(); }
+    })();
+    return () => { off = true; };
+  }, [a.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <PhotoMarkup image={img} initial={a.annotations} skipLabel={fresh ? 'Hopp over' : undefined} onClose={onClose}
+      onSave={async (blob, m) => {
+        try {
+          if (m.shapes.length === 0 && !a.original_path) { onClose(); return; } // ingenting å lagre
+          await saveMarkup(a, blob, m); notifyOk('Markeringen er lagret'); onClose();
+        } catch (e) { notifyError(e); }
+      }} />
   );
 }
 

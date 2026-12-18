@@ -1,5 +1,6 @@
 import { measurementLinesFor } from '../lib/measurements';
 import { compressImage } from '../lib/images';
+import { markedPath, type Markup } from '../lib/markup';
 import { usesAg } from '../lib/labels';
 import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary, rowLocation } from '../lib/forms';
 import type {
@@ -277,6 +278,7 @@ export async function deleteDeviation(d: Local<Deviation>) {
       for (const a of photos.filter((x) => !isSynced(x as unknown as Attachment))) {
         await db().t('attachments').delete(a.id);
         await db().files.delete(a.id);
+        await db().files.delete(`orig:${a.id}`);
       }
       for (const a of actions.filter((x) => x.updated_at == null)) await db().t('deviation_actions').delete(a.id);
       await db().t('deviations').delete(d.id);
@@ -376,6 +378,41 @@ export async function addDocument(inspectionId: string, file: File): Promise<str
 export async function deletePhoto(a: LocalAttachment) {
   if (isSynced(a)) throw new Error('Bildet er synket og kan kun slettes på web.');
   await write((now) => save('attachments', { ...a, deleted_at: now }, now));
+}
+
+/** Originalbildet (umarkert) hvis det ligger på telefonen. null = må lastes ned (se sync.downloadOriginal). */
+export async function localOriginal(a: LocalAttachment): Promise<Blob | null> {
+  const d = db();
+  const o = await d.files.get(`orig:${a.id}`);
+  if (o) return o.blob;
+  if (!a.original_path) return (await d.files.get(a.id))?.blob ?? null;
+  return null;
+}
+
+/**
+ * Lagre markert bilde: den markerte versjonen får ny sti (storage_path) og lastes opp ved synk.
+ * Originalen blir liggende (original_path) og beholdes lokalt som «orig:<id>», så markeringen kan endres senere.
+ */
+export async function saveMarkup(a: LocalAttachment, marked: Blob, markup: Markup): Promise<void> {
+  const d = db();
+  const cur = (await d.t('attachments').get(a.id)) as unknown as (AttachmentRow & Attachment) | undefined;
+  if (!cur) throw new Error('Fant ikke bildet');
+  const first = !cur.original_path;
+  const orig = first ? (await d.files.get(a.id))?.blob : null;
+  if (first && !orig) throw new Error('Bildet må lastes ned før det kan markeres');
+  // Ble originalen aldri lastet opp? Da må den med (til original_path) før den markerte versjonen
+  const origPending = first && (cur._file === 'LOCAL_PENDING' || cur._file === 'FAILED');
+  const { blob, width, height } = await compressImage(marked);
+  await write(async (now) => {
+    if (first && orig) await d.files.put({ id: `orig:${a.id}`, blob: orig });
+    await d.files.put({ id: a.id, blob });
+    await save('attachments', {
+      ...cur, storage_path: markedPath(cur.storage_path), original_path: cur.original_path ?? cur.storage_path,
+      annotations: markup, mime_type: 'image/jpeg', width, height, size_bytes: blob.size,
+      _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
+      ...(first ? { _orig: origPending ? 'LOCAL_PENDING' : 'UPLOADED' } : {}),
+    } as unknown as AttachmentRow, now);
+  });
 }
 
 /** Prøv mislykkede opplastinger på nytt. */

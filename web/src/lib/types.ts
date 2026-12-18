@@ -327,6 +327,10 @@ export interface Attachment extends Common {
   form_row_id: string | null;
   kind: 'foto' | 'ir' | 'dokument' | 'forside' | 'plantegning';
   storage_path: string;
+  /** Umarkert original når bildet er markert (migrasjon 46). storage_path er da den markerte versjonen. */
+  original_path?: string | null;
+  /** Markeringene som data (lib/markup.ts). */
+  annotations?: import('./markup').Markup | null;
   mime_type: string;
   width: number | null;
   height: number | null;

@@ -1,13 +1,15 @@
-import { ActionIcon, Anchor, Badge, Menu, Breadcrumbs, Group, Image, Loader, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Menu, Breadcrumbs, Group, Image, Loader, Modal, SimpleGrid, Stack, Text, Title, UnstyledButton } from '@mantine/core';
 import classes from './Ui.module.css';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { INSPECTION_STATUS, categoryInfo, statusColor, statusLabel } from '../lib/labels';
 import type { InstallationWithPlace } from '../lib/types';
-import { useSignedUrls } from '../lib/photos';
-import { IconDots, IconTrash } from '@tabler/icons-react';
+import { originalUrl, saveMarkupWeb, useSignedUrls } from '../lib/photos';
+import { loadImage } from '../lib/markup';
+import { PhotoMarkup } from './PhotoMarkup';
+import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
 import type { Attachment } from '../lib/types';
 
 /** «⋯»-meny øverst til høyre for sjeldne valg (f.eks. Slett), så toppen blir roligere. */
@@ -78,26 +80,57 @@ export function confirmDelete(what: string, onConfirm: () => Promise<unknown>) {
 }
 
 /** [single]: ett stort bilde i full bredde (f.eks. forsidebildet i en smal kolonne). */
-export function PhotoGrid({ photos, empty = 'Ingen bilder', single }: { photos: Attachment[] | undefined; empty?: string; single?: boolean }) {
+export function PhotoGrid({ photos, empty = 'Ingen bilder', single, onMarked }: {
+  photos: Attachment[] | undefined; empty?: string; single?: boolean;
+  /** Gir knappen «Marker» i bildevisningen; kalles etter lagring (oppdater lista). */
+  onMarked?: () => void;
+}) {
   const urls = useSignedUrls(photos);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<Attachment | null>(null);
+  const [marking, setMarking] = useState<Attachment | null>(null);
   if (!photos || photos.length === 0) return <Text c="dimmed" size="sm">{empty}</Text>;
+  const openUrl = open ? urls.data?.[open.storage_path] : undefined;
   return (
     <>
       <SimpleGrid cols={single ? 1 : { base: 3, sm: 5, md: 6 }} spacing="xs">
         {photos.map((p) => {
           const url = urls.data?.[p.storage_path];
           return (
-            <UnstyledButton key={p.id} onClick={() => url && setOpen(url)}>
+            <UnstyledButton key={p.id} onClick={() => url && setOpen(p)}>
               <Image src={url} h={single ? 180 : 96} fit="cover" radius="sm" fallbackSrc="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><rect width='100%' height='100%' fill='%23eee'/></svg>" alt={p.caption ?? 'Bilde'} />
             </UnstyledButton>
           );
         })}
       </SimpleGrid>
       <Modal opened={open != null} onClose={() => setOpen(null)} size="xl" title="Bilde">
-        {open && <Image src={open} alt="Bilde" />}
+        {openUrl && <Image src={openUrl} alt="Bilde" />}
+        {open && onMarked && (
+          <Group justify="flex-end" mt="sm">
+            <Button leftSection={<IconPencil size={16} />} onClick={() => { setMarking(open); setOpen(null); }}>{open.original_path ? 'Endre markering' : 'Marker'}</Button>
+          </Group>
+        )}
       </Modal>
+      {marking && <WebMarkup a={marking} onClose={() => setMarking(null)} onSaved={() => { setMarking(null); onMarked?.(); }} />}
     </>
+  );
+}
+
+/** Markering på nettsiden: henter originalen og tidligere figurer, lagrer ny markert versjon. */
+export function WebMarkup({ a, onClose, onSaved }: { a: Attachment; onClose: () => void; onSaved: () => void }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    let off = false;
+    originalUrl(a).then(loadImage).then((im) => { if (!off) setImg(im); }).catch((e) => { notifyError(e); onClose(); });
+    return () => { off = true; };
+  }, [a.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <PhotoMarkup image={img} initial={a.annotations} onClose={onClose}
+      onSave={async (blob, m) => {
+        try {
+          if (m.shapes.length === 0 && !a.original_path) { onClose(); return; }
+          await saveMarkupWeb(a, blob, m); notifyOk('Markeringen er lagret'); onSaved();
+        } catch (e) { notifyError(e); }
+      }} />
   );
 }
 

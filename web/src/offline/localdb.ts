@@ -28,6 +28,8 @@ export type AttachmentRow = Row & {
   _attempts?: number;
   _next?: number;
   _terr?: string | null;
+  /** Originalbildet (ved markering) venter på opplasting til original_path. Ligger lokalt i files som «orig:<id>». */
+  _orig?: 'LOCAL_PENDING' | 'UPLOADED';
 };
 
 /**

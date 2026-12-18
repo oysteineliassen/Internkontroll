@@ -1060,5 +1060,18 @@ exception when insufficient_privilege then raise notice 'ok: 44 tekniker kan ikk
 end $$;
 select pg_temp.login('bbbbbbbb-0000-4000-8000-0000000000ee');
 select pg_temp.assert((select count(*) from public.tenants where id = 'aaaaaaaa-0000-4000-8000-0000000044f1') = 0, '44: annen org ser ikke leietakeren');
+
+-- 46: markerte bilder fra appen (ny storage_path, originalen i original_path, figurer i annotations)
+select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
+select set_config('request.headers', '{"x-ik-client":"pwa"}', false);
+insert into public.attachments (id, org_id, deviation_id, kind, storage_path)
+values ('aaaaaaaa-0000-4000-8000-0000000046a1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000d001', 'foto', 'org/deviations/d001/b46.jpg');
+update public.attachments set storage_path = 'org/deviations/d001/b46-m1.jpg', original_path = 'org/deviations/d001/b46.jpg',
+  annotations = '{"v":1,"w":100,"h":80,"shapes":[{"t":"arrow","c":"#E53935","w":2,"p":[[1,1],[50,40]]}]}'::jsonb, client_updated_at = now() + interval '1 minute'
+  where id = 'aaaaaaaa-0000-4000-8000-0000000046a1';
+select pg_temp.assert((select original_path from public.attachments where id = 'aaaaaaaa-0000-4000-8000-0000000046a1') = 'org/deviations/d001/b46.jpg'
+  and (select annotations->'shapes'->0->>'t' from public.attachments where id = 'aaaaaaaa-0000-4000-8000-0000000046a1') = 'arrow',
+  '46: appen kan lagre markert bilde med original og figurer');
+select set_config('request.headers', '', false);
 select pg_temp.login(null);
 reset role;

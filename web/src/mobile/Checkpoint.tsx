@@ -17,7 +17,7 @@ import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/mul
 import { MultiValueEditor } from '../components/MultiValueEditor';
 import { measurementText } from './Measurement';
 import { InspectionSwitch } from './Switcher';
-import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker } from './ui';
+import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker, useMarkNew } from './ui';
 import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
 import { IconDots } from '@tabler/icons-react';
 import { notifyError, notifyOk } from './util';
@@ -46,7 +46,8 @@ export function CheckpointPage() {
   const [reason, setReason] = useState('');
   const [rev, setRev] = useState(0);
   const [quickDev, setQuickDev] = useState(false);
-  const [openCamera, cameraInput] = useFilePicker((f) => addPhoto({ table: 'inspection_results', id }, f).catch(notifyError));
+  const [markNew, markNode] = useMarkNew();
+  const [openCamera, cameraInput] = useFilePicker((f, n) => addPhoto({ table: 'inspection_results', id }, f).then((pid) => (n === 1 ? markNew(pid) : undefined)).catch(notifyError));
 
   const isMeasurePoint = !!r && (r.measurement_type !== 'none' || /måling/i.test(r.section ?? ''));
   const tab = tabChoice?.id === id ? tabChoice.tab
@@ -123,7 +124,7 @@ export function CheckpointPage() {
           <Button color="dark" size="md" style={{ flex: 1 }} rightSection={<IconArrowRight size={18} />} onClick={() => (next ? go(next) : toList())}>{next ? 'Neste' : 'Til listen'}</Button>
         </Group>}
     >
-      {cameraInput}
+      {cameraInput}{markNode}
       <Stack gap={4} p={14} style={{ background: 'white', borderBottom: `1px solid ${C.line}` }}>
         {r.section && <Text size="xs" c="dimmed" fw={600}>{r.section}</Text>}
         <Text fw={700} size="lg" lh={1.3}>{r.item_text}</Text>

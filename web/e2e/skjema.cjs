@@ -210,7 +210,10 @@ const server = http.createServer((req, res) => {
     if (url.pathname.startsWith('/storage/v1/object/') && req.method() === 'POST') { reqs.push('UPLOAD ' + url.pathname.slice(0, 120)); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"Key":"x"}' }); }
     if (url.pathname.startsWith('/rest/v1/') && req.method() === 'PATCH') { reqs.push('PATCH ' + url.pathname.split('/')[3] + ' ' + (req.postData() || '').slice(0, 600));
       const id = (url.searchParams.get('id') || '').replace('eq.', '');
-      const rows = data(url.pathname.split('/')[3], new URLSearchParams()).filter((x) => x.id === id).map((x) => Object.assign(x, JSON.parse(req.postData())));
+      const tbl = url.pathname.split('/')[3];
+      let rows = (data(tbl, new URLSearchParams()) || []).filter((x) => x.id === id).map((x) => Object.assign(x, JSON.parse(req.postData())));
+      // Vedlegg ligger ikke i en fast liste i mocken: svar med raden som ble endret
+      if (!rows.length && tbl === 'attachments' && id) rows = [c({ id, ...JSON.parse(req.postData()) })];
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
     }
     if (url.pathname.startsWith('/rest/v1/')) {
@@ -324,6 +327,20 @@ const server = http.createServer((req, res) => {
     /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
   await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
+  await flow('marker_bilde_web', '/avvik/d4', async () => {
+    await page.getByRole('button', { name: 'Marker' }).first().click();
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await page.waitForTimeout(600);
+    const b = await page.getByLabel('Bilde som markeres').boundingBox();
+    const P = (fx, fy) => [b.x + b.width * fx, b.y + b.height * fy];
+    await page.getByRole('button', { name: 'Gul' }).click();
+    await page.mouse.move(...P(0.3, 0.3)); await page.mouse.down(); await page.mouse.move(...P(0.47, 0.45), { steps: 6 }); await page.mouse.up();
+    await page.getByRole('button', { name: 'Ring', exact: true }).click();
+    await page.mouse.move(...P(0.48, 0.4)); await page.mouse.down(); await page.mouse.move(...P(0.62, 0.62), { steps: 6 }); await page.mouse.up();
+    await page.getByRole('button', { name: 'Nummer', exact: true }).click(); await page.mouse.click(...P(0.66, 0.38));
+    await shot('marker_bilde_web_editor');
+    await page.getByRole('button', { name: 'Ferdig' }).click();
+    await page.getByText('Marker bilde').waitFor({ state: 'detached', timeout: 10000 });
+  }, /PATCH attachments .*"original_path":"cover\.jpg"/, { note: /Markeringen er lagret/ });
   await flow('registrer_utbedring', '/avvik/d1', btn('Registrer utbedring'), /POST deviation_actions/, { fill: async (d) => { const t = d.locator('textarea').first(); if (await t.count()) await t.fill('Byttet detektor'); } });
   await flow('lukk_avvik', '/avvik/d1', btn('Lukk avvik'), /PATCH deviations .*"closed_at"/);
   await flow('ny_ordre_fra_avvik', '/avvik', async () => {

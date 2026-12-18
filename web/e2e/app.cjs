@@ -179,6 +179,8 @@ const server = http.createServer((req, res) => {
     await page.getByLabel(/^Avvik/).first().fill('Manglende skilt\nSkilt over nødutgang mangler');
     await page.getByLabel('Lokasjon').first().fill('Trapp B');
     await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
+    // Markering åpnes rett etter bildet: hopp over her
+    await click(page.getByRole('button', { name: 'Hopp over' }), 'Hopp over');
     await wait(1200); await click(btn(/^Lagre/).last(), 'Lagre');
     await wait(5000); const s = sent();
     if (!T.deviations.some((d) => d.title.startsWith('Manglende skilt') && d.location === 'Trapp B')) throw new Error('avviket kom ikke fram: ' + s.tables);
@@ -213,6 +215,40 @@ const server = http.createServer((req, res) => {
     if (result('r5').result === 'ok') throw new Error('serveren fikk svaret uten nett');
     await context.setOffline(false); await wait(6000); sent();
     if (result('r5').result !== 'ok') throw new Error('svaret ble ikke sendt da nettet kom tilbake');
+  });
+  await check('marker_bilde', async () => {
+    // Ta bilde på et sjekkpunkt → markering åpnes med en gang → pil + nummer → Ferdig
+    await go('/m/punkt/r2'); await wait(800); sent();
+    // Nøytralt «foto» (grå vegg med detektor), så røde markeringer synes på skjermbildet
+    const foto = Buffer.from((await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#d9d6cf'); g.addColorStop(1, '#a9a59c'); x.fillStyle = g; x.fillRect(0, 0, 1200, 900);
+      x.fillStyle = '#8d887e'; x.fillRect(0, 640, 1200, 14);
+      x.fillStyle = '#f4f4f2'; x.beginPath(); x.arc(720, 380, 95, 0, 7); x.fill(); x.strokeStyle = '#bdbab3'; x.lineWidth = 6; x.stroke();
+      x.fillStyle = '#e2e1dd'; x.beginPath(); x.arc(720, 380, 55, 0, 7); x.fill();
+      return c.toDataURL('image/jpeg', 0.85);
+    })).split(',')[1], 'base64');
+    await page.locator('input[type=file][capture]').first().setInputFiles({ name: 'bilde.jpg', mimeType: 'image/jpeg', buffer: foto });
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 });
+    const cv = page.getByLabel('Bilde som markeres'); await wait(500);
+    const b = await cv.boundingBox();
+    // Bildet (4:3) ligger midt på lerretet
+    const ih = b.width * 0.75, iy = b.y + (b.height - ih) / 2, P = (fx, fy) => [b.x + b.width * fx, iy + ih * fy];
+    await page.mouse.move(...P(0.2, 0.15)); await page.mouse.down();
+    await page.mouse.move(...P(0.47, 0.33), { steps: 6 }); await page.mouse.up();
+    await click(page.getByRole('button', { name: 'Ring', exact: true }), 'Ring');
+    await page.mouse.move(...P(0.49, 0.27)); await page.mouse.down();
+    await page.mouse.move(...P(0.71, 0.58), { steps: 6 }); await page.mouse.up();
+    await click(page.getByRole('button', { name: 'Nummer', exact: true }), 'Nummer');
+    await page.mouse.click(...P(0.75, 0.25));
+    await shot('marker_bilde_app');
+    await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig');
+    await page.getByText('Markeringen er lagret').waitFor({ timeout: 8000 });
+    await wait(6000); const s = sent();
+    const att = T.attachments.find((x) => x.inspection_result_id === 'r2' && x.original_path);
+    if (!att) throw new Error('markert bilde kom ikke fram til serveren: ' + s.tables);
+    if (!/-m\d+\.jpg$/.test(att.storage_path) || att.annotations?.shapes?.length !== 3) throw new Error('feil i markert bilde: ' + att.storage_path + ' ' + JSON.stringify(att.annotations).slice(0, 120));
+    if (s.files < 2) throw new Error('både original og markert versjon skulle lastes opp, fikk ' + s.files);
   });
   await check('fullfor_kontroll', async () => {
     await go('/m/kontroll/k1'); await menu('Fullfør kontrollen');
