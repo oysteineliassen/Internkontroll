@@ -1,6 +1,7 @@
 import { ActionIcon, Badge, Button, Card, Group, Modal, Radio, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconEdit, IconPlus, IconHistory } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { modals } from '@mantine/modals';
 import { useState } from 'react';
 import { useMe } from '../lib/auth';
 import { insertRow, updateRow } from '../lib/db';
@@ -51,7 +52,38 @@ export function BuildingProject({ b }: { b: Building }) {
       qc.invalidateQueries({ queryKey: ['buildings'] });
       notifyOk(mode === 'nytt' ? 'Nytt prosjekt er startet' : 'Prosjektnummeret er lagret');
       setMode(null);
+      if (v) void offerOngoing(v, mode === 'rett' ? cur : null);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
+
+  /**
+   * Kontroller på bygget som ikke er fullført og mangler prosjektnummer (eller har det gamle nummeret når det rettes):
+   * spør om de skal få det nye. Fullførte kontroller endres aldri.
+   */
+  async function offerOngoing(v: string, old: string | null) {
+    try {
+      const insts = await q<{ id: string }[]>(supabase.from('installations').select('id').eq('building_id', b.id).is('deleted_at', null));
+      if (!insts.length) return;
+      const ks = await q<{ id: string; status: string; project_number: string | null }[]>(supabase.from('inspections').select('project_number, status, id')
+        .in('installation_id', insts.map((i) => i.id)).neq('status', 'fullfort').is('deleted_at', null));
+      const hit = ks.filter((k) => k.status !== 'fullfort').filter((k) => !k.project_number?.trim() || (old && k.project_number.trim() === old && old !== v));
+      if (!hit.length) return;
+      const n = hit.length;
+      const missing = hit.filter((k) => !k.project_number?.trim()).length;
+      modals.openConfirmModal({
+        title: 'Oppdatere kontrollene på bygget?',
+        children: <Text size="sm">{n === 1 ? '1 kontroll' : `${n} kontroller`} på bygget er ikke fullført og {missing === n ? 'mangler' : 'har gammelt eller manglende'} prosjektnummer. Sette <b>{v}</b> på {n === 1 ? 'den' : 'dem'} også? Fullførte kontroller endres ikke.</Text>,
+        labels: { confirm: `Sett ${v}`, cancel: 'Nei' },
+        onConfirm: async () => {
+          try {
+            for (const k of hit) await updateRow('inspections', k.id, { project_number: v });
+            qc.invalidateQueries({ queryKey: ['inspections'] });
+            qc.invalidateQueries({ queryKey: ['inspection'] });
+            notifyOk(`Prosjektnummeret er satt på ${n === 1 ? '1 kontroll' : `${n} kontroller`}`);
+          } catch (e) { notifyError(e); }
+        },
+      });
+    } catch (e) { notifyError(e); }
   }
 
   // Før migrasjon 44 finnes ikke kolonnene

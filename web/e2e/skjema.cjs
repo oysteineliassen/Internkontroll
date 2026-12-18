@@ -303,7 +303,22 @@ const server = http.createServer((req, res) => {
   await flow('ny_kontroll', '/kontroller', btn('Ny kontroll'), /POST inspections/);
   await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
-  await flow('nytt_prosjekt', '/bygg/b1', btn('Nytt prosjekt'), /PATCH buildings .*"project_history":\[\{"number":"P-100"/, { fill: async (d) => { await d.getByLabel('Prosjektnummer').fill('P-200'); } });
+  // Rette prosjektnummeret: tilbud om å sette det på kontroller som ikke er fullført og mangler nummer
+  await flow('rett_prosjekt_kontroller', '/bygg/b1', async () => {
+    await btn('Rett nummeret')();
+    await dlg().getByLabel('Prosjektnummer').fill('P-150');
+    await dlg().getByRole('button', { name: 'Lagre' }).click();
+    await page.getByText('Oppdatere kontrollene på bygget?').waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Sett P-150' }).click();
+  }, /PATCH inspections .*"project_number":"P-150"/, { note: /Prosjektnummeret er satt på/ });
+  await flow('nytt_prosjekt', '/bygg/b1', async () => {
+    await btn('Nytt prosjekt')();
+    await dlg().getByLabel('Prosjektnummer').fill('P-200');
+    await dlg().getByRole('button', { name: 'Start nytt prosjekt' }).click();
+    // Spørsmålet om kontroller uten nummer: svar nei her
+    await page.getByText('Oppdatere kontrollene på bygget?').waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Nei' }).click();
+  }, /PATCH buildings .*"project_number":"P-200","project_history":\[\{"number":"P-1[05]0"/);
   await flow('ny_leietaker', '/bygg/b1', btn('Ny leietaker'), /POST tenants .*"building_id":"b1"/);
   await flow('nytt_navn_leietaker', '/bygg/b1', async () => { await page.getByRole('button', { name: 'Rediger Kiwi Storgata' }).click(); await page.waitForTimeout(400); await dlg().getByLabel('Navn').fill('Rema Storgata'); },
     /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
