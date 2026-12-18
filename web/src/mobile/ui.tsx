@@ -183,7 +183,19 @@ export function Thumb({ attachmentId, size = 64, round = false }: { attachmentId
  * Bildevelger: «Ta bilde» (kamera) eller «Velg fra galleri» (flere bilder samtidig).
  * [camera] = false hopper over valget og åpner galleriet direkte.
  */
-export function useFilePicker(onFile: (f: File, count: number) => void, camera = true): [() => void, ReactNode] {
+/** Åpne kameraet automatisk én gang når «on» blir sann (input-elementet kan komme litt etter). */
+export function useAutoCamera(on: boolean, camera: () => void) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (!on) { done.current = false; return; }
+    if (done.current) return;
+    done.current = true;
+    const t = setTimeout(camera, 250);
+    return () => clearTimeout(t);
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function useFilePicker(onFile: (f: File, count: number) => void, camera = true): [() => void, ReactNode, () => void] {
   const camRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
   const [choose, setChoose] = useState(false);
@@ -202,12 +214,15 @@ export function useFilePicker(onFile: (f: File, count: number) => void, camera =
       ]} />
     </>
   );
-  return [() => (camera ? setChoose(true) : galRef.current?.click()), node];
+  // Tredje verdi: åpne kameraet direkte (uten valget kamera/galleri)
+  return [() => (camera ? setChoose(true) : galRef.current?.click()), node, () => camRef.current?.click()];
 }
 
 /** Bilderad med kameraknapp; trykk viser stort, langt trykk/✕ sletter (bare usynkede). */
-export function PhotoStrip({ photos, onAdd, onDelete }: {
+export function PhotoStrip({ photos, onAdd, onDelete, autoCamera }: {
   photos: LocalAttachment[];
+  /** Åpne kameraet med en gang (nytt avvik: bilde først, så tekst). */
+  autoCamera?: boolean;
   /** Returnerer id-en til det nye bildet, så det kan åpnes for markering med en gang. */
   onAdd?: (f: File) => Promise<string | void> | void;
   onDelete?: (a: LocalAttachment) => void;
@@ -216,7 +231,7 @@ export function PhotoStrip({ photos, onAdd, onDelete }: {
   const [marking, setMarking] = useState<{ a: LocalAttachment; fresh?: boolean } | null>(null);
   // Markering er lov der bilder kan legges til eller slettes (ikke på låste/fullførte)
   const editable = !!onAdd || !!onDelete;
-  const [open, input] = useFilePicker(async (f, count) => {
+  const [open, input, camera] = useFilePicker(async (f, count) => {
     const id = await onAdd?.(f);
     // Ett nytt bilde: åpne markering med en gang («Hopp over» lar det være umarkert)
     if (typeof id === 'string' && count === 1) {
@@ -224,6 +239,7 @@ export function PhotoStrip({ photos, onAdd, onDelete }: {
       if (a) setMarking({ a, fresh: true });
     }
   });
+  useAutoCamera(!!autoCamera && !!onAdd, camera);
   return (
     <>
       <Group gap={8} py={6} wrap="nowrap" style={{ overflowX: 'auto' }}>

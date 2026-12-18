@@ -6,7 +6,7 @@ import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, Inspecti
 import { PlanMarkFlow } from './PlanPicker';
 import { addDraftPhoto, addPhoto, createDeviationFrom, type Local } from '../offline/repo';
 import { useRow, useRows } from './data';
-import { C, useDraftPhotos, useFilePicker } from './ui';
+import { C, useAutoCamera, useDraftPhotos, useFilePicker } from './ui';
 import { notifyError } from './util';
 
 export type Answer = 'ok' | 'avvik' | 'ia' | 'ik';
@@ -80,7 +80,9 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
   const planUrl = useMemo(() => (plan ? URL.createObjectURL(plan.images.detail) : null), [plan]);
   useEffect(() => () => { if (planUrl) URL.revokeObjectURL(planUrl); }, [planUrl]);
   const [busy, setBusy] = useState(false);
-  const [openCamera, cameraInput] = useFilePicker(draft.add);
+  const [openCamera, cameraInput, takePhoto] = useFilePicker(draft.add);
+  // Nytt avvik: kameraet åpnes med en gang, så bildet tas før teksten skrives
+  useAutoCamera(opened, takePhoto);
   const urls = draft.urls;
   useEffect(() => {
     if (!opened) return;

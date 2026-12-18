@@ -91,7 +91,7 @@ export function InspectionPage() {
   shown.forEach((r) => { const k = r.section?.trim() || NO_GROUP; groups.set(k, [...(groups.get(k) ?? []), r]); });
 
   const run = (fn: () => Promise<unknown>, ok?: string) => fn().then(() => ok && notifyOk(ok)).catch(notifyError);
-  const newDeviation = (kind: string) => run(async () => nav(`/m/avvik/${await createStandaloneDeviation(i.installation_id, i.id, kind)}`));
+  const newDeviation = (kind: string) => run(async () => nav(`/m/avvik/${await createStandaloneDeviation(i.installation_id, i.id, kind)}${kind === 'avvik' ? '?kamera=1' : ''}`));
   const count = (k: string) => deviations.filter((d) => d.kind === k).length;
 
   return (

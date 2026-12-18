@@ -3,7 +3,10 @@ import {
   IconArrowBackUp, IconArrowUpRight, IconCircle, IconHash, IconLetterT, IconPencil, IconSquare, IconTrash, IconZoomReset,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { drawShape, isMeaningful, MARK_COLORS, nextNumber, renderMarked, type Markup, type Shape, type ShapeKind } from '../lib/markup';
+import {
+  drawShape, hitTest, isMeaningful, MARK_COLORS, moveShape, nextNumber, renderMarked, resizeShape, shapeBounds, shapeHandles,
+  type Markup, type Shape, type ShapeKind,
+} from '../lib/markup';
 
 const TOOLS: { t: ShapeKind; label: string; icon: ReactNode }[] = [
   { t: 'arrow', label: 'Pil', icon: <IconArrowUpRight size={22} /> },
@@ -31,7 +34,14 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
   skipLabel?: string;
 }) {
   const W = image?.naturalWidth ?? 1, H = image?.naturalHeight ?? 1;
-  const [shapes, setShapes] = useState<Shape[]>(() => (initial && initial.w === W && initial.h === H ? initial.shapes : []));
+  const [shapes, setShapesRaw] = useState<Shape[]>(() => (initial && initial.w === W && initial.h === H ? initial.shapes : []));
+  // Angre-historikk: tilstanden før hver endring (ny figur, flytting, størrelse, farge, sletting)
+  const history = useRef<Shape[][]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const setShapes = (f: (l: Shape[]) => Shape[]) => setShapesRaw((l) => { history.current.push(l); setCanUndo(true); return f(l); });
+  /** Valgt figur (kan flyttes, endres størrelse på, få ny farge/tykkelse eller slettes). */
+  const [sel, setSel] = useState<number | null>(null);
+  const drag = useRef<{ i: number; h: number | null; start: [number, number]; orig: Shape; moved: boolean } | null>(null);
   const [tool, setTool] = useState<ShapeKind>('arrow');
   const [color, setColor] = useState(MARK_COLORS[0].value);
   const [width, setWidth] = useState(2);
@@ -74,7 +84,21 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
     ctx.drawImage(image, 0, 0, W, H);
     for (const s of shapes) drawShape(ctx, s, W, H);
     if (draft) drawShape(ctx, draft, W, H);
-  }, [image, box, ox, oy, scale, W, H, shapes, draft]);
+    const cur = sel !== null ? shapes[sel] : undefined;
+    if (cur) {
+      // Valgt figur: stiplet ramme + håndtak (tegnes bare her, ikke i det lagrede bildet)
+      const px = 1 / scale, r = shapeBounds(cur, W, H), pad = 8 * px;
+      ctx.save();
+      ctx.lineWidth = 2 * px; ctx.setLineDash([6 * px, 4 * px]); ctx.strokeStyle = '#4dabf7';
+      if (cur.t !== 'arrow') ctx.strokeRect(r.x0 - pad, r.y0 - pad, r.x1 - r.x0 + 2 * pad, r.y1 - r.y0 + 2 * pad);
+      ctx.setLineDash([]);
+      for (const h of shapeHandles(cur, W, H)) {
+        ctx.beginPath(); ctx.arc(h[0], h[1], 9 * px, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3 * px; ctx.strokeStyle = '#4dabf7'; ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }, [image, box, ox, oy, scale, W, H, shapes, draft, sel]);
   useEffect(() => { paint(); }, [paint]);
 
   const toImage = (e: React.PointerEvent): [number, number] => {
@@ -88,14 +112,31 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
     if (pointers.current.size === 2) {
       // To fingre: zoom/flytt, avbryt figuren som var i gang
       setDraft(null);
+      if (drag.current?.moved) { const d0 = drag.current; setShapesRaw((l) => l.map((x, j) => (j === d0.i ? d0.orig : x))); }
+      drag.current = null;
       const [p, q] = [...pointers.current.values()];
       pinch.current = { d: Math.hypot(q.x - p.x, q.y - p.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2, view };
       return;
     }
     if (pointers.current.size > 2) return;
     const pt = toImage(e);
+    const tol = 22 / scale; // fingerbredde, uavhengig av zoom
+    // Håndtak på valgt figur → endre størrelse; trykk på en figur → velg og flytt
+    const cur = sel !== null ? shapes[sel] : undefined;
+    if (cur) {
+      const h = shapeHandles(cur, W, H).findIndex((q) => Math.hypot(q[0] - pt[0], q[1] - pt[1]) <= tol);
+      if (h >= 0) { drag.current = { i: sel!, h, start: pt, orig: cur, moved: false }; return; }
+      const r = shapeBounds(cur, W, H);
+      if ((cur.t === 'text' || cur.t === 'num') && pt[0] >= r.x0 - tol && pt[0] <= r.x1 + tol && pt[1] >= r.y0 - tol && pt[1] <= r.y1 + tol) {
+        drag.current = { i: sel!, h: null, start: pt, orig: cur, moved: false }; return;
+      }
+    }
+    // Litt mindre margin for å gripe en figur enn for håndtak, så man kan tegne tett inntil andre figurer
+    const hit = hitTest(shapes, pt, tol * 0.6, W, H);
+    if (hit >= 0) { setSel(hit); drag.current = { i: hit, h: null, start: pt, orig: shapes[hit], moved: false }; return; }
+    if (sel !== null) setSel(null); // trykk utenfor: fjern valget og tegn ny figur
     if (tool === 'text') { setTextAt(pt); setText(''); return; }
-    if (tool === 'num') { setShapes((l) => [...l, { t: 'num', c: color, w: width, p: [pt], n: nextNumber(l) }]); return; }
+    if (tool === 'num') { setShapes((l) => { setSel(l.length); return [...l, { t: 'num', c: color, w: width, p: [pt], n: nextNumber(l) }]; }); return; }
     setDraft({ t: tool, c: color, w: width, p: tool === 'pen' ? [pt] : [pt, pt] });
   }
   function move(e: React.PointerEvent) {
@@ -109,6 +150,14 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
       setView({ s, x: st.view.x + (mx - st.mx), y: st.view.y + (my - st.my) });
       return;
     }
+    const dg = drag.current;
+    if (dg) {
+      const pt = toImage(e);
+      const next = dg.h === null ? moveShape(dg.orig, pt[0] - dg.start[0], pt[1] - dg.start[1]) : resizeShape(dg.orig, dg.h, pt, W, H);
+      if (!dg.moved) { history.current.push(shapes); setCanUndo(true); dg.moved = true; }
+      setShapesRaw((l) => l.map((x, j) => (j === dg.i ? next : x)));
+      return;
+    }
     if (!draft) return;
     const pt = toImage(e);
     setDraft((d) => (d ? { ...d, p: d.t === 'pen' ? [...d.p, pt] : [d.p[0], pt] } : d));
@@ -116,8 +165,10 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
   function up(e: React.PointerEvent) {
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
+    if (pointers.current.size === 0) drag.current = null;
     if (draft && pointers.current.size === 0) {
-      if (isMeaningful(draft, W, H)) setShapes((l) => [...l, draft]);
+      // Ny figur blir valgt, så den kan justeres med en gang
+      if (isMeaningful(draft, W, H)) setShapes((l) => { setSel(l.length); return [...l, draft]; });
       setDraft(null);
     }
   }
@@ -161,27 +212,32 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
         </Group>
         <Group gap={10} justify="center" mt={8} wrap="nowrap">
           {MARK_COLORS.map((c) => (
-            <UnstyledButton key={c.value} aria-label={c.label} aria-pressed={color === c.value} onClick={() => setColor(c.value)}
+            <UnstyledButton key={c.value} aria-label={c.label} aria-pressed={color === c.value} onClick={() => { setColor(c.value); if (sel !== null) setShapes((l) => l.map((x, j) => (j === sel ? { ...x, c: c.value } : x))); }}
               style={{ width: 30, height: 30, borderRadius: 15, background: c.value, border: color === c.value ? '3px solid #4dabf7' : '2px solid #868e96', flex: 'none' }} />
           ))}
           <Box w={1} h={26} bg="gray.7" mx={2} />
           {[1, 2, 3].map((w) => (
-            <UnstyledButton key={w} aria-label={['Tynn', 'Middels', 'Tykk'][w - 1]} aria-pressed={width === w} onClick={() => setWidth(w)}
+            <UnstyledButton key={w} aria-label={['Tynn', 'Middels', 'Tykk'][w - 1]} aria-pressed={width === w} onClick={() => { setWidth(w); if (sel !== null) setShapes((l) => l.map((x, j) => (j === sel ? { ...x, w } : x))); }}
               style={{ width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: width === w ? '#495057' : 'transparent', flex: 'none' }}>
               <Box w={20} h={w * 2 + 1} bg="gray.2" style={{ borderRadius: 3 }} />
             </UnstyledButton>
           ))}
           <Box w={1} h={26} bg="gray.7" mx={2} />
-          <ActionIcon size={36} variant="subtle" color="gray.3" aria-label="Angre" disabled={!shapes.length} onClick={() => setShapes((l) => l.slice(0, -1))}><IconArrowBackUp size={20} /></ActionIcon>
-          <ActionIcon size={36} variant="subtle" color="gray.3" aria-label="Fjern alle markeringer" disabled={!shapes.length} onClick={() => setShapes([])}><IconTrash size={20} /></ActionIcon>
+          <ActionIcon size={36} variant="subtle" color="gray.3" aria-label="Angre" disabled={!canUndo}
+            onClick={() => { const prev = history.current.pop(); if (prev) { setShapesRaw(prev); setSel(null); } setCanUndo(history.current.length > 0); }}><IconArrowBackUp size={20} /></ActionIcon>
+          {sel !== null ? (
+            <ActionIcon size={36} variant="filled" color="red" aria-label="Slett valgt figur" onClick={() => { const i = sel; setSel(null); setShapes((l) => l.filter((_, j) => j !== i)); }}><IconTrash size={20} /></ActionIcon>
+          ) : (
+            <ActionIcon size={36} variant="subtle" color="gray.3" aria-label="Fjern alle markeringer" disabled={!shapes.length} onClick={() => setShapes(() => [])}><IconTrash size={20} /></ActionIcon>
+          )}
         </Group>
       </Box>
       <Modal opened={!!textAt} onClose={() => setTextAt(null)} title="Tekst på bildet" zIndex={410} centered>
         <TextInput data-autofocus placeholder="F.eks. Mangler skilt" value={text} maxLength={60} onChange={(e) => setText(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && text.trim() && textAt) { setShapes((l) => [...l, { t: 'text', c: color, w: width, p: [textAt], text: text.trim() }]); setTextAt(null); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && text.trim() && textAt) { setShapes((l) => { setSel(l.length); return [...l, { t: 'text', c: color, w: width, p: [textAt], text: text.trim() }]; }); setTextAt(null); } }} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setTextAt(null)}>Avbryt</Button>
-          <Button disabled={!text.trim()} onClick={() => { if (textAt) setShapes((l) => [...l, { t: 'text', c: color, w: width, p: [textAt], text: text.trim() }]); setTextAt(null); }}>Legg til</Button>
+          <Button disabled={!text.trim()} onClick={() => { if (textAt) setShapes((l) => { setSel(l.length); return [...l, { t: 'text', c: color, w: width, p: [textAt], text: text.trim() }]; }); setTextAt(null); }}>Legg til</Button>
         </Group>
       </Modal>
     </Modal>

@@ -167,9 +167,11 @@ const server = http.createServer((req, res) => {
     await click(dlg().getByRole('button', { name: /Lagre|OK|Ferdig/ }).last(), 'lagre grunn');
   });
   await check('svar_avvik', async () => {
-    await go('/m/punkt/r2'); await click(btn(/^Avvik$/).first(), 'Avvik');
-    // Bilde i hurtigavviket kan markeres før avviket er lagret
-    await dlg().locator('input[type=file][capture]').first().setInputFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
+    await go('/m/punkt/r2');
+    // Kameraet åpnes av seg selv når avviket registreres; bildet kan markeres før avviket er lagret
+    const chooser = page.waitForEvent('filechooser', { timeout: 6000 });
+    await click(btn(/^Avvik$/).first(), 'Avvik');
+    await (await chooser).setFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
     await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await wait(500);
     const b = await page.getByLabel('Bilde som markeres').boundingBox();
     await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.4); await page.mouse.down();
@@ -252,16 +254,22 @@ const server = http.createServer((req, res) => {
     await page.mouse.move(...P(0.2, 0.15)); await page.mouse.down();
     await page.mouse.move(...P(0.47, 0.33), { steps: 6 }); await page.mouse.up();
     await click(page.getByRole('button', { name: 'Ring', exact: true }), 'Ring');
-    await page.mouse.move(...P(0.49, 0.27)); await page.mouse.down();
+    await page.mouse.move(...P(0.5, 0.2)); await page.mouse.down();
+    await page.mouse.move(...P(0.64, 0.5), { steps: 6 }); await page.mouse.up();
+    // Ny figur er valgt: dra hjørnehåndtaket for å gjøre ringen større
+    await wait(200); await page.mouse.move(...P(0.64, 0.5)); await page.mouse.down();
     await page.mouse.move(...P(0.71, 0.58), { steps: 6 }); await page.mouse.up();
+    await shot('marker_bilde_valgt');
     await click(page.getByRole('button', { name: 'Nummer', exact: true }), 'Nummer');
-    await page.mouse.click(...P(0.75, 0.25));
+    await page.mouse.click(...P(0.86, 0.2));
     await shot('marker_bilde_app');
     await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig');
     await page.getByText('Markeringen er lagret').waitFor({ timeout: 8000 });
     await wait(6000); const s = sent();
     const att = T.attachments.find((x) => x.inspection_result_id === 'r2' && x.original_path);
     if (!att) throw new Error('markert bilde kom ikke fram til serveren: ' + s.tables);
+    const ring = att.annotations?.shapes?.find((x) => x.t === 'ellipse');
+    if (!ring || Math.max(ring.p[0][0], ring.p[1][0]) / att.annotations.w < 0.69) throw new Error('ringen ble ikke større: ' + JSON.stringify(ring));
     if (!/-m\d+\.jpg$/.test(att.storage_path) || att.annotations?.shapes?.length !== 3) throw new Error('feil i markert bilde: ' + att.storage_path + ' ' + JSON.stringify(att.annotations).slice(0, 120));
     if (s.files < 2) throw new Error('både original og markert versjon skulle lastes opp, fikk ' + s.files);
   });

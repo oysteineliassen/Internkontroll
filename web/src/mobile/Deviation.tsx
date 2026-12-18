@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconCamera, IconLock, IconMapPin, IconPencil, IconTrash, IconX } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
 import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
@@ -22,6 +22,10 @@ function TenantHistoryHint({ d, buildingId }: { d: Deviation; buildingId: string
 /** Avvik: felt kan endres til første synk (deretter bare på web); utbedring/status kan alltid registreres. */
 export function DeviationPage({ userId }: { userId: string }) {
   const { id = '' } = useParams();
+  // ?kamera=1 (nytt avvik fra menyen): kameraet åpnes med en gang. Fjernes fra adressen så det ikke skjer igjen ved «tilbake».
+  const [params, setParams] = useSearchParams();
+  const [autoCamera] = useState(() => params.get('kamera') === '1');
+  useEffect(() => { if (params.has('kamera')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const nav = useNavigate();
   const stored = useRow<Local<Deviation>>('deviations', id);
   const place = usePlace(stored?.installation_id);
@@ -80,7 +84,7 @@ export function DeviationPage({ userId }: { userId: string }) {
 
         <Text fw={600} c={C.header} mt="sm">Bilder (før)</Text>
         <PhotoStrip photos={before} onAdd={locked ? undefined : (f) => addPhoto({ table: 'deviations', id }, f).catch(notifyError)}
-          onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} />
+          onDelete={locked ? undefined : (a) => deletePhoto(a).catch(notifyError)} autoCamera={autoCamera && before.length === 0} />
         {!locked && place?.building?.id && (
           <Button variant="default" leftSection={<IconMapPin size={16} />} onClick={() => setMarking(true)} style={{ alignSelf: 'flex-start' }}>
             {stored.plan_marker ? 'Endre markering på tegning' : 'Merk på tegning'}

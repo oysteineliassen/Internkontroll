@@ -102,7 +102,7 @@ export function CheckpointPage() {
       }
     } catch (e) { notifyError(e); }
   };
-  const newDeviation = (kind: 'avvik' | 'anbefaling' | 'observasjon') => createDeviationFrom(r, kind).then((dId) => nav(`/m/avvik/${dId}`)).catch(notifyError);
+  const newDeviation = (kind: 'avvik' | 'anbefaling' | 'observasjon') => createDeviationFrom(r, kind).then((dId) => nav(`/m/avvik/${dId}${kind === 'avvik' ? '?kamera=1' : ''}`)).catch(notifyError);
 
   return (
     <Screen

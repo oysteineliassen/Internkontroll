@@ -139,3 +139,83 @@ export function loadImage(src: Blob | string): Promise<HTMLImageElement> {
 
 /** Sti for ny markert versjon: samme mappe, eget navn (originalen blir liggende urørt). */
 export const markedPath = (path: string, now = Date.now()) => path.replace(/(-m\d+)?(\.[a-z0-9]+)?$/i, `-m${now}.jpg`);
+
+// ---------------------------------------------------------------- velge, flytte og endre størrelse
+
+type Pt = [number, number];
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+/** Omtrentlig ramme rundt en figur (bildepiksler). */
+export function shapeBounds(s: Shape, imgW: number, imgH: number): Box {
+  const lw = lineWidth(s.w, imgW, imgH);
+  const [a] = s.p;
+  if (s.t === 'num' && a) { const r = lw * 4.2; return { x0: a[0] - r, y0: a[1] - r, x1: a[0] + r, y1: a[1] + r }; }
+  if (s.t === 'text' && a) {
+    const size = lw * 5.5, w = (s.text ?? '').length * size * 0.6;
+    return { x0: a[0], y0: a[1] - size / 2, x1: a[0] + w, y1: a[1] + size / 2 };
+  }
+  const xs = s.p.map((q) => q[0]), ys = s.p.map((q) => q[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+const segDist = (p: Pt, a: Pt, b: Pt) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+
+/** Treffer punktet figuren? Rektangel og ring treffes på kanten, så man kan tegne nye figurer inni dem. */
+export function hitsShape(s: Shape, p: Pt, tol: number, imgW: number, imgH: number): boolean {
+  const tl = tol + lineWidth(s.w, imgW, imgH) / 2;
+  const [a, b] = s.p;
+  switch (s.t) {
+    case 'num': case 'text': {
+      const r = shapeBounds(s, imgW, imgH);
+      return p[0] >= r.x0 - tol && p[0] <= r.x1 + tol && p[1] >= r.y0 - tol && p[1] <= r.y1 + tol;
+    }
+    case 'arrow': return !!a && !!b && segDist(p, a, b) <= tl;
+    case 'pen': return s.p.some((q, i) => segDist(p, i ? s.p[i - 1] : q, q) <= tl);
+    case 'rect': {
+      if (!a || !b) return false;
+      const c: Pt[] = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+      return c.some((q, i) => segDist(p, q, c[(i + 1) % 4]) <= tl);
+    }
+    case 'ellipse': {
+      if (!a || !b) return false;
+      const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+      const rx = Math.max(1, Math.abs(b[0] - a[0]) / 2), ry = Math.max(1, Math.abs(b[1] - a[1]) / 2);
+      const k = Math.hypot((p[0] - cx) / rx, (p[1] - cy) / ry);
+      return Math.abs(k - 1) * Math.min(rx, ry) <= tl;
+    }
+  }
+}
+
+/** Øverste figur som treffes (sist tegnet ligger øverst), eller -1. */
+export function hitTest(shapes: Shape[], p: Pt, tol: number, imgW: number, imgH: number): number {
+  for (let i = shapes.length - 1; i >= 0; i--) if (hitsShape(shapes[i], p, tol, imgW, imgH)) return i;
+  return -1;
+}
+
+/** Håndtak for å endre størrelse: endepunktene på pil, hjørnene ellers. Tekst og nummer flyttes bare. */
+export function shapeHandles(s: Shape, imgW: number, imgH: number): Pt[] {
+  if (s.t === 'text' || s.t === 'num') return [];
+  if (s.t === 'arrow') return s.p.slice(0, 2).map((q) => [q[0], q[1]] as Pt);
+  const r = shapeBounds(s, imgW, imgH);
+  return [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+}
+
+export const moveShape = (s: Shape, dx: number, dy: number): Shape => ({ ...s, p: s.p.map((q) => [q[0] + dx, q[1] + dy] as Pt) });
+
+/**
+ * Dra håndtak h (fra shapeHandles på den opprinnelige figuren) til punktet to.
+ * Pil: flytter endepunktet. Andre: motsatt hjørne står fast, figuren skaleres.
+ */
+export function resizeShape(orig: Shape, h: number, to: Pt, imgW: number, imgH: number): Shape {
+  if (orig.t === 'arrow') return { ...orig, p: orig.p.map((q, i) => (i === h ? to : q)) };
+  const hs = shapeHandles(orig, imgW, imgH);
+  if (!hs.length) return orig;
+  const fixed = hs[(h + 2) % 4], from = hs[h];
+  const sx = from[0] - fixed[0] ? (to[0] - fixed[0]) / (from[0] - fixed[0]) : 1;
+  const sy = from[1] - fixed[1] ? (to[1] - fixed[1]) / (from[1] - fixed[1]) : 1;
+  return { ...orig, p: orig.p.map((q) => [fixed[0] + (q[0] - fixed[0]) * sx, fixed[1] + (q[1] - fixed[1]) * sy] as Pt) };
+}
