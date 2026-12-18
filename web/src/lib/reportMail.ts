@@ -48,7 +48,7 @@ export function mailText(o: {
   /** Kontrolltitler i samme rekkefølge. Brukes når flere rapporter har samme fag, så linjene blir forskjellige. */
   titles?: (string | null | undefined)[];
   intro?: string | null; outro?: string | null;
-  /** Kundens egen tekst (customers.mail_note), mellom rapportlisten og avslutningen. */
+  /** Kundens egen tekst (customers.mail_note), helt til slutt i e-posten. */
   note?: string | null;
 }) {
   const nr = (o.projectNumbers ?? []).join(', ');
@@ -64,11 +64,11 @@ export function mailText(o: {
     const t = o.titles?.[i]?.trim();
     return count(d) > 1 && t ? `${reportLine(d)} – ${t}` : reportLine(d);
   }).filter(Boolean);
-  const text = `${intro}\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n${note ? `${note}\n\n` : ''}${outro}\n`;
+  const text = `${intro}\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\n${outro}\n${note ? `\n${note}\n` : ''}`;
   const h = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
   const p = (s: string) => s.split(/\n{2,}/).map((x) => `<p style="margin:0 0 12px">${h(x).replace(/\n/g, '<br>')}</p>`).join('');
   const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222">${p(intro)}`
-    + `<ul style="margin:0 0 12px">${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>${note ? p(note) : ''}${p(outro)}</div>`;
+    + `<ul style="margin:0 0 12px">${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>${p(outro)}${note ? p(note) : ''}</div>`;
   return { subject, text, html };
 }
 

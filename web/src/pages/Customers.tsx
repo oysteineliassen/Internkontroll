@@ -65,7 +65,7 @@ const customerFields: Field[] = [
   { key: 'account_manager_id', label: 'Kundeansvarlig (hos oss)', type: 'profile', placeholder: 'Velg prosjektleder', description: 'Kan overstyres per bygg' },
   { key: 'website', label: 'Hjemmeside', type: 'text', placeholder: 'F.eks. www.firma.no', description: 'Brukes til å hente logo' },
   { key: 'invoice_address', label: 'Fakturaadresse', type: 'textarea' },
-  { key: 'mail_note', label: 'Ekstra tekst i e-post med rapporter', type: 'textarea', placeholder: 'F.eks. Vaktmester Ola Hansen følger opp kontrollene for alle barnehagene. Ta kontakt med ham ved spørsmål.', description: 'Kommer med i e-posten til alle bygg hos kunden, over avslutningen' },
+  { key: 'mail_note', label: 'Ekstra tekst i e-post med rapporter', type: 'textarea', placeholder: 'F.eks. Vaktmester Ola Hansen følger opp kontrollene for alle barnehagene. Ta kontakt med ham ved spørsmål.', description: 'Kommer helt til slutt i e-posten til alle bygg hos kunden' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 export const buildingFields: Field[] = [
