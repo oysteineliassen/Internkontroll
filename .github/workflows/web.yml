@@ -5,6 +5,9 @@ name: Publiser nettside
 
 on:
   push:
+    # main er en kopi av arbeidsgrenen (backup/ZIP). Bare arbeidsgrenen får publisere til GitHub Pages.
+    branches-ignore:
+      - main
     paths:
       - "web/**"
       - ".github/workflows/web.yml"
