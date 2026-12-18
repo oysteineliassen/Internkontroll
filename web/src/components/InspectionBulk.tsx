@@ -108,7 +108,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           projectNumbers: [...new Set(ordered.map((k) => (k.project_number ?? k.case_number)?.trim()).filter((x): x is string => !!x))],
           disciplines: ordered.map((k) => k.installations?.discipline ?? ''),
           titles: ordered.map((k) => k.title),
-          intro: org.report_mail_intro, outro: org.report_mail_outro,
+          intro: org.report_mail_intro, outro: org.report_mail_outro, note: c?.mail_note,
         });
         const eml = await mail.reportMailEml({ ...rcp, ...m, files });
         downloadFile(`E-post - ${(b?.name ?? 'rapporter').replace(/[\\/:*?"<>|]+/g, ' ')}.eml`, eml, 'message/rfc822');

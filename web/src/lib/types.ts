@@ -103,6 +103,8 @@ export interface Customer extends Common {
   contact_phone: string | null;
   invoice_address: string | null;
   notes: string | null;
+  /** Ekstra tekst i e-post med rapporter (migrasjon 47). */
+  mail_note?: string | null;
   external_ref: string | null;
   /** Kundeansvarlig (intern prosjektleder). */
   account_manager_id?: string | null;

@@ -65,6 +65,7 @@ const customerFields: Field[] = [
   { key: 'account_manager_id', label: 'Kundeansvarlig (hos oss)', type: 'profile', placeholder: 'Velg prosjektleder', description: 'Kan overstyres per bygg' },
   { key: 'website', label: 'Hjemmeside', type: 'text', placeholder: 'F.eks. www.firma.no', description: 'Brukes til å hente logo' },
   { key: 'invoice_address', label: 'Fakturaadresse', type: 'textarea' },
+  { key: 'mail_note', label: 'Ekstra tekst i e-post med rapporter', type: 'textarea', placeholder: 'F.eks. Vaktmester Ola Hansen følger opp kontrollene for alle barnehagene. Ta kontakt med ham ved spørsmål.', description: 'Kommer med i e-posten til alle bygg hos kunden, over avslutningen' },
   { key: 'notes', label: 'Notater', type: 'textarea' },
 ];
 export const buildingFields: Field[] = [
@@ -180,7 +181,7 @@ export function CustomerPage() {
               <LogoActions customer={c} />
             </Stack>
             <Stack gap="sm" mt="md">
-              {[['Org.nr', c.org_no], ['Kundeansvarlig', profileName(profiles.data, c.account_manager_id ?? null)], ['Hjemmeside', c.website], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Notater', c.notes]]
+              {[['Org.nr', c.org_no], ['Kundeansvarlig', profileName(profiles.data, c.account_manager_id ?? null)], ['Hjemmeside', c.website], ['Kontakt', c.contact_name], ['Telefon', c.contact_phone], ['E-post', c.contact_email], ['Fakturaadresse', c.invoice_address], ['Tekst i e-post', c.mail_note], ['Notater', c.notes]]
                 .filter(([k, v]) => v && v !== '–' || k === 'Org.nr' || k === 'Kontakt')
                 .map(([k, v]) => (
                   <div key={k}>

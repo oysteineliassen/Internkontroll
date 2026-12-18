@@ -32,3 +32,16 @@ describe('send rapport', () => {
     expect(eml).toContain("filename*=UTF-8''2603%20N%C3%B8dlys%20-%20Skib%C3%A5sen%2036.pdf");
   });
 });
+
+describe('kundens egen tekst i e-posten', () => {
+  it('kommer mellom rapportlisten og avslutningen, både i tekst og HTML', () => {
+    const m = mailText({ building: 'Bygg', customer: 'Kunde', year: 2027, disciplines: ['brannalarm'], note: 'Vaktmester følger opp.\n<b>' });
+    expect(m.text).toMatch(/• Rapport fra årskontroll brannalarm\n\nVaktmester følger opp\.\n<b>\n\nSend gjerne/);
+    expect(m.html).toContain('</ul><p style="margin:0 0 12px">Vaktmester følger opp.<br>&lt;b&gt;</p>');
+  });
+  it('tom tekst gir ingen ekstra avsnitt', () => {
+    const a = mailText({ building: 'B', customer: 'K', year: 2027, disciplines: ['nodlys'], note: '  ' });
+    const b = mailText({ building: 'B', customer: 'K', year: 2027, disciplines: ['nodlys'] });
+    expect(a).toEqual(b);
+  });
+});

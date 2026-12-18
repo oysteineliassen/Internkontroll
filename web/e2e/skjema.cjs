@@ -297,6 +297,9 @@ const server = http.createServer((req, res) => {
   // Opprett og endre
   await flow('ny_kunde', '/kunder', async () => { await btn('Ny kunde')(); await page.waitForTimeout(500); await dlg().getByLabel('Navn').fill('Testkunde AS'); await page.keyboard.press('Escape'); }, /POST customers/);
   await flow('rediger_kunde', '/kunder/c1', btn('Rediger'), /PATCH customers/, { note: /Lagret/ });
+  await flow('kunde_tekst_epost', '/kunder/c1', btn('Rediger'), /PATCH customers .*"mail_note":"Vaktmester/, {
+    fill: async (d) => { await d.getByLabel('Ekstra tekst i e-post med rapporter').fill('Vaktmester Ola Hansen følger opp kontrollene for alle barnehagene. Ta kontakt med ham ved spørsmål.'); await d.getByLabel('Ekstra tekst i e-post med rapporter').scrollIntoViewIfNeeded(); await shot('kunde_tekst_epost_skjema'); },
+  });
   await flow('nytt_bygg', '/kunder/c1', btn('Nytt bygg'), /POST buildings/);
   await flow('rediger_bygg', '/bygg/b1', btn('Rediger'), /PATCH buildings/, { note: /Lagret/ });
   await flow('nytt_anlegg', '/bygg/b1', btn('Nytt anlegg'), /POST installations/);
