@@ -51,6 +51,19 @@ Dette er testet, ikke bare antatt:
 | **Antagelse:** «Allow new users to sign up» er slått av i Supabase | – | Sjekk i dashbordet: Authentication → Providers → Email |
 | **Antagelse:** totrinnsinnlogging på GitHub og Supabase | – | Sjekk |
 
+## Sletting i skript og tester
+
+Sjekket 18.12.2026 etter en hendelse andre steder: en test som laget en symbolsk lenke til `/` og ryddet med en sletting som fulgte lenken, slettet hele maskinen.
+
+Status i prosjektet:
+- **Ingen tester lager symbolske lenker.** Ingen kode bruker `deleteRecursively`, `rmtree`, `rmSync` eller lignende.
+- **Eneste `rm -rf` er i `supabase/tests/run_local.sh`.** Den sletter den midlertidige databasemappa. Den er sikret: bare en mappe laget av `mktemp` under `/tmp`, aldri `/` og aldri en symbolsk lenke.
+- **Ende-til-ende-testene** går mot en falsk server (`mock.supabase.co`). De kan ikke nå den ekte databasen.
+- **Testfilene for databasen** (`local_shim.sql` og `rls_and_sync_test.sql`) endrer og sletter data. De stopper med en gang hvis de kjøres mot et ekte Supabase-prosjekt, for eksempel ved feil innliming i SQL Editor. Sperren kjenner igjen ekte Supabase på rollen `supabase_admin`.
+- **I SQL Editor** skal bare filene i `supabase/migrations/` (og `seed.sql` ved første oppsett) kjøres. Aldri filer fra `supabase/tests/`.
+
+Regel for nye tester: lag aldri lenker til mapper utenfor testens egen midlertidige mappe, og slett aldri med noe som følger lenker.
+
 ## Personvern
 
 Se sak 11 i `docs/moete-2027-01-04.md`: data i Irland, databehandleravtale gjelder automatisk, ingen kundedata til KI-tjenester som ikke er godkjent.

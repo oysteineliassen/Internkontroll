@@ -7,10 +7,13 @@ ROOT="$(dirname "$HERE")"
 PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
 export PATH="$PGBIN:$PATH"
 DATA="$(mktemp -d)"
+# Sikring: slett bare en ikke-tom midlertidig mappe vi selv laget (aldri / eller en symbolsk lenke)
+case "$DATA" in /tmp/tmp.*|"${TMPDIR:-/tmp}"/tmp.*) ;; *) echo "Uventet midlertidig mappe: $DATA" >&2; exit 1;; esac
+[ -d "$DATA" ] && [ ! -L "$DATA" ] || { echo "Ugyldig mappe: $DATA" >&2; exit 1; }
 PORT="${PGPORT_TEST:-54329}"
 RUN_AS=""
 if [ "$(id -u)" = "0" ]; then chown postgres "$DATA"; RUN_AS="sudo -u postgres env PATH=$PATH"; fi
-cleanup() { $RUN_AS pg_ctl -D "$DATA" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$DATA"; }
+cleanup() { $RUN_AS pg_ctl -D "$DATA" -m immediate stop >/dev/null 2>&1 || true; [ -n "$DATA" ] && [ "$DATA" != "/" ] && [ ! -L "$DATA" ] && rm -rf -- "$DATA"; }
 trap cleanup EXIT
 $RUN_AS initdb -D "$DATA" -U postgres >/dev/null 2>&1
 $RUN_AS pg_ctl -D "$DATA" -o "-p $PORT -k /tmp -c listen_addresses=''" -w start >/dev/null

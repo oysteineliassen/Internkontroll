@@ -4,6 +4,14 @@
 -- =============================================================================
 \set ON_ERROR_STOP 1
 
+-- Sperre: stopp hvis dette er et ekte Supabase-prosjekt (der finnes rollen supabase_admin).
+-- Filen endrer og sletter testdata og skal bare kjøres av tests/run_local.sh mot en midlertidig database.
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'supabase_admin') then
+    raise exception 'STOPP: dette ser ut som en ekte Supabase-database. Testfilene skal bare kjøres lokalt (supabase/tests/run_local.sh).';
+  end if;
+end $$;
+
 -- Hjelpere ---------------------------------------------------------------------
 create or replace function pg_temp.assert(cond boolean, msg text) returns void language plpgsql as $$
 begin

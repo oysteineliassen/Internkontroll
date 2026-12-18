@@ -3,6 +3,14 @@
 -- Etterligner de delene av Supabase (auth/storage/roller) som migrasjonene bruker.
 -- Skal ALDRI kjøres mot et ekte Supabase-prosjekt.
 -- =============================================================================
+-- Sperre: stopp hvis dette er et ekte Supabase-prosjekt (der finnes rollen supabase_admin).
+-- Filen endrer og sletter testdata og skal bare kjøres av tests/run_local.sh mot en midlertidig database.
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'supabase_admin') then
+    raise exception 'STOPP: dette ser ut som en ekte Supabase-database. Testfilene skal bare kjøres lokalt (supabase/tests/run_local.sh).';
+  end if;
+end $$;
+
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
