@@ -1,12 +1,12 @@
-import { Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { IconCamera, IconLock, IconMapPin, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { IconCamera, IconLock, IconMapPin, IconPencil, IconTrash, IconX } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
-import { addPhoto, deleteDeviation, deletePhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
+import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
-import { C, DarkHeader, Empty, PhotoStrip, Screen, useFilePicker } from './ui';
+import { C, DarkHeader, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { notifyError, notifyOk } from './util';
@@ -137,23 +137,34 @@ function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
 
 /** Utbedring og statusendring. Kommentarfeltet vises alltid, også når avviket lukkes (det kan stå tomt). */
 function ActionModal({ opened, onClose, status, initial, onSave }: {
-  opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: File[]) => void;
+  opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: DraftPhoto[]) => void;
 }) {
   const [comment, setComment] = useState('');
   const [newStatus, setNewStatus] = useState<DeviationStatus>(status);
-  const [photos, setPhotos] = useState<File[]>([]);
-  const [open, input] = useFilePicker((f) => setPhotos((p) => [...p, f]));
-  useEffect(() => { if (opened) { setComment(''); setNewStatus(initial); setPhotos([]); } }, [opened, initial]);
+  const draft = useDraftPhotos(); const photos = draft.photos;
+  const [open, input] = useFilePicker(draft.add);
+  useEffect(() => { if (opened) { setComment(''); setNewStatus(initial); draft.reset(); } }, [opened, initial]); // eslint-disable-line react-hooks/exhaustive-deps
   const can = comment.trim() !== '' || newStatus !== status || photos.length > 0;
   return (
     <Modal opened={opened} onClose={onClose} title={newStatus !== 'apen' && status === 'apen' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
-      {input}
+      {input}{draft.node}
       <Stack>
         <Textarea label={newStatus !== 'apen' ? 'Kommentar ved lukking (valgfritt)' : 'Hva er gjort?'} placeholder="F.eks. byttet detektor, testet OK" data-autofocus
           autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" allowDeselect={false} value={newStatus} data={STATUSES.map((s) => ({ value: s.value, label: s.label }))}
           onChange={(v) => v && setNewStatus(v as DeviationStatus)} comboboxProps={{ withinPortal: true }} />
         <Group><Button variant="default" leftSection={<IconCamera size={16} />} onClick={open}>Ta bilde (etter)</Button><Text size="sm">{photos.length} bilde(r)</Text></Group>
+        {photos.length > 0 && (
+          <Group gap={8}>
+            {draft.urls.map((u, i) => (
+              <Box key={u} pos="relative">
+                <img src={u} alt={`Bilde ${i + 1}`} onClick={() => draft.edit(i)} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8, display: 'block' }} />
+                <ActionIcon size="sm" radius="xl" color="dark" pos="absolute" top={3} right={3} aria-label="Fjern bildet" onClick={() => draft.remove(i)}><IconX size={12} /></ActionIcon>
+                <ActionIcon size="sm" radius="xl" color="dark" pos="absolute" bottom={3} right={3} aria-label={photos[i]?.markup ? 'Endre markering' : 'Marker bildet'} onClick={() => draft.edit(i)}><IconPencil size={12} /></ActionIcon>
+              </Box>
+            ))}
+          </Group>
+        )}
         {newStatus !== 'apen' && <Alert color="green" p="xs">Avviket lukkes når du lagrer.</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Avbryt</Button>

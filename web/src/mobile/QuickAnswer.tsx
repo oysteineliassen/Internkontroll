@@ -1,12 +1,12 @@
 import { ActionIcon, Box, Button, Drawer, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
-import { IconCamera, IconCheck, IconCircleMinus, IconCopy, IconMapPin, IconQuestionMark, IconSearch, IconX } from '@tabler/icons-react';
+import { IconCamera, IconCheck, IconCircleMinus, IconCopy, IconMapPin, IconPencil, IconQuestionMark, IconSearch, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { categoryInfo, choiceGroups, choiceOf, choicePatch, type GradeChoice, usesAg } from '../lib/labels';
 import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionResult, Installation, PlanMarker } from '../lib/types';
 import { PlanMarkFlow } from './PlanPicker';
-import { addPhoto, createDeviationFrom, type Local } from '../offline/repo';
+import { addDraftPhoto, addPhoto, createDeviationFrom, type Local } from '../offline/repo';
 import { useRow, useRows } from './data';
-import { C, useFilePicker } from './ui';
+import { C, useDraftPhotos, useFilePicker } from './ui';
 import { notifyError } from './util';
 
 export type Answer = 'ok' | 'avvik' | 'ia' | 'ik';
@@ -73,16 +73,15 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
   const [action, setAction] = useState('');
   const [comment, setComment] = useState('');
   const [cost, setCost] = useState<number | null>(null);
-  const [photos, setPhotos] = useState<File[]>([]);
+  const draft = useDraftPhotos(); const photos = draft.photos;
   // Merking på plantegning (lagres sammen med avviket)
   const [marking, setMarking] = useState(false);
   const [plan, setPlan] = useState<{ marker: PlanMarker; images: { overview: Blob; detail: Blob }; name: string } | null>(null);
   const planUrl = useMemo(() => (plan ? URL.createObjectURL(plan.images.detail) : null), [plan]);
   useEffect(() => () => { if (planUrl) URL.revokeObjectURL(planUrl); }, [planUrl]);
   const [busy, setBusy] = useState(false);
-  const [openCamera, cameraInput] = useFilePicker((f) => setPhotos((p) => [...p, f]));
-  const urls = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos]);
-  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  const [openCamera, cameraInput] = useFilePicker(draft.add);
+  const urls = draft.urls;
   useEffect(() => {
     if (!opened) return;
     const sev = item?.default_severity ?? null;
@@ -90,7 +89,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
     setGrade(sev ? ((ag ? `AG${sev}` : String(sev)) as GradeChoice) : 'annet');
     setAction(item?.default_deviation_action ?? '');
     setLocation(''); setComment(''); setCost(null);
-    setPhotos([]); setPlan(null);
+    draft.reset(); setPlan(null);
   }, [opened, item?.id, ag]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (full: boolean) => {
@@ -100,7 +99,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
         title: title.trim() || r.item_text, action: action.trim() || null, location: location.trim() || null,
         grade: choicePatch(grade), cost, comment: comment.trim() || null, planMarker: plan?.marker ?? null,
       });
-      for (const f of photos) await addPhoto({ table: 'deviations', id }, f);
+      for (const f of photos) await addDraftPhoto({ table: 'deviations', id }, f);
       if (plan) {
         await addPhoto({ table: 'deviations', id }, plan.images.detail, 'foto', { caption: `Plantegning: ${plan.name} (utsnitt)` });
         await addPhoto({ table: 'deviations', id }, plan.images.overview, 'foto', { caption: `Plantegning: ${plan.name}` });
@@ -113,7 +112,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
   return (
     <Drawer opened={opened} onClose={onClose} position="bottom" size="auto" title={<Text fw={700}>Nytt avvik</Text>}
       styles={{ content: { borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '94dvh' }, body: { overflowY: 'auto' } }}>
-      {cameraInput}
+      {cameraInput}{draft.node}
       <Stack gap="sm" pb="md">
         {siblings.length > 0 && (
           <Button variant="light" size="sm" leftSection={<IconCopy size={16} />} onClick={() => { setCopyQ(''); setCopying(true); }} style={{ alignSelf: 'flex-start' }}>
@@ -164,9 +163,11 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
             <Group gap={8}>
               {urls.map((u, i) => (
                 <Box key={u} pos="relative">
-                  <img src={u} alt={`Bilde ${i + 1}`} style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, display: 'block' }} />
+                  <img src={u} alt={`Bilde ${i + 1}`} onClick={() => draft.edit(i)} style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, display: 'block' }} />
+                  <ActionIcon size="sm" radius="xl" color="dark" pos="absolute" bottom={4} right={4} aria-label={photos[i]?.markup ? 'Endre markering' : 'Marker bildet'}
+                    onClick={() => draft.edit(i)}><IconPencil size={12} /></ActionIcon>
                   <ActionIcon size="sm" radius="xl" color="dark" pos="absolute" top={4} right={4} aria-label="Fjern bildet"
-                    onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}><IconX size={12} /></ActionIcon>
+                    onClick={() => draft.remove(i)}><IconX size={12} /></ActionIcon>
                 </Box>
               ))}
             </Group>

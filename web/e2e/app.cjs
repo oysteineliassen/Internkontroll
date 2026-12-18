@@ -166,13 +166,28 @@ const server = http.createServer((req, res) => {
     await dlg().locator('textarea, input[type=text]').first().fill('Rom låst');
     await click(dlg().getByRole('button', { name: /Lagre|OK|Ferdig/ }).last(), 'lagre grunn');
   });
-  await check('svar_avvik', async () => { await go('/m/punkt/r2'); await click(btn(/^Avvik$/).first(), 'Avvik'); await click(dlg().getByRole('button', { name: /Lagre/ }).last(), 'lagre avvik'); });
+  await check('svar_avvik', async () => {
+    await go('/m/punkt/r2'); await click(btn(/^Avvik$/).first(), 'Avvik');
+    // Bilde i hurtigavviket kan markeres før avviket er lagret
+    await dlg().locator('input[type=file][capture]').first().setInputFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await wait(500);
+    const b = await page.getByLabel('Bilde som markeres').boundingBox();
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.4); await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.55, { steps: 6 }); await page.mouse.up();
+    await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig');
+    await page.getByRole('button', { name: 'Endre markering' }).waitFor({ timeout: 5000 });
+    await shot('hurtigavvik_markert');
+    await click(dlg().getByRole('button', { name: /Lagre/ }).last(), 'lagre avvik');
+  });
   await check('svar_ikke_aktuelt', async () => { await go('/m/punkt/r3'); await click(btn(/Ikke aktuelt/).first(), 'Ikke aktuelt'); });
   await check('sjekkpunkter_sendes_automatisk', async () => {
     await wait(5000); sent();
     const got = ['r0', 'r1', 'r2', 'r3'].map((id) => result(id).result).join(',');
     if (got !== 'ok,ik,avvik,ia') throw new Error('serveren har ' + got);
     if (result('r1').comment !== 'Rom låst') throw new Error('grunn for «ikke kontrollert» mangler');
+    const dv = T.deviations.find((d) => d.inspection_result_id === 'r2');
+    const ph = dv && T.attachments.find((a) => a.deviation_id === dv.id);
+    if (!ph || !ph.original_path || ph.annotations?.shapes?.length !== 1) throw new Error('markert bilde fra hurtigavviket mangler: ' + JSON.stringify(ph ?? null).slice(0, 200));
   });
   await check('nytt_avvik_med_bilde', async () => {
     await go('/m/kontroll/k1'); await menu('Nytt avvik');

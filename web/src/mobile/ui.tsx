@@ -4,12 +4,12 @@ import {
   IconCloudUpload, IconDots, IconMinus, IconPencil, IconQuestionMark, IconX, type Icon,
 } from '@tabler/icons-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type AttachmentRow, localDb } from '../offline/localdb';
 import { downloadOne, downloadOriginal } from '../offline/sync';
-import { localOriginal, saveMarkup } from '../offline/repo';
+import { type DraftPhoto, localOriginal, saveMarkup } from '../offline/repo';
 import { PhotoMarkup } from '../components/PhotoMarkup';
-import { loadImage } from '../lib/markup';
+import { loadImage, type Markup } from '../lib/markup';
 import { notifyError, notifyOk } from './util';
 import type { LocalAttachment } from '../offline/repo';
 
@@ -297,6 +297,46 @@ function MarkupHost({ a, fresh, onClose }: { a: LocalAttachment; fresh?: boolean
         } catch (e) { notifyError(e); }
       }} />
   );
+}
+
+/**
+ * Bilder i et skjema som ikke er lagret ennå (hurtigavvik, utbedring): kan markeres før lagring.
+ * Ett nytt kamerabilde åpner markeringen med en gang; trykk på et miniatyrbilde for å markere/endre.
+ */
+export function useDraftPhotos() {
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [editing, setEditing] = useState<{ i: number; fresh: boolean } | null>(null);
+  const urls = useMemo(() => photos.map((p) => URL.createObjectURL(p.marked ?? p.file)), [photos]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  const add = (f: File, count: number) => setPhotos((l) => {
+    if (count === 1) setEditing({ i: l.length, fresh: true });
+    return [...l, { file: f }];
+  });
+  const cur = editing ? photos[editing.i] : undefined;
+  const node = cur && editing ? (
+    <DraftMarkup key={editing.i} p={cur} fresh={editing.fresh} onClose={() => setEditing(null)}
+      onDone={(marked, markup) => {
+        const i = editing.i;
+        setPhotos((l) => l.map((x, j) => (j !== i ? x : markup.shapes.length ? { ...x, marked, markup } : { file: x.file })));
+        setEditing(null);
+      }} />
+  ) : null;
+  return {
+    photos, urls, add, node,
+    reset: () => { setPhotos([]); setEditing(null); },
+    remove: (i: number) => setPhotos((l) => l.filter((_, j) => j !== i)),
+    edit: (i: number) => setEditing({ i, fresh: false }),
+  };
+}
+
+function DraftMarkup({ p, fresh, onDone, onClose }: { p: DraftPhoto; fresh: boolean; onDone: (marked: Blob, m: Markup) => void; onClose: () => void }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    let off = false;
+    loadImage(p.file).then((im) => { if (!off) setImg(im); }, (e) => { notifyError(e); onClose(); });
+    return () => { off = true; };
+  }, [p.file]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <PhotoMarkup image={img} initial={p.markup} skipLabel={fresh ? 'Hopp over' : undefined} onClose={onClose} onSave={onDone} />;
 }
 
 function BigPhoto({ a }: { a: LocalAttachment }) {

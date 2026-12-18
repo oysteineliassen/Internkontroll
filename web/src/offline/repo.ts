@@ -304,7 +304,7 @@ export async function saveDeviation(d: Local<Deviation>) {
 }
 
 /** Utbedring/handling, med eventuell statusendring og «etter»-bilder. */
-export async function registerAction(d: Local<Deviation>, comment: string, newStatus: DeviationStatus | null, photos: File[]) {
+export async function registerAction(d: Local<Deviation>, comment: string, newStatus: DeviationStatus | null, photos: (File | DraftPhoto)[]) {
   const userId = requireUserId();
   const actionId = newId();
   await write(async (now) => {
@@ -315,7 +315,7 @@ export async function registerAction(d: Local<Deviation>, comment: string, newSt
     }, now);
     if (newStatus && newStatus !== current.status) await save('deviations', withStatusFields({ ...current, status: newStatus }, now), now);
   });
-  for (const f of photos) await addPhoto({ table: 'deviation_actions', id: actionId }, f);
+  for (const f of photos) await addDraftPhoto({ table: 'deviation_actions', id: actionId }, f);
 }
 
 // ---------------------------------------------------------------- bilder
@@ -393,6 +393,17 @@ export async function localOriginal(a: LocalAttachment): Promise<Blob | null> {
  * Lagre markert bilde: den markerte versjonen får ny sti (storage_path) og lastes opp ved synk.
  * Originalen blir liggende (original_path) og beholdes lokalt som «orig:<id>», så markeringen kan endres senere.
  */
+/** Bilde som ikke er lagret ennå, eventuelt markert (originalen er file). */
+export type DraftPhoto = { file: File | Blob; marked?: Blob; markup?: Markup };
+
+/** Lagre et bilde fra et skjema som ikke var lagret: originalen først, så markeringen. */
+export async function addDraftPhoto(owner: Owner, p: DraftPhoto | File): Promise<string> {
+  const d = p instanceof Blob ? { file: p } : p;
+  const id = await addPhoto(owner, d.file);
+  if (d.marked && d.markup?.shapes.length) await saveMarkup({ id } as LocalAttachment, d.marked, d.markup);
+  return id;
+}
+
 export async function saveMarkup(a: LocalAttachment, marked: Blob, markup: Markup): Promise<void> {
   const d = db();
   const cur = (await d.t('attachments').get(a.id)) as unknown as (AttachmentRow & Attachment) | undefined;
