@@ -12,12 +12,12 @@ const PORT = 5179;
 const ORG = '00000000-0000-4000-8000-000000000001';
 const ME = '11111111-1111-4111-8111-111111111111';
 /** Fiktiv Norik-rapport (ingen ekte data) med pdf-lib. */
-async function norikPdf() {
+async function norikPdf(utfort = true) {
   const { PDFDocument, StandardFonts } = require('pdf-lib');
   const doc = await PDFDocument.create(); const font = await doc.embedFont(StandardFonts.Helvetica);
   const logo = await doc.embedPng(fs.readFileSync(path.join(ROOT, 'web', 'public', 'pwa-192.png')));
   const pages = [
-    ['Internkontroll', 'Brannalarm årskontroll', 'Eksempel AS', 'Testveien 1', 'Kontrollnummer: 4711', 'Utført: 15.01.2026'],
+    ['Internkontroll', 'Brannalarm årskontroll', 'Eksempel AS', 'Testveien 1', 'Kontrollnummer: 4711', ...(utfort ? ['Utført: 15.01.2026'] : [])],
     ['Oversikt', 'Eksempel AS', 'Testveien 1', 'Totalt antall avvik 1 1 1 1'],
     ['Avvik', 'Eksempel AS', 'Testveien 1', '2. etg, bod', 'Id: 17 AG2 - Vesentlig avvik', 'Detektor mangler i bod.', 'Tiltak', 'Monter detektor',
       'Kjeller', 'Id: 18 Utbedret 20.01.2026 Ola Tekniker', 'Sirene ute av drift'],
@@ -343,6 +343,8 @@ const server = http.createServer((req, res) => {
     /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
   await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
+  // Dato skrevet med tastaturet: dag og måned skal ikke byttes om
+  await flow('avvik_frist_tastet', '/avvik/d1', async () => { await page.getByLabel('Frist').first().fill('03.02.2027'); await page.keyboard.press('Tab'); await btn('Lagre')(); }, /PATCH deviations .*"due_date":"2027-02-03"/, { note: /lagret/ });
   await flow('marker_bilde_web', '/avvik/d4', async () => {
     await page.getByRole('button', { name: 'Marker' }).first().click();
     await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await page.waitForTimeout(600);
@@ -395,6 +397,20 @@ const server = http.createServer((req, res) => {
     await shot('juster_modal');
     await dlg().getByRole('button', { name: 'Lagre utsnitt' }).click();
   }, /POST attachments /, { note: /Utsnittet er lagret/ });
+
+  // Rapport uten «Utført»-dato: importen er sperret til datoen er fylt inn, og bruker den
+  await flow('importer_uten_dato', '/import', async () => {
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'uten-dato.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await norikPdf(false)) });
+    await page.getByText('Mangler dato').waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: /^Gå videre med 1 rapport/ }).click();
+    await dlg().getByText('Fant ikke datoen kontrollen ble utført').waitFor();
+    await dlg().getByLabel('Plasseringen er riktig').check();
+    if (!(await dlg().getByRole('button', { name: 'Fyll inn dato på 1 rapport' }).isDisabled())) throw new Error('kan importere uten dato');
+    await shot('importer_uten_dato_varsel');
+    await dlg().getByLabel(/^Utført dato/).fill('03.02.2025'); await page.keyboard.press('Tab');
+    await dlg().getByRole('button', { name: /^Importer 1 rapport/ }).click();
+    await page.getByText(/Importert: 3 punkter/).waitFor({ timeout: 15000 });
+  }, /POST inspections .*"started_at":"2025-02-03T12:00:00Z","completed_at":"2025-02-03T12:00:00Z"/, { note: /1 rapport er importert/ });
 
   // Import av Norik-PDF (fiktiv rapport laget her, leses lokalt i nettleseren)
   await flow('importer_norik', '/import', async () => {

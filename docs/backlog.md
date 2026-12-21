@@ -25,9 +25,6 @@ Avklares på møtet 04.01 (sak 10 i `moete-2027-01-04.md`).
 ## Backup fra serveren
 Avklares på møtet 04.01 (sak 11). Supabase-backup dekker ikke bilder og dokumenter i lagringen. Forslag: nattlig jobb (GitHub Actions) som tar kopi av database og filer, krypterer og laster opp til lokal server og/eller Microsoft 365. Test gjenoppretting jevnlig.
 
-## Import: manglende dato på rapporten
-**Må gjøres før Norik-importen.** Finner ikke importen datoen for «Utført», settes dagens dato uten at brukeren får vite det. Importen skal i stedet varsle og be om dato før rapporten legges inn.
-
 ## Ideer fra gjennomgangen av Norik (21.12.2026)
 Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestemt.
 

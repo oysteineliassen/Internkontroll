@@ -10,6 +10,7 @@ import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import 'dayjs/locale/nb';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
@@ -64,6 +65,7 @@ function Root({ desktop }: { desktop: React.ReactNode }) {
 }
 
 dayjs.locale('nb');
+dayjs.extend(customParseFormat); // datofeltene må lese DD.MM.ÅÅÅÅ; uten denne byttes dag og måned om
 
 // Passordlenke fra e-post: håndteres før ruteren, som ellers ville tolket #access_token=… som en rute.
 const linkError = passwordLinkError();

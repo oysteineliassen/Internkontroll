@@ -1,6 +1,8 @@
 import { Alert, Badge, Button, Card, Checkbox, FileButton, Group, Loader, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
+import { DateInput } from '@mantine/dates';
 import { IconFileImport, IconInfoCircle, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { CardTable } from '../components/CardTable';
 import { PageHeader, notifyError, notifyOk } from '../components/Ui';
@@ -19,11 +21,13 @@ import { q, useCustomers } from '../lib/queries';
 import { BUCKET, supabase } from '../lib/supabase';
 import type { FormTemplate, Inspection } from '../lib/types';
 
-interface Item { key: string; file: File; rep: NorikReport | null; cover: ImageRef | null; atts: NorikAttachment[]; error: string | null; done: string | null; open: boolean }
+interface Item { key: string; file: File; rep: NorikReport | null; cover: ImageRef | null; atts: NorikAttachment[]; error: string | null; done: string | null; open: boolean;
+  /** Kontrolldato satt for hånd når rapporten ikke har «Utført»-dato. */ date: string | null }
 
 const TEMPLATE = { internkontroll: 'Internkontroll', servicerapport: 'Servicerapport', kontrollrapport: 'Kontrollrapport', ukjent: 'Ukjent mal' } as const;
 const NEW = '__new';
 const count = (r: NorikReport, k: string) => r.findings.filter((f) => f.kind === k).length;
+const performedOf = (it: Item) => it.rep?.performed ?? it.date;
 const dmy = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : 'ukjent dato');
 
 /**
@@ -63,7 +67,7 @@ export function ImportPage() {
           atts = extractAttachments(rep.sections, pageItems);
         } catch (e) { error = e instanceof Error ? e.message : String(e); }
         if (rep && !rep.isNorik) error = 'Ikke en Norik-rapport (fant ikke Norik-bunntekst).';
-        setItems((xs) => [...xs, { key, file, rep, cover, atts, error, done: null, open: false }]);
+        setItems((xs) => [...xs, { key, file, rep, cover, atts, error, done: null, open: false, date: null }]);
       }
     } finally { setReading(false); }
   }
@@ -107,7 +111,10 @@ export function ImportPage() {
   }
 
   async function importOne(it: Item, installationId: string): Promise<string> {
-    const rep = it.rep!;
+    // Datoen kommer fra rapporten eller er satt av brukeren – aldri dagens dato uten at noen har valgt det
+    const performed = performedOf(it);
+    if (!performed) throw new Error('Rapporten mangler dato for når kontrollen ble utført');
+    const rep = { ...it.rep!, performed };
     const title = inspectionTitle(rep);
     const dup = await supabase.from('inspections').select('id').eq('installation_id', installationId).eq('title', title).is('deleted_at', null).limit(1);
     if (dup.error) throw new Error(dup.error.message);
@@ -123,7 +130,7 @@ export function ImportPage() {
       const what = [added && `${added} bilder`, nForms && `${nForms} vedlegg`].filter(Boolean).join(' og ');
       return what ? `Fantes fra før – ${what} lagt til` : 'Finnes fra før – hoppet over';
     }
-    const when = rep.performed ? `${rep.performed}T12:00:00Z` : nowIso();
+    const when = `${performed}T12:00:00Z`;
     const insp = await insertRow<Inspection>('inspections', orgId, {
       installation_id: installationId, title, status: 'fullfort', started_at: when, completed_at: when,
       summary: `Importert fra Norik-rapport (${TEMPLATE[rep.template]}, ${rep.pages} sider).`,
@@ -220,7 +227,7 @@ export function ImportPage() {
                       <Table.Tr key={it.key}>
                         <Table.Td style={{ wordBreak: 'break-word' }}>{it.file.name}</Table.Td>
                         <Table.Td>
-                          {r ? <Stack gap={0}><Text size="sm">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''}</Text><Text size="xs" c="dimmed">Utført {dmy(r.performed)} · {r.pages} sider{r.discipline ? ` · ${disciplineLabel(r.discipline)}` : ''}</Text></Stack> : '–'}
+                          {r ? <Stack gap={0}><Text size="sm">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''}</Text><Text size="xs" c="dimmed">{performedOf(it) ? `Utført ${dmy(performedOf(it))}` : <Text span inherit c="orange.8" fw={600}>Mangler dato</Text>} · {r.pages} sider{r.discipline ? ` · ${disciplineLabel(r.discipline)}` : ''}</Text></Stack> : '–'}
                         </Table.Td>
                         <Table.Td>{r?.customerName ? <Stack gap={0}><Text size="sm">{r.customerName}</Text><Text size="xs" c="dimmed">{r.buildingName}</Text></Stack> : '–'}</Table.Td>
                         <Table.Td>
@@ -283,7 +290,7 @@ export function ImportPage() {
       </Card>
       </DropFiles>
       {plan && (
-        <ConfirmModal items={importable} plan={plan} setPlan={setPlan} forms={forms} setForms={setForms} busy={busy} onImport={runImport} onClose={() => !busy && setPlan(null)}
+        <ConfirmModal items={importable} plan={plan} setPlan={setPlan} forms={forms} setForms={setForms} busy={busy} onDate={(key, date) => patch(key, { date })} onImport={runImport} onClose={() => !busy && setPlan(null)}
           customers={(customers.data ?? []).map((c) => ({ id: c.id, name: c.name }))} buildings={buildings.data ?? []} installations={installations.data ?? []} />
       )}
     </>
@@ -291,10 +298,10 @@ export function ImportPage() {
 }
 
 /** Bekreft plassering per rapport, og hva som blir opprettet nytt. */
-function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onImport, onClose, customers, buildings, installations }: {
+function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onDate, onImport, onClose, customers, buildings, installations }: {
   items: Item[]; plan: Record<string, Placement>; setPlan: (p: Record<string, Placement>) => void; busy: boolean;
   forms: Record<string, PlannedForm[]>; setForms: (f: Record<string, PlannedForm[]>) => void;
-  onImport: () => void; onClose: () => void;
+  onDate: (key: string, date: string | null) => void; onImport: () => void; onClose: () => void;
   customers: { id: string; name: string }[]; buildings: BuildingRef[]; installations: InstallationRef[];
 }) {
   const set = (key: string, p: Partial<Placement>) => setPlan({ ...plan, [key]: { ...plan[key], ...p, confirmed: 'confirmed' in p ? !!p.confirmed : false } });
@@ -304,7 +311,8 @@ function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onImport, o
   const newCustomers = uniq(list.filter((x) => !x.pl.customerId).map((x) => x.pl.customerName.trim()));
   const newBuildings = uniq(list.filter((x) => !x.pl.buildingId).map((x) => `${x.pl.customerName.trim()} › ${x.pl.buildingName.trim()}`));
   const newInst = uniq(list.filter((x) => !x.pl.installationId).map((x) => `${x.pl.buildingName.trim()} › ${x.pl.installationName.trim() || disciplineLabel(x.pl.discipline)}`));
-  const allOk = list.every((x) => x.pl.confirmed && x.pl.customerName.trim() && x.pl.buildingName.trim());
+  const noDate = list.filter((x) => !performedOf(x.it)).length;
+  const allOk = noDate === 0 && list.every((x) => x.pl.confirmed && x.pl.customerName.trim() && x.pl.buildingName.trim());
 
   return (
     <Modal opened onClose={onClose} title="Bekreft import" size="xl">
@@ -328,9 +336,16 @@ function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onImport, o
               <Stack gap="xs">
                 <Group justify="space-between" wrap="wrap" gap="xs">
                   <Text fw={600} size="sm" style={{ wordBreak: 'break-word' }}>{it.file.name}</Text>
-                  <Text size="xs" c="dimmed">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''} · utført {dmy(r.performed)} · {r.findings.length} punkter · {r.findings.reduce((s, f) => s + f.images.length, 0)} bilder</Text>
+                  <Text size="xs" c="dimmed">{TEMPLATE[r.template]}{r.controlNo ? ` ${r.controlNo}` : ''} · {performedOf(it) ? `utført ${dmy(performedOf(it))}` : 'mangler dato'} · {r.findings.length} punkter · {r.findings.reduce((s, f) => s + f.images.length, 0)} bilder</Text>
                 </Group>
                 <Text size="xs" c="dimmed">I rapporten: {r.customerName ?? '–'} › {r.buildingName ?? '–'}</Text>
+                {!r.performed && (
+                  <Alert color="orange" p="xs" title="Fant ikke datoen kontrollen ble utført">
+                    <DateInput label="Utført dato" required valueFormat="DD.MM.YYYY" placeholder="DD.MM.ÅÅÅÅ" maxDate={new Date()} maw={240} disabled={busy}
+                      description="Se i PDF-en. Datoen brukes som kontrolldato." aria-label={`Utført dato for ${it.file.name}`}
+                      value={it.date ? dayjs(it.date).toDate() : null} onChange={(d) => onDate(it.key, d ? dayjs(d).format('YYYY-MM-DD') : null)} />
+                  </Alert>
+                )}
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
                   <Stack gap={4}>
                     <Select label="Kunde" data={custOpts} searchable value={pl.customerId ?? NEW} allowDeselect={false} aria-label={`Kunde for ${it.file.name}`}
@@ -370,7 +385,7 @@ function ConfirmModal({ items, plan, setPlan, forms, setForms, busy, onImport, o
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose} disabled={busy}>Avbryt</Button>
           <Button onClick={onImport} loading={busy} disabled={!allOk}>
-            {allOk ? `Importer ${list.length === 1 ? '1 rapport' : `${list.length} rapporter`}` : 'Bekreft plasseringen for hver rapport'}
+            {allOk ? `Importer ${list.length === 1 ? '1 rapport' : `${list.length} rapporter`}` : noDate ? `Fyll inn dato på ${noDate === 1 ? '1 rapport' : `${noDate} rapporter`}` : 'Bekreft plasseringen for hver rapport'}
           </Button>
         </Group>
       </Stack>
