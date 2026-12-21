@@ -24,3 +24,19 @@ Avklares på møtet 04.01 (sak 10 i `moete-2027-01-04.md`).
 
 ## Backup fra serveren
 Avklares på møtet 04.01 (sak 11). Supabase-backup dekker ikke bilder og dokumenter i lagringen. Forslag: nattlig jobb (GitHub Actions) som tar kopi av database og filer, krypterer og laster opp til lokal server og/eller Microsoft 365. Test gjenoppretting jevnlig.
+
+## Import: manglende dato på rapporten
+**Må gjøres før Norik-importen.** Finner ikke importen datoen for «Utført», settes dagens dato uten at brukeren får vite det. Importen skal i stedet varsle og be om dato før rapporten legges inn.
+
+## Ideer fra gjennomgangen av Norik (21.12.2026)
+Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestemt.
+
+1. **Påminnelser på e-post** til utførende når en kontroll skal utføres, og når fristen på et avvik er gått ut. I dag vises forfall bare på nettsiden og i appen. Henger sammen med e-posttypene øverst.
+2. **Flytte avvik, kontroll eller bygg** som er registrert på feil sted. I dag må det slettes og legges inn på nytt.
+3. **Hente tilbake slettede data.** Det som slettes, ligger fortsatt i databasen, men kan ikke hentes tilbake fra nettsiden.
+4. **Inaktive kunder og bygg:** skjule dem uten å slette. Se også sak 2 i `moete-2027-01-04.md`.
+5. **Melde avvik med QR-kode:** kode på bygget som åpner et enkelt skjema for ansatte eller vaktmester. Krever vern mot misbruk, siden skjemaet er åpent uten innlogging.
+6. **Favoritter blant sjekkpunkter**, så de mest brukte ligger øverst når man legger til punkter.
+
+## Utkast i «Registrer utbedring»
+«Nytt avvik» og avvikssiden i appen tar vare på det som ikke er lagret. «Registrer utbedring» gjør ikke det ennå: lukkes appen før man lagrer, er tekst og bilder borte.

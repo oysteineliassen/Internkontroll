@@ -1,5 +1,6 @@
 import { parseCapacityAh } from '../lib/multiValue';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { quickDraftResults } from '../offline/drafts';
 import type { Building, ChecklistItem, ChecklistTemplate, CheckpointBankItem, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, Profile, WorkOrder } from '../lib/types';
 import { buildHistory, buildTrends } from '../lib/history';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
@@ -219,3 +220,7 @@ export const useInstallationHistory = (installationId: string | null | undefined
     const measurements = doneIds.length ? (await db().t('inspection_measurements').where('inspection_id').anyOf(doneIds).toArray()) as unknown as InspectionMeasurement[] : [];
     return { events: buildHistory({ inspections, deviations, actions, orders }), trends: buildTrends(inspections, results, measurements) };
   }, [installationId]);
+
+/** Sjekkpunkter på kontrollen med et avvik som er påbegynt, men ikke lagret. */
+export const useQuickDrafts = (inspectionId: string | null | undefined) =>
+  useLiveQuery(async () => (inspectionId ? quickDraftResults(inspectionId) : []), [inspectionId]) ?? [];

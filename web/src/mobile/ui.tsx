@@ -183,6 +183,24 @@ export function Thumb({ attachmentId, size = 64, round = false }: { attachmentId
  * Bildevelger: «Ta bilde» (kamera) eller «Velg fra galleri» (flere bilder samtidig).
  * [camera] = false hopper over valget og åpner galleriet direkte.
  */
+/** Melding om at noe som ikke var lagret, er hentet fram igjen. */
+export function DraftNotice({ text, onDiscard }: { text: string; onDiscard: () => void }) {
+  const [ask, setAsk] = useState(false);
+  return (
+    <Group justify="space-between" wrap="nowrap" gap={8} px={12} py={6} style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
+      <Text size="sm" c="#5a3d00">{text}</Text>
+      <Button size="compact-sm" variant="subtle" color="red" style={{ flex: 'none' }} onClick={() => setAsk(true)}>Forkast</Button>
+      <Modal opened={ask} onClose={() => setAsk(false)} title="Forkaste utkastet?" centered zIndex={400}>
+        <Text size="sm">Det du ikke har lagret, slettes og kan ikke hentes tilbake.</Text>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setAsk(false)}>Behold</Button>
+          <Button color="red" onClick={() => { setAsk(false); onDiscard(); }}>Forkast utkastet</Button>
+        </Group>
+      </Modal>
+    </Group>
+  );
+}
+
 /** Åpne kameraet automatisk én gang når «on» blir sann (input-elementet kan komme litt etter). */
 export function useAutoCamera(on: boolean, camera: () => void) {
   const done = useRef(false);
@@ -339,7 +357,7 @@ export function useDraftPhotos() {
   ) : null;
   return {
     photos, urls, add, node,
-    reset: () => { setPhotos([]); setEditing(null); },
+    reset: (l: DraftPhoto[] = []) => { setPhotos(l); setEditing(null); },
     remove: (i: number) => setPhotos((l) => l.filter((_, j) => j !== i)),
     edit: (i: number) => setEditing({ i, fresh: false }),
   };

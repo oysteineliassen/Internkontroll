@@ -10,7 +10,7 @@ import { categoryInfo, fmtDate, statusLabel } from '../lib/labels';
 import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { addPhoto, copyMeasurements, createDeviationFrom, deletePhoto, type Local, removeAdded, saveResult } from '../offline/repo';
 import { bankGuidance } from '../lib/bank';
-import { useBatteryCapacity, useCarryover, useInstallationHistory, usePhotos, useRow, useRows } from './data';
+import { useBatteryCapacity, useCarryover, useInstallationHistory, usePhotos, useQuickDrafts, useRow, useRows } from './data';
 import { PreviousValue } from '../components/History';
 import { lineKey, resultKey, type Trend } from '../lib/history';
 import { firstNumber, lineKindFor, type MultiValue, readMulti } from '../lib/multiValue';
@@ -46,6 +46,7 @@ export function CheckpointPage() {
   const [reason, setReason] = useState('');
   const [rev, setRev] = useState(0);
   const [quickDev, setQuickDev] = useState(false);
+  const hasDraft = useQuickDrafts(r?.inspection_id).includes(id);
   const [markNew, markNode] = useMarkNew();
   const [openCamera, cameraInput] = useFilePicker((f, n) => addPhoto({ table: 'inspection_results', id }, f).then((pid) => (n === 1 ? markNew(pid) : undefined)).catch(notifyError));
 
@@ -145,6 +146,12 @@ export function CheckpointPage() {
           {carried.comment && <Text size="sm">«{carried.comment}»</Text>}
           {carried.dates.length > 1 && <Text size="sm" fw={600} c={C.avvik}>Også ikke kontrollert {carried.dates.slice(1).map(fmtDate).join(', ')}</Text>}
         </Box>
+      )}
+      {hasDraft && !quickDev && !locked && (
+        <Group mx={12} mt={12} p={12} justify="space-between" wrap="nowrap" style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
+          <Text size="sm" fw={600} c="#5a3d00">Avvik påbegynt, ikke lagret</Text>
+          <Button size="xs" color="dark" onClick={() => setQuickDev(true)}>Fortsett</Button>
+        </Group>
       )}
       <Box p={12}>
         <AnswerButtons value={r.result} disabled={locked} onPick={pick} />

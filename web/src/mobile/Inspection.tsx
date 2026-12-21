@@ -16,7 +16,7 @@ import {
   addDocument, addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
 } from '../offline/repo';
 import { useSyncAction } from './useSync';
-import { useCard, useCarryover, usePlace, useRows, useTable } from './data';
+import { useCard, useCarryover, usePlace, useRows, useTable, useQuickDrafts } from './data';
 import { useBuildingTenants, useTenantsEnabled } from './Tenants';
 import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
@@ -68,6 +68,7 @@ export function InspectionPage() {
   const [answering, setAnswering] = useState<Local<InspectionResult> | null>(null);
   const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
   const sync = useSyncAction();
+  const draftIds = useQuickDrafts(id);
   const carry = useCarryover(id);
   const tplace = usePlace(card?.inspection?.installation_id);
   const tenants = tenantsFor(useBuildingTenants(tplace?.building?.id), tplace?.building?.id);
@@ -146,6 +147,15 @@ export function InspectionPage() {
             <CounterTile count={measurements.length} label="Målinger" icon={IconGauge} color={C.maling} onClick={() => setTab('malinger')} />
           </Group>
         </Box>
+        {!locked && results.filter((r) => draftIds.includes(r.id)).map((r) => (
+          <Group key={r.id} m={12} mb={0} p={12} justify="space-between" wrap="nowrap" style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
+            <Box style={{ minWidth: 0 }}>
+              <Text size="sm" fw={600} c="#5a3d00">Avvik påbegynt, ikke lagret</Text>
+              <Text size="xs" c="#5a3d00" lineClamp={1}>{r.item_text}</Text>
+            </Box>
+            <Button size="xs" color="dark" style={{ flex: 'none' }} onClick={() => setQuickDev(r)}>Fortsett</Button>
+          </Group>
+        ))}
         {fromLast.length > 0 && !completed && (
           <Box m={12} mb={0} p={12} style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
             <Text size="sm" fw={700} c="#5a3d00">{fromLast.length} {fromLast.length === 1 ? 'punkt' : 'punkter'} ble ikke kontrollert sist ({fmtDate(carry?.previous?.completedAt)})</Text>
@@ -262,6 +272,7 @@ export function InspectionPage() {
           const n = tenants.length ? deviations.filter((d) => !d.tenant_id && !d.common_area).length : 0;
           return n > 0 ? <Text c="orange.8" size="sm" mb="xs">{n === 1 ? '1 avvik mangler' : `${n} avvik mangler`} leietaker eller fellesareal.</Text> : null;
         })()}
+        {draftIds.length > 0 && <Text c="red" size="sm" mb="xs">{draftIds.length === 1 ? '1 påbegynt avvik er' : `${draftIds.length} påbegynte avvik er`} ikke lagret og kommer ikke med.</Text>}
         <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>

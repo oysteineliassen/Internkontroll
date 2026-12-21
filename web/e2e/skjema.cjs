@@ -84,6 +84,7 @@ const BANK = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/sjekklister/sjekk
 BANK.push(c({ id: 'bk-p1', code: null, fag: 'brannalarm', area: null, sort_order: 99999, text: 'Brannport i garasje lukker ved brannalarm', measurement_type: 'none', status: 'forslag', proposed_by: 'p2', proposal_note: 'Mangler i banken – kom opp på OBS', version: 1 }));
 const photoOf = { d1: 'red', d3: 'blue', d4: 'cover', d6: 'green' };
 const orders = [c({ id: 'o1', number: 7, title: 'Utbedring Blokk A', assignee_id: ME, status: 'apen', building_id: 'b1', due_date: '2026-12-15', description: null })];
+const slow = {}; // tabell → forsinkelse i ms
 function data(table, params) {
   const eq = (k) => { const v = params.get(k); return v && v.startsWith('eq.') ? v.slice(3) : null; };
   switch (table) {
@@ -217,7 +218,9 @@ const server = http.createServer((req, res) => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
     }
     if (url.pathname.startsWith('/rest/v1/')) {
-      const rows = data(url.pathname.split('/')[3], url.searchParams);
+      const tb = url.pathname.split('/')[3];
+      if (slow[tb]) await new Promise((r) => setTimeout(r, slow[tb])); // tregt nett
+      const rows = data(tb, url.searchParams);
       const single = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(single ? rows[0] ?? null : rows) });
     }
@@ -249,6 +252,8 @@ const server = http.createServer((req, res) => {
   const notes = async () => (await page.locator('.mantine-Notification-root').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ');
   const SAVE = /^(Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
   async function fillRequired() {
+    // Felt som venter på data er sperret; vent til de er klare
+    await dlg().getByPlaceholder(/^Henter/).first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
     const inputs = dlg().locator('input[required], textarea[required]');
     for (let k = 0; k < await inputs.count(); k++) {
       const el = inputs.nth(k);
@@ -279,7 +284,7 @@ const server = http.createServer((req, res) => {
       }
       await page.waitForTimeout(1500);
       await shot(name);
-      if (await page.locator('[role="dialog"]').count()) problem = 'dialogen er fortsatt åpen';
+      if (await page.locator('[role="dialog"]').count()) problem = 'dialogen er fortsatt åpen. Meldinger: ' + (await notes() || 'ingen');
       else if (!reqs.some((r) => expect.test(r))) problem = 'forventet ' + expect + ', fikk: ' + (reqs.join(' || ').slice(0, 300) || 'ingen skriving');
       else if (opts.note && !opts.note.test(await notes())) problem = 'forventet melding ' + opts.note + ', fikk: ' + await notes();
     } catch (e) { problem = (process.env.E2E_FULLERR ? e.message : e.message.split('\n')[0]); }
@@ -307,6 +312,14 @@ const server = http.createServer((req, res) => {
   await flow('ny_kontroll_fra_anlegg', '/anlegg/i1', btn('Ny kontroll'), /POST inspections/, { note: /planlagt/ });
   await flow('ny_oppgave_fra_anlegg', '/anlegg/i1', btn('Ny oppgave'), /POST schedule_tasks/);
   await flow('ny_kontroll', '/kontroller', btn('Ny kontroll'), /POST inspections/);
+  // Tregt nett: skjemaet skal ikke påstå at det mangler anlegg mens listen hentes
+  slow.installations = 7000;
+  await flow('ny_kontroll_tregt_nett', '/kontroller', async () => {
+    await btn('Ny kontroll')(); await page.waitForTimeout(700);
+    if (await dlg().getByText(/Ingen anlegg ennå/).count()) throw new Error('viser «Ingen anlegg ennå» mens listen hentes');
+    await dlg().getByPlaceholder('Henter anlegg …').waitFor({ timeout: 3000 });
+  }, /POST inspections/);
+  delete slow.installations;
   await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
   // Rette prosjektnummeret: tilbud om å sette det på kontroller som ikke er fullført og mangler nummer

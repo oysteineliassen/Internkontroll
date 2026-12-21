@@ -1,12 +1,13 @@
 import { ActionIcon, Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconCamera, IconLock, IconMapPin, IconPencil, IconTrash, IconX } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
 import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
+import { changedFields, loadFieldDraft, saveFieldDraft } from '../offline/drafts';
 import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
-import { C, DarkHeader, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
+import { C, DarkHeader, DraftNotice, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { notifyError, notifyOk } from './util';
@@ -38,9 +39,35 @@ export function DeviationPage({ userId }: { userId: string }) {
   const [acting, setActing] = useState<DeviationStatus | null>(null);
   const [marking, setMarking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => { if (stored && (!draft || draft.id !== stored.id)) setDraft(stored); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ulagrede endringer ligger på telefonen, så de ikke går tapt om appen lukkes eller man går tilbake
+  const [restored, setRestored] = useState(false);
+  const base = useRef<Local<Deviation> | null>(null);
+  useEffect(() => {
+    if (!stored) return;
+    if (draft?.id === stored.id) {
+      // Raden er endret av synk eller lagring: behold bare det brukeren selv har endret, oppå den nye versjonen
+      const from = base.current ?? stored;
+      base.current = stored;
+      setDraft((d) => (d ? { ...stored, ...changedFields(from, d) } : d));
+      return;
+    }
+    let off = false;
+    loadFieldDraft(stored.id).catch(() => null).then((p) => {
+      if (off) return;
+      const patch = p ? changedFields(stored, { ...stored, ...p }) : {};
+      base.current = stored; setDraft({ ...stored, ...patch }); setRestored(Object.keys(patch).length > 0);
+    });
+    return () => { off = true; };
+  }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!stored || !draft || draft.id !== stored.id || base.current !== stored || utbedrer) return;
+    const patch = changedFields(stored, draft);
+    saveFieldDraft(stored.id, patch).catch(notifyError);
+    if (Object.keys(patch).length === 0) setRestored(false);
+  }, [draft, stored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (stored === undefined) return null;
+  if (stored && !draft) return null;
   if (stored === null || !draft) return <Screen top={<DarkHeader title="Avvik" onBack={() => nav(-1)} />}><Empty>Fant ikke avviket</Empty></Screen>;
   // Avvik kan endres også etter synk; utbedrer kan bare registrere utbedring
   const locked = utbedrer;
@@ -66,6 +93,7 @@ export function DeviationPage({ userId }: { userId: string }) {
             {stored.status === 'apen' && <Button color="green" onClick={() => setActing('utbedret')}>Lukk avvik</Button>}
           </Group>
         </Box>
+        {restored && !locked && <DraftNotice text="Hentet fram endringer du ikke rakk å lagre." onDiscard={() => setDraft(stored)} />}
         <DeviationTextField title={d.title} description={d.description} disabled={locked} onChange={(v) => set(v)} />
         <Textarea label="Foreslått tiltak" autosize minRows={2} disabled={locked} value={d.action_text ?? ''} onChange={(e) => set({ action_text: e.currentTarget.value || null })} />
         <TextInput label="Lokasjon" disabled={locked} value={d.location ?? ''} onChange={(e) => set({ location: e.currentTarget.value || null })} />

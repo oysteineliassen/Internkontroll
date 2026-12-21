@@ -229,14 +229,14 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
           : <>
               <Select label="Anlegg" required searchable data={instOptions} value={v.installation_id}
                 nothingFoundMessage="Ingen anlegg"
-                placeholder={instOptions.length === 0 ? 'Ingen anlegg her – se under' : 'Velg anlegg'}
+                disabled={installations.isPending} placeholder={installations.isPending ? 'Henter anlegg …' : instOptions.length === 0 ? 'Ingen anlegg her – se under' : 'Velg anlegg'}
                 onChange={(x) => setV((s) => ({ ...s, installation_id: x, template_id: null, schedule_task_id: null }))}
                 description={scope.kind !== 'all' && !showAll ? `Viser anlegg i «${scope.label}»` : undefined} />
               {scope.kind !== 'all' && (
                 <Checkbox size="xs" label="Vis anlegg for alle kunder" checked={showAll} onChange={(e) => setShowAll(e.currentTarget.checked)} />
               )}
               {/* Ingen anlegg her (ny kunde/bygg): opprett kunde, bygg og anlegg rett i vinduet */}
-              {(addingInst || (instOptions.length === 0 && !showAll)) ? (
+              {(addingInst || (installations.isSuccess && instOptions.length === 0 && !showAll)) ? (
                 <NewInstallationCard scope={scope}
                   intro={instOptions.length === 0 ? (scope.kind === 'building' ? 'Bygget har ingen anlegg ennå. Opprett det her:' : scope.kind === 'customer' ? 'Kunden har ingen anlegg ennå. Opprett bygg og anlegg her:' : 'Ingen anlegg ennå. Opprett kunde, bygg og anlegg her:') : undefined}
                   onCreated={(instId) => { setAddingInst(false); setShowAll(true); setV((s) => ({ ...s, installation_id: instId, template_id: null, schedule_task_id: null })); }} />

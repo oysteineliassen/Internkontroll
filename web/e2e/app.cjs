@@ -203,6 +203,57 @@ const server = http.createServer((req, res) => {
     if (!T.deviations.some((d) => d.title.startsWith('Manglende skilt') && d.location === 'Trapp B')) throw new Error('avviket kom ikke fram: ' + s.tables);
     if (s.files < 1) throw new Error('bildet ble ikke lastet opp');
   });
+  await check('utkast_nytt_avvik', async () => {
+    // Appen lukkes før avviket er lagret: tekst, bilde og markering skal ligge der når den åpnes igjen
+    const n = T.deviations.length;
+    await go('/m/punkt/r3');
+    const chooser = page.waitForEvent('filechooser', { timeout: 6000 });
+    await click(btn(/^Avvik$/).first(), 'Avvik');
+    await (await chooser).setFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await wait(500);
+    const b = await page.getByLabel('Bilde som markeres').boundingBox();
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.4); await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.55, { steps: 6 }); await page.mouse.up();
+    await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig');
+    await dlg().getByLabel(/^Sted/).fill('Teknisk rom 2');
+    await wait(300); await page.reload(); await wait(2000);
+    await page.getByText('Avvik påbegynt, ikke lagret').waitFor({ timeout: 5000 }); await shot('utkast_sjekkpunkt');
+    await go('/m/kontroll/k1'); await page.getByText('Avvik påbegynt, ikke lagret').waitFor({ timeout: 5000 }); await shot('utkast_kontroll');
+    await menu('Fullfør kontrollen'); await page.getByText('1 påbegynt avvik er ikke lagret og kommer ikke med.').waitFor({ timeout: 5000 }); await shot('utkast_fullfor');
+    await page.keyboard.press('Escape'); await wait(500);
+    await click(btn('Fortsett').first(), 'Fortsett');
+    await page.getByText('Hentet fram det du ikke rakk å lagre.').waitFor({ timeout: 5000 });
+    if (await dlg().getByLabel(/^Sted/).inputValue() !== 'Teknisk rom 2') throw new Error('teksten ble ikke hentet fram');
+    await page.getByRole('button', { name: 'Endre markering' }).waitFor({ timeout: 5000 }); await shot('utkast_hentet');
+    await click(dlg().getByRole('button', { name: /Lagre/ }).last(), 'lagre avvik'); await wait(5000); sent();
+    const mine = T.deviations.filter((d) => d.location === 'Teknisk rom 2');
+    if (mine.length !== 1 || T.deviations.length !== n + 1) throw new Error('forventet ett nytt avvik, fikk ' + mine.length);
+    const ph = T.attachments.filter((a) => a.deviation_id === mine[0].id);
+    if (ph.length !== 1 || ph[0].annotations?.shapes?.length !== 1) throw new Error('bildet med markering mangler');
+    await page.reload(); await wait(1500);
+    if (await page.getByText('Avvik påbegynt, ikke lagret').count()) throw new Error('utkastet ble ikke slettet etter lagring');
+  });
+  await check('utkast_forkast', async () => {
+    await go('/m/punkt/r5');
+    await click(btn(/^Avvik$/).first(), 'Avvik'); await wait(600);
+    await dlg().getByLabel(/^Sted/).fill('Feil sted'); await wait(300);
+    await page.keyboard.press('Escape'); await wait(700);
+    await click(btn('Fortsett').first(), 'Fortsett');
+    await click(dlg().getByRole('button', { name: 'Forkast' }), 'Forkast');
+    await click(btn('Forkast utkastet'), 'Forkast utkastet');
+    await page.keyboard.press('Escape'); await wait(700);
+    if (await page.getByText('Avvik påbegynt, ikke lagret').count()) throw new Error('utkastet ble ikke forkastet');
+  });
+  await check('utkast_avviksside', async () => {
+    await go('/m/avvik/d1'); await page.getByLabel('Lokasjon').fill('Plan 3'); await wait(300);
+    await page.reload(); await wait(1500);
+    await page.getByText('Hentet fram endringer du ikke rakk å lagre.').waitFor({ timeout: 5000 });
+    if (await page.getByLabel('Lokasjon').inputValue() !== 'Plan 3') throw new Error('endringen ble ikke hentet fram');
+    await shot('utkast_avviksside_hentet');
+    await click(btn(/^Lagre/).last(), 'Lagre'); await wait(5000); sent();
+    if (T.deviations.find((d) => d.id === 'd1').location !== 'Plan 3') throw new Error('endringen ble ikke lagret');
+    if (await page.getByText('Hentet fram endringer du ikke rakk å lagre.').count()) throw new Error('utkastet henger igjen etter lagring');
+  });
   await check('leietaker_i_appen', async () => {
     await go('/m/avvik/d1');
     await click(page.getByRole('textbox', { name: 'Leietaker' }), 'Leietaker');

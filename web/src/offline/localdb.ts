@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { DraftRow } from './drafts';
 
 /*
  * Lokal database i nettleseren (IndexedDB) for mobilappen (PWA).
@@ -77,6 +78,7 @@ export interface SyncRun {
 }
 
 export class LocalDb extends Dexie {
+  drafts!: Table<DraftRow, string>;
   files!: Table<{ id: string; blob: Blob }, string>;
   meta!: Table<{ key: string; value: unknown }, string>;
   conflicts!: Table<Conflict, number>;
@@ -115,6 +117,7 @@ export class LocalDb extends Dexie {
     this.version(3).stores(v3); // 2: sjekkpunktbank, 3: vedlegg (PDF) på kontroll – indeks attachments.inspection_id
     this.version(4).stores({ ...v3, luminaires: idx.luminaires }); // 4: armaturregister (nødlys)
     this.version(5).stores(idx); // 5: leietakere
+    this.version(6).stores({ drafts: 'id, inspection_id' }); // 6: utkast til avvik (bare lokalt)
   }
 
   t(name: string): Table<Row, string> {
