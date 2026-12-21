@@ -46,8 +46,5 @@ Notert 21.12.2026. Problemet: man må finne riktig spørsmål før man kan skriv
 - Enklere variant (A): ett samlepunkt i hver gruppe, f.eks. «Detektor – annet avvik».
 - Først: noter på de neste kontrollene hvilke avvik som ikke hadde et naturlig punkt.
 
-## Skjule besvarte sjekkpunkter (vurderes, ikke bestemt)
-Notert 21.12.2026. FG-kontroller har svært mange punkter. Valget «Ubesvart» over sjekklisten i appen skjuler allerede de besvarte, men nullstilles til «Alle» når man går inn på et punkt og tilbake.
-
-- **Idé:** appen husker valget for kontrollen til man bytter tilbake.
-- Mulig tillegg: grupper der alt er besvart, foldes sammen av seg selv.
+## Folde sammen ferdige grupper i sjekklisten (vurderes, ikke bestemt)
+Notert 21.12.2026. FG-kontroller har svært mange punkter. Appen husker nå valget «Ubesvart» per kontroll. Mulig tillegg: grupper der alt er besvart, foldes sammen av seg selv under «Alle».

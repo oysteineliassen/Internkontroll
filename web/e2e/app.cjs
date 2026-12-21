@@ -161,6 +161,20 @@ const server = http.createServer((req, res) => {
   sent();
 
   await check('svar_ok', async () => { await go('/m/punkt/r0'); await click(btn(/^OK$/).first(), 'OK'); });
+  await check('husker_ubesvart', async () => {
+    const besvart = () => page.getByText('Er brannalarmsentralen tilkoblet egen merket kurs?').count();
+    const apen = page.getByText('Er orienteringsplanen på plass?');
+    await go('/m/kontroll/k1'); if (!(await besvart())) throw new Error('besvart punkt skal vises under «Alle»');
+    await click(page.getByText(/^Ubesvart \(/), 'Ubesvart');
+    if (await besvart()) throw new Error('besvart punkt vises under «Ubesvart»');
+    await click(apen, 'punktet'); await page.goBack(); await wait(1000);
+    if (await besvart() || !(await apen.count())) throw new Error('valget ble glemt etter et punkt');
+    await page.reload(); await wait(1500);
+    if (await besvart() || !(await apen.count())) throw new Error('valget ble glemt da appen ble åpnet på nytt');
+    await shot('ubesvart_husket');
+    await click(page.getByText(/^Alle \(/), 'Alle'); await page.reload(); await wait(1500);
+    if (!(await besvart())) throw new Error('«Alle» ble ikke husket');
+  });
   await check('svar_ikke_kontrollert', async () => {
     await go('/m/punkt/r1'); await click(btn(/Ikke kontrollert/).first(), 'Ikke kontrollert');
     await dlg().locator('textarea, input[type=text]').first().fill('Rom låst');

@@ -29,6 +29,11 @@ import { isOutside, measurementPlan } from '../lib/measurements';
 export const kindTitle = (k: string) => (k === 'observasjon' ? 'Observasjoner' : k === 'anbefaling' ? 'Anbefalinger' : 'Avvik');
 const NO_GROUP = 'Ingen gruppe';
 
+type ListFilter = 'alle' | 'sist' | 'ubesvart';
+const OPEN_KEY = (id: string) => `ik.m.ubesvart.${id}`;
+const remembersOpen = (id: string) => { try { return localStorage.getItem(OPEN_KEY(id)) === '1'; } catch { return false; } };
+const rememberOpen = (id: string, on: boolean) => { try { if (on) localStorage.setItem(OPEN_KEY(id), '1'); else localStorage.removeItem(OPEN_KEY(id)); } catch { /* privat modus */ } };
+
 export function InspectionPage() {
   const { id = '' } = useParams();
   const nav = useNavigate();
@@ -64,7 +69,7 @@ export function InspectionPage() {
   const [completing, setCompleting] = useState(false);
   const [summary, setSummary] = useState('');
   const [addingForm, setAddingForm] = useState(false);
-  const [filter, setFilter] = useState<'alle' | 'sist' | 'ubesvart'>('alle');
+  const [chosen, setChosen] = useState<{ id: string; f: ListFilter } | null>(null);
   const [answering, setAnswering] = useState<Local<InspectionResult> | null>(null);
   const [quickDev, setQuickDev] = useState<Local<InspectionResult> | null>(null);
   const sync = useSyncAction();
@@ -79,6 +84,9 @@ export function InspectionPage() {
   const i = card.inspection;
   const planned = i.status === 'planlagt';
   const completed = i.status === 'fullfort';
+  // «Ubesvart» huskes per kontroll til man bytter selv, så man slipper å velge det på nytt etter hvert punkt
+  const filter: ListFilter = chosen?.id === id ? chosen.f : !completed && remembersOpen(id) ? 'ubesvart' : 'alle';
+  const setFilter = (f: ListFilter) => { setChosen({ id, f }); rememberOpen(id, f === 'ubesvart'); };
   const locked = planned || completed;
   const answered = results.filter((r) => r.result != null).length;
   const devByResult = new Map<string, number>();
@@ -170,7 +178,7 @@ export function InspectionPage() {
           </Group>
         )}
         {results.length === 0 && <Empty>Kontrollen har ingen sjekkpunkter.</Empty>}
-        {results.length > 0 && shown.length === 0 && <Empty>Ingen punkter i dette utvalget.</Empty>}
+        {results.length > 0 && shown.length === 0 && <Empty>{filter === 'ubesvart' && answered === results.length ? 'Alle punktene er besvart. Trykk «Alle» for å se dem.' : 'Ingen punkter i dette utvalget.'}</Empty>}
         <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
           onToggle={(r) => (r.result == null ? run(() => saveResult({ ...r, result: 'ok' })) : setAnswering(r))}
           onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
