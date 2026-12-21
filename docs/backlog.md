@@ -37,3 +37,17 @@ Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestem
 
 ## Utkast i «Registrer utbedring»
 «Nytt avvik» og avvikssiden i appen tar vare på det som ikke er lagret. «Registrer utbedring» gjør ikke det ennå: lukkes appen før man lagrer, er tekst og bilder borte.
+
+## Avvik direkte på en kategori i sjekklisten (vurderes, ikke bestemt)
+Notert 21.12.2026. Problemet: man må finne riktig spørsmål før man kan skrive avvik, og f.eks. en skadet detektor kan passe på flere punkter.
+
+- **Idé (B):** «+ Avvik» på hver gruppeoverskrift (Sentral, Detektorer og meldere, Alarmorganer osv.). Sjekklisten blir som før.
+- Må avklares: hvordan slike avvik vises i rapporten, og om gruppene bør få klarere navn.
+- Enklere variant (A): ett samlepunkt i hver gruppe, f.eks. «Detektor – annet avvik».
+- Først: noter på de neste kontrollene hvilke avvik som ikke hadde et naturlig punkt.
+
+## Skjule besvarte sjekkpunkter (vurderes, ikke bestemt)
+Notert 21.12.2026. FG-kontroller har svært mange punkter. Valget «Ubesvart» over sjekklisten i appen skjuler allerede de besvarte, men nullstilles til «Alle» når man går inn på et punkt og tilbake.
+
+- **Idé:** appen husker valget for kontrollen til man bytter tilbake.
+- Mulig tillegg: grupper der alt er besvart, foldes sammen av seg selv.
