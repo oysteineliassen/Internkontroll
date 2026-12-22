@@ -107,6 +107,7 @@ export function FormTemplateDetailPage() {
   const { isAdmin } = useMe();
   const qc = useQueryClient();
   const t = useQuery({ queryKey: ['form_template', id], queryFn: () => q<FormTemplate>(supabase.from('form_templates').select('*').eq('id', id).single()) });
+  const lists = useQuery({ queryKey: ['checklist_templates', 'navn'], queryFn: () => q<{ id: string; name: string }[]>(supabase.from('checklist_templates').select('id, name').is('deleted_at', null).order('name')) });
   const [draft, setDraft] = useState<FormTemplate | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (t.data) setDraft(structuredClone(t.data)); }, [t.data]);
@@ -138,7 +139,7 @@ export function FormTemplateDetailPage() {
       });
     };
     const definition: FormDefinition = draft!.kind === 'checklist'
-      ? { items: (() => { const taken: string[] = []; return items.filter((x) => x.text.trim()).map((x) => { const key = x.key || makeKey(x.text.slice(0, 40), taken); taken.push(key); return { ...x, key }; }); })() }
+      ? { items: (() => { const taken: string[] = []; return items.filter((x) => x.text.trim()).map((x) => { const key = x.key || makeKey(x.text.slice(0, 40), taken); taken.push(key); return { ...x, key }; }); })(), ...(draft!.definition.with_templates?.length ? { with_templates: draft!.definition.with_templates } : {}) }
       : isTable ? tableDefinition(draft!.definition, fixFields(fieldList)) : { ...draft!.definition, fields: fixFields(fieldList) };
     setBusy(true);
     try {
@@ -160,6 +161,9 @@ export function FormTemplateDetailPage() {
           <TextInput label="Navn" value={draft.name} disabled={ro} onChange={(e) => { const v = e.currentTarget.value; setDraft((d) => (d ? { ...d, name: v } : d)); }} />
           <MultiSelect label="Fag" description="Tom = tilgjengelig for alle fag" data={DISCIPLINES} value={draft.disciplines} disabled={ro}
             onChange={(v) => setDraft((d) => (d ? { ...d, disciplines: v } : d))} clearable />
+          <MultiSelect label="Følger med sjekklisten" description="Vedlegget legges til når en ny kontroll lages med en av disse malene" searchable clearable disabled={ro}
+            data={(lists.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={draft.definition.with_templates ?? []}
+            onChange={(v) => setDraft((d) => (d ? { ...d, definition: { ...d.definition, with_templates: v.length ? v : undefined } } : d))} />
           <Group>
             <Checkbox label="Legges til automatisk på nye kontroller i faget (når det ikke finnes en tidligere kontroll å kopiere fra)" checked={draft.auto_add} disabled={ro}
               onChange={(e) => { const v = e.currentTarget.checked; setDraft((d) => (d ? { ...d, auto_add: v } : d)); }} />

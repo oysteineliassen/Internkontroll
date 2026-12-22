@@ -43,11 +43,11 @@ insert into public.buildings (id, org_id, customer_id, name) values
 insert into public.installations (id, org_id, building_id, discipline, name) values
   ('aaaaaaaa-0000-4000-8000-00000000a001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-00000000b001', 'brannalarm', 'Brannalarm, AutroSafe');
 
-select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%') = 6, 'seed: 6 maler (idempotent)');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%' and name <> 'Periodisk kontroll – elektrokjele') = 6, 'seed: 6 maler (idempotent)');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name like 'Årlig kontroll – talevarsling%') = 27 * (select count(*) from public.organizations), 'talevarsling: 27 sjekkpunkter');
 select pg_temp.assert((select count(*) from public.form_templates where name in ('Talevarslingssentral','Høyttalerkurser','Lydmålinger') and not auto_add) = 3 * (select count(*) from public.organizations), 'talevarsling: 3 vedleggsmaler per org');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2 * (select count(*) from public.organizations), 'FG-790-maler for hver organisasjon');
-select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%' and t.name not like 'Årlig kontroll – talevarsling%') between 30 and 60, 'seed: sjekkpunkter opprettet');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name not like 'FG-790%' and t.name not like 'Årlig kontroll – talevarsling%' and t.name <> 'Periodisk kontroll – elektrokjele') between 30 and 60, 'seed: sjekkpunkter opprettet');
 select pg_temp.assert((select role from public.profiles where email = 'admin@a.no') = 'admin', 'profil opprettet fra app_metadata');
 select pg_temp.assert((select org_id from public.profiles where email = 'ny@a.no') is null, 'ny bruker uten org får ingen org');
 select pg_temp.assert((select not all_customers from public.profiles where email = 'tek@a.no'), 'ny bruker starter uten kundetilgang');
@@ -62,7 +62,7 @@ select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
 
 select pg_temp.assert((select count(*) from public.customers) = 1, 'tekniker ser kun egen orgs kunder');
 select pg_temp.assert((select count(*) from public.organizations) = 1, 'tekniker ser kun egen org');
-select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%') = 0, 'seed-maler tilhører annen org og er usynlige');
+select pg_temp.assert((select count(*) from public.checklist_templates where name not like 'FG-790%' and name not like 'Årlig kontroll – talevarsling%' and name <> 'Periodisk kontroll – elektrokjele') = 0, 'seed-maler tilhører annen org og er usynlige');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%') = 2, 'tekniker ser egen orgs FG-790-maler');
 
 insert into public.customers (id, org_id, name, client_updated_at)
@@ -456,14 +456,14 @@ select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
 -- ---------------------------------------------------------------- sjekkpunktbank
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 254, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro + 3 innbrudd + 3 adgang + 3 termografi (41) + 2 plassering/dekning (50)');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 271, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro + 3 innbrudd + 3 adgang + 3 termografi (41) + 2 plassering/dekning (50) + 17 elektrokjele (53)');
 select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 254, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 271, 'sjekkpunktbank: ikke dobbelt');
 select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
 reset role;
 set role authenticated;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
-select pg_temp.assert((select count(*) from public.checkpoint_bank) = 254, 'tekniker ser egen orgs sjekkpunktbank');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 271, 'tekniker ser egen orgs sjekkpunktbank');
 insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
 values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
@@ -925,8 +925,8 @@ select pg_temp.assert((select count(*) from public.checkpoint_bank where code in
 select pg_temp.assert((select count(*) from public.checkpoint_bank where code is not null and code <> 'BA-99' and deleted_at is null and status <> 'utgatt' and default_deviation_action is null) = 0, '48: alle punkter i banken har standard tiltak');
 select pg_temp.assert((select default_deviation_action from public.checkpoint_bank where code = 'NL-27' limit 1) = 'Bytt batteri', '48: tiltak for batterifeil');
 select pg_temp.assert((select text from public.checkpoint_bank where code = 'BA-12' limit 1) like '%innenfor produsentens verdier?', '36/37: ny tekst BA-12');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where status <> 'utgatt' and code <> 'BA-99' and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning')) = 0, '37: alle aktive bankpunkter er spørsmål (unntatt målepunktene)');
-select pg_temp.assert((select count(*) from public.checklist_items where deleted_at is null and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning')) = 0, '37: alle malpunkter er spørsmål (unntatt målepunktene)');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where status <> 'utgatt' and code <> 'BA-99' and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning', 'Elementmotstand', 'Isolasjonsmotstand elementer', 'Strøm per fase', 'Temperatur på kjelvannet', 'Lekkasjestrøm elektrokjele')) = 0, '37: alle aktive bankpunkter er spørsmål (unntatt målepunktene)');
+select pg_temp.assert((select count(*) from public.checklist_items where deleted_at is null and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning', 'Elementmotstand', 'Isolasjonsmotstand elementer', 'Strøm per fase', 'Temperatur på kjelvannet', 'Lekkasjestrøm elektrokjele')) = 0, '37: alle malpunkter er spørsmål (unntatt målepunktene)');
 select pg_temp.assert((select count(*) from public.checkpoint_bank where code in ('NL-26', 'NL-27')) = 2 * (select count(*) from public.organizations), '37: selvtestpunkter i banken');
 select pg_temp.assert((select count(*) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id where t.name = 'Periodisk kontroll – nødlys' and i.section = 'Selvtest') = 2, '37: selvtest i nødlysmal');
 
@@ -1144,4 +1144,12 @@ select pg_temp.assert((select definition->'items' = public.ik_brannovelse_items(
   and (select count(*) = 2 from public.inspection_forms where id in ('aaaaaaaa-0000-4000-8000-0000000052f2', 'aaaaaaaa-0000-4000-8000-0000000052f3') and definition->'items' = public.ik_brannovelse_gamle_items())
   and (select definition->'items'->0->>'key' = 'egen' from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannøvelse'),
   '52: bare ubesvarte vedlegg og uendrede maler får de nye punktene');
+
+-- 53: elektrokjele – mal med alle punktene, vedlegg som følger malen, og ingen dobling ved ny kjøring
+\ir ../migrations/20270111000053_elektrokjele.sql
+select pg_temp.assert((select count(*) = 34 and count(*) filter (where i.default_deviation_action is null) = 0 and count(*) filter (where i.measurement_type = 'number') = 6
+    from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+   where t.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and t.name = 'Periodisk kontroll – elektrokjele' and i.deleted_at is null), '53: malen har 34 punkter med tiltak');
+select pg_temp.assert((select count(*) = 1 and bool_and(f.definition->'with_templates'->>0 = t.id::text) from public.form_templates f, public.checklist_templates t
+   where f.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and f.name = 'Elektrokjele' and t.org_id = f.org_id and t.name = 'Periodisk kontroll – elektrokjele'), '53: vedlegget følger malen');
 

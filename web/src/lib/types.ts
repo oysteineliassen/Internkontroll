@@ -415,6 +415,8 @@ export interface FormDefinition {
   status_labels?: Partial<Record<'ok' | 'avvik' | 'ia', string>>;
   /** Statuskolonnen vises etter denne kolonnen (ellers sist). */
   status_after?: string;
+  /** Vedlegget følger med når kontrollen lages med en av disse sjekklistemalene (id). */
+  with_templates?: string[];
 }
 
 export type RowStatus = 'ok' | 'avvik' | 'ia' | null;

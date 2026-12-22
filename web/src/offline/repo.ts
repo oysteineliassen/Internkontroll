@@ -2,7 +2,7 @@ import { measurementLinesFor } from '../lib/measurements';
 import { compressImage } from '../lib/images';
 import { markedPath, type Markup } from '../lib/markup';
 import { usesAg } from '../lib/labels';
-import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, hasNewTicks, rowSummary, rowLocation } from '../lib/forms';
+import { dataForNewInspection, definitionForCopy, emptyData, initialTemplates, includeInReportByDefault, fieldsOf, displayValue, hasNewTicks, rowSummary, rowLocation } from '../lib/forms';
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
@@ -82,7 +82,9 @@ export async function saveInstallation(i: Partial<Installation> & { id?: string;
 // ---------------------------------------------------------------- kontroller
 
 /** Vedlegg på ny kontroll: kopi fra forrige kontroll på anlegget, ellers maler merket «legg til automatisk». */
-async function addInitialForms(orgId: string, inspectionId: string, installationId: string, discipline: string, now: string, copyOnly = false) {
+async function addInitialForms(orgId: string, inspectionId: string, installationId: string, discipline: string, now: string, copyOnly = false, checklistId: string | null = null) {
+  const templates = (await db().t('form_templates').toArray()) as unknown as FormTemplate[];
+  let copied: InspectionForm[] | null = null;
   const previous = (await db().t('inspections').where('installation_id').equals(installationId).toArray())
     .filter((p) => p.id !== inspectionId && p.deleted_at == null)
     .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
@@ -92,24 +94,24 @@ async function addInitialForms(orgId: string, inspectionId: string, installation
       for (const f of forms) {
         await save('inspection_forms', {
           ...stripLocal(f), id: newId(), inspection_id: inspectionId, created_at: now, updated_at: null, updated_by: null,
-          data: dataForNewInspection(f.kind, f.data, f.definition),
+          definition: definitionForCopy(f, templates), data: dataForNewInspection(f.kind, f.data, f.definition),
           include_in_report: includeInReportByDefault(f.kind) && f.include_in_report !== false,
         }, now);
       }
-      return forms.length;
+      copied = forms;
+      break;
     }
   }
-  if (copyOnly) return 0;
-  const templates = ((await db().t('form_templates').toArray()) as unknown as FormTemplate[])
-    .filter((t) => t.is_active && t.deleted_at == null && t.auto_add && (t.disciplines.length === 0 || t.disciplines.includes(discipline as never)));
-  for (const t of templates) {
+  if (copyOnly) return copied?.length ?? 0;
+  const extra = initialTemplates(templates, discipline, checklistId, copied);
+  for (const t of extra) {
     await save('inspection_forms', {
       id: newId(), org_id: orgId, inspection_id: inspectionId, template_id: t.id, title: t.name, kind: t.kind,
       definition: t.definition, data: emptyData(t.kind, t.definition), sort_order: t.sort_order, created_at: now,
       include_in_report: includeInReportByDefault(t.kind),
     }, now);
   }
-  return templates.length;
+  return (copied?.length ?? 0) + extra.length;
 }
 
 function stripLocal<T extends object>(row: T): T {
@@ -140,7 +142,7 @@ export async function startInspection(installationId: string, templateId: string
         measurement_unit: it.measurement_unit, limit_min: it.limit_min, limit_max: it.limit_max, result: null, created_at: now,
       }, now);
     }
-    await addInitialForms(orgId, id, installationId, inst?.discipline ?? '', now);
+    await addInitialForms(orgId, id, installationId, inst?.discipline ?? '', now, false, templateId);
   });
   return id;
 }

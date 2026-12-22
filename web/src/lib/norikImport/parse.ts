@@ -59,7 +59,7 @@ export interface NorikReport {
 
 const SECTIONS = ['Kontrollerklæring', 'Opplysninger', 'Oversikt', 'Avvik', 'Anbefalinger', 'Observasjoner', 'Målinger', 'Sjekkliste',
   'Dørliste', 'Nødlysliste', 'Nødlyssentral', 'Fordelinger', 'Avviksgrader', 'Brannalarmsentral', 'Brannøvelse', 'Alarm',
-  'Detektorliste', 'Utstyrsliste'];
+  'Detektorliste', 'Utstyrsliste', 'Utstyr'];
 const FINDING_KIND: Record<string, FindingKind> = { Avvik: 'avvik', Anbefalinger: 'anbefaling', Observasjoner: 'observasjon' };
 const FOOT = /(\d{2}\.\d{2}\.\d{4}) (\d{2}[:.]\d{2}[:.]\d{2}) - www\.norik\.no (\d+)\/(\d+)/;
 const KV = /^([A-ZÆØÅa-zæøå][\wæøåÆØÅ./ ()-]{0,24}):\s*(.*)$/;
@@ -134,6 +134,11 @@ export function parseNorik(pages: string[][]): NorikReport {
       sec = 'Forside';
     }
     if (foot && Number(foot[3]) !== n) rep.warnings.push(`Side ${n} er trykt som side ${foot[3]}.`);
+    // Ny seksjon vi ikke kjenner (overskrift + samme kunde og bygg): si fra, og ikke bland den med seksjonen foran
+    if (!sec && n > 1 && foot && head && lines[1] && lines[2] && heads.has(lines[1] + '\u0000' + lines[2])) {
+      sec = head;
+      rep.warnings.push(`Seksjonen «${head}» (side ${n}) kan ikke leses inn. Den ligger i den vedlagte PDF-en.`);
+    }
     if (!sec) sec = foot ? cur ?? 'Ukjent' : 'Vedlegg';
     const last = rep.sections[rep.sections.length - 1];
     if (last && last.type === sec) last.to = n; else rep.sections.push({ type: sec, from: n, to: n });

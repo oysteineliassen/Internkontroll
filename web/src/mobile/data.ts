@@ -87,6 +87,10 @@ export const useBatteryCapacity = (inspectionId: string | null | undefined) =>
     return null;
   }, [inspectionId]);
 
+/** Vedleggene på kontrollen (til forventet elementmotstand på elektrokjeler). */
+export const useInspectionForms = (inspectionId: string) =>
+  useLiveQuery(async () => ((await db().t('inspection_forms').where('inspection_id').equals(inspectionId).toArray()) as unknown as InspectionForm[]).filter((f) => f.deleted_at == null), [inspectionId]);
+
 export const useCard = (inspectionId: string) =>
   useLiveQuery(async () => {
     const i = (await db().t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined;

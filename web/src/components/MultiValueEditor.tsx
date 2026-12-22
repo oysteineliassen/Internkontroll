@@ -1,6 +1,7 @@
-import { ActionIcon, Box, Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Box, Button, Checkbox, Group, NumberInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { IconCircleCheck, IconAlertTriangle, IconPlus, IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { type BoilerInfo, expectedOhm, expectedText, OHM_WARN, ohmDiff } from '../lib/elkjel';
 import {
   batteryCalc, batteryCalcSteps, defaultLines, fmtAh, type LineKind, type MultiValue, nextLabel, type ValueLine,
 } from '../lib/multiValue';
@@ -10,18 +11,27 @@ import {
  * For strømtrekk vises batterikalkulatoren (NS 3960) under verdiene.
  * Brukes i appen (måling og sjekkpunkt) og på nettsiden (sjekkpunkt-tabellen, compact).
  */
-export function MultiValueEditor({ value, kind, unit, onChange, readOnly, capacityFromForm, previous, compact, onAddDeviation }: {
+export function MultiValueEditor({ value, kind, unit, onChange, readOnly, capacityFromForm, previous, compact, onAddDeviation, boiler, elements }: {
   value: MultiValue | null; kind: LineKind | null; unit: string | null | undefined; onChange: (v: MultiValue) => void;
   readOnly?: boolean; capacityFromForm?: number | null; previous?: (label: string) => ReactNode; compact?: boolean;
+  /** Elementmotstand: forventet verdi og antall linjer, fra vedlegget «Elektrokjele». */
+  boiler?: BoilerInfo | null; elements?: number | null;
   /** Vises når batteriet er for lite (lag avvik). */
   onAddDeviation?: () => void;
 }) {
-  const mv: MultiValue = value ?? { lines: kind ? defaultLines(kind) : [{ label: 'Verdi 1', value: null }] };
+  const mv: MultiValue = value ?? { lines: kind ? defaultLines(kind, elements) : [{ label: 'Verdi 1', value: null }] };
   const size = compact ? 'xs' : 'md';
   const setLine = (i: number, patch: Partial<ValueLine>) => onChange({ ...mv, lines: mv.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const calc = kind === 'current' ? batteryCalc(mv, unit, capacityFromForm ?? null) : null;
   return (
     <Stack gap={compact ? 4 : 8}>
+      {kind === 'element' && (
+        <Box>
+          <SegmentedControl size="xs" readOnly={readOnly} value={mv.connected ? 'til' : 'fra'} onChange={(v) => onChange({ ...mv, connected: v === 'til' })}
+            data={[{ value: 'fra', label: 'Målt frakoblet' }, { value: 'til', label: 'Målt tilkoblet' }]} />
+          <Text size="xs" c="dimmed" mt={4}>{boiler ? expectedText(boiler, !!mv.connected) : 'Fyll ut effekt og spenning per element i vedlegget «Elektrokjele» for å se forventet motstand.'}</Text>
+        </Box>
+      )}
       {mv.lines.map((l, i) => (
         <Box key={i}>
           <Group gap={6} wrap="nowrap" align="flex-end">
@@ -36,13 +46,19 @@ export function MultiValueEditor({ value, kind, unit, onChange, readOnly, capaci
                 onClick={() => onChange({ ...mv, lines: mv.lines.filter((_, j) => j !== i) })}><IconX size={14} /></ActionIcon>
             )}
           </Group>
+          {kind === 'element' && boiler && (() => {
+            const p = ohmDiff(l.value, expectedOhm(boiler, !!mv.connected));
+            if (p == null) return null;
+            const warn = Math.abs(p) > OHM_WARN;
+            return <Text size="xs" c={warn ? 'orange.8' : 'dimmed'}>{p >= 0 ? '+' : '−'}{Math.abs(Math.round(p))} % fra forventet{warn ? ' – kontroller elementet og hvordan det er målt' : ''}</Text>;
+          })()}
           {previous?.(l.label)}
         </Box>
       ))}
       {!readOnly && (
         <Button size={compact ? 'compact-xs' : 'xs'} variant="subtle" leftSection={<IconPlus size={14} />} style={{ alignSelf: 'flex-start' }}
           onClick={() => onChange({ ...mv, lines: [...mv.lines, { label: nextLabel(kind, mv.lines), value: null }] })}>
-          {kind === 'battery' ? 'Legg til batteri' : 'Legg til verdi'}
+          {kind === 'battery' ? 'Legg til batteri' : kind === 'element' ? 'Legg til element' : 'Legg til verdi'}
         </Button>
       )}
 

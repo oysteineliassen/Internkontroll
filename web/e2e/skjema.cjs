@@ -136,6 +136,7 @@ function data(table, params) {
     case 'schedule_tasks': return sched;
     case 'form_templates': {
       const list = [
+        c({ id: 'ftk', name: 'Elektrokjele', kind: 'fields', disciplines: ['elektro'], auto_add: false, sort_order: 55, is_active: true, definition: { with_templates: [tpl.id], fields: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270111000053_elektrokjele.sql'), 'utf8').match(/'fields', '(\[[\s\S]*?\n\s*\])'::jsonb/)[1]) } }),
         c({ id: 'fto', name: 'Brannøvelse', kind: 'checklist', disciplines: ['brannalarm'], auto_add: false, sort_order: 80, is_active: true, definition: { items: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270110000052_brannovelse.sql'), 'utf8').match(/select '(\[[\s\S]*?\])'::jsonb/)[1]) } }),
         c({ id: 'ft1', name: 'Brannalarmsentral', kind: 'fields', disciplines: ['brannalarm'], auto_add: true, sort_order: 10, is_active: true,
           definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'risikoklasse', label: 'Risikoklasse', type: 'select', options: ['1', '2'] }] } }),
@@ -147,6 +148,7 @@ function data(table, params) {
       return eq('id') ? list.filter((x) => x.id === eq('id')) : list;
     }
     case 'inspection_forms': return [
+      c({ id: 'ifk', inspection_id: 'k1', template_id: 'ftk', title: 'Elektrokjele', kind: 'fields', sort_order: 55, definition: { fields: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270111000053_elektrokjele.sql'), 'utf8').match(/'fields', '(\[[\s\S]*?\n\s*\])'::jsonb/)[1]) }, data: { values: { antall_elementer: '6', element_effekt: '5', element_spenning: '230', element_kobling: 'Trekant' } } }),
       c({ id: 'if4', inspection_id: 'k1', template_id: 'ft3', title: 'Styringer', kind: 'table', sort_order: 40,
         definition: { columns: [{ key: 'styring', label: 'Styring', type: 'text' }, { key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'utlost_av', label: 'Utløses av', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }],
           preset_keys: ['styring'], status_label: 'Resultat', status_labels: { ok: 'OK', avvik: 'Feil', ia: 'Ikke testet' }, status_after: 'utlost_av' },
@@ -407,6 +409,24 @@ const server = http.createServer((req, res) => {
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
 
+  await flow('mal_elektrokjele', '/maler/vedlegg/ftk', async () => {
+    await page.getByText('Følger med sjekklisten').waitFor(); await page.waitForTimeout(400);
+    if (!await page.getByText(tpl.name, { exact: true }).count()) throw new Error('koblingen til sjekklisten vises ikke');
+    if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/mal_elektrokjele.png', fullPage: true });
+    await page.getByLabel('Navn').first().fill('Elektrokjele 2');
+    await page.getByRole('button', { name: 'Lagre', exact: true }).click();
+  }, /PATCH form_templates /);
+  await flow('maling_elementer', '/kontroller/k1?fane=malinger', async () => {
+    await btn('Ny måling')(); await page.waitForTimeout(400);
+    await dlg().getByLabel('Type').fill('Elementmotstand'); await dlg().getByLabel('Enhet').fill('Ω'); await page.waitForTimeout(600);
+    await dlg().getByText(/Forventet ca\. 10,6 Ω/).waitFor({ timeout: 5000 });
+    await dlg().getByLabel('K6: verdi').fill('10,5');
+    if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/maling_elementer.png' });
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/rest/v1/inspection_measurements'));
+    await dlg().getByRole('button', { name: 'Lagre' }).click();
+    const body = (await posted).postData() || '';
+    if (!body.includes('K6: 10,5 Ω')) throw new Error('feil innhold: ' + body.slice(0, 300));
+  }, /POST inspection_measurements /, { note: /Lagret/ });
   await flow('maling_to_batterier', '/kontroller/k1?fane=malinger', async () => {
     await btn('Ny måling')(); await page.waitForTimeout(400);
     await dlg().getByLabel('Type').fill('Batterispenning'); await dlg().getByLabel('Enhet').fill('V');

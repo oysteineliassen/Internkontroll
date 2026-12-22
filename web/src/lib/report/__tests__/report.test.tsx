@@ -33,7 +33,7 @@ const dev = (o: Partial<ReportDeviation>): ReportDeviation => ({
   due_date: null, status: 'apen', closed_at: null, closed_by: null, responsibleName: null, photos: [], actions: [], ...o,
 });
 
-export const fixture: ReportData = {
+const fixture: ReportData = {
   org: { name: 'Testfirma Elektro AS', orgNo: '912 345 678', address: 'Verkstedveien 1, 4630 Kristiansand', phone: '38 00 00 00', email: 'post@testfirma.no', logo: images.logo },
   customer: { name: 'Storgata Borettslag', orgNo: '987 654 321', address: 'Postboks 12\n0101 Oslo', contactName: 'Kari Nordmann', contactPhone: '998 87 766', contactEmail: null },
   building: { name: 'Blokk A', address: 'Storgata 1', postal: '0155 Oslo', gnrBnr: null },

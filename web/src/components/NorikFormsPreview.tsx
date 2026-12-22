@@ -20,7 +20,7 @@ export function NorikFormsPreview({ forms, onChange }: { forms: PlannedForm[]; o
                 onChange={(e) => onChange(forms.map((x) => (x.key === p.key ? { ...x, include: e.currentTarget.checked } : x)))} />
               <Text size="sm" fw={500}>{p.title}</Text>
               <Badge size="xs" variant="light" color={p.templateId ? 'green' : 'gray'}>{p.templateId ? `Mal: ${p.templateName}` : 'Uten mal'}</Badge>
-              <Text size="xs" c="dimmed">{plannedSize(p)} {p.kind === 'fields' ? 'felt' : 'rader'} · side {p.pages.join(', ')}</Text>
+              <Text size="xs" c="dimmed">{plannedSize(p)} {p.kind === 'fields' ? 'felt' : p.kind === 'checklist' ? `av ${p.definition.items?.length ?? 0} spørsmål besvart` : 'rader'} · side {p.pages.join(', ')}</Text>
               <Button size="compact-xs" variant="subtle" onClick={() => setOpen(open === p.key ? null : p.key)}>{open === p.key ? 'Skjul' : 'Vis innhold'}</Button>
             </Group>
             {linked.length > 0 && <Text size="xs" c="dimmed">Koblet: {linked.map((m) => `${m.from} → ${m.to}`).join(', ')}</Text>}
@@ -43,6 +43,19 @@ function FormPreview({ p }: { p: PlannedForm }) {
           {fields.filter((f) => f.type === 'heading' || p.data.values?.[f.key]).map((f) => f.type === 'heading'
             ? <Table.Tr key={f.key}><Table.Td colSpan={2} fw={600} pt={6}>{f.label}</Table.Td></Table.Tr>
             : <Table.Tr key={f.key}><Table.Td w={200} c="dimmed">{f.label}</Table.Td><Table.Td>{displayValue(f, p.data.values?.[f.key])}</Table.Td></Table.Tr>)}
+        </Table.Tbody>
+      </Table>
+    );
+  }
+  if (p.kind === 'checklist') {
+    return (
+      <Table fz="xs" striped withTableBorder verticalSpacing={2}>
+        <Table.Thead><Table.Tr><Table.Th>Spørsmål</Table.Th><Table.Th w={60}>Svar</Table.Th><Table.Th>Kommentar</Table.Th></Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {(p.definition.items ?? []).map((it) => {
+            const a = p.data.answers?.[it.key];
+            return <Table.Tr key={it.key}><Table.Td>{it.text}</Table.Td><Table.Td>{a?.answer === 'ja' ? 'Ja' : a?.answer === 'nei' ? 'Nei' : it.type === 'text' ? '' : '–'}</Table.Td><Table.Td>{a?.comment}</Table.Td></Table.Tr>;
+          })}
         </Table.Tbody>
       </Table>
     );

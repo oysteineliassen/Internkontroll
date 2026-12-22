@@ -44,7 +44,9 @@ const T = {
     ['BR5 Brannvarsling', 'Er detektorer for brannvarslingsanlegget riktig plassert?'], [null, 'Er orienteringsplanen på plass?'],
     [null, 'Er branndetektorene fri for skade?'], [null, 'Er nettspenning på brannalarmsentral normal?'],
   ].map(([section, text], i) => c({ id: `r${i}`, inspection_id: 'k1', sort_order: i, section, item_text: text, measurement_type: 'none', result: i === 4 ? 'avvik' : null })),
-  inspection_measurements: [], inspection_forms: [c({ id: 'fo', inspection_id: 'k2', template_id: null, title: 'Brannøvelse', kind: 'checklist', sort_order: 9, include_in_report: true, data: { answers: {} },
+  inspection_measurements: [], inspection_forms: [c({ id: 'fk', inspection_id: 'k2', template_id: null, title: 'Elektrokjele', kind: 'fields', sort_order: 8, include_in_report: true, data: { values: { fabrikat: 'Testkjel', total_effekt: '30', antall_elementer: '6', element_effekt: '5', element_spenning: '230', element_kobling: 'Trekant', nettsystem: '230 V IT', vern_type: 'Effektbryter', vern_strom: '2 x 63' } },
+    definition: { fields: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270111000053_elektrokjele.sql'), 'utf8').match(/'fields', '(\[[\s\S]*?\n\s*\])'::jsonb/)[1]) } }),
+    c({ id: 'fo', inspection_id: 'k2', template_id: null, title: 'Brannøvelse', kind: 'checklist', sort_order: 9, include_in_report: true, data: { answers: {} },
     definition: { items: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270110000052_brannovelse.sql'), 'utf8').match(/select '(\[[\s\S]*?\])'::jsonb/)[1]) } }),
     c({ id: 'fz', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 1, include_in_report: false,
     definition: { fields: [{ key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'sone', label: 'Sone', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] },
@@ -522,6 +524,23 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => window.scrollTo(0, 0)); await wait(200); await shot('brannovelse'); await wait(3500);
     const a = T.inspection_forms.find((f) => f.id === 'fo').data.answers;
     if (a.brannvesen_varslet?.answer !== 'ja' || a.evakueringstid?.comment !== 'Ca. 1:30 min') throw new Error('svarene ble ikke synket: ' + JSON.stringify(a));
+  });
+  await check('elektrokjele', async () => {
+    await go('/m/vedlegg/fk'); await wait(500); await shot('kjel_vedlegg');
+    await go('/m/maling?inspectionId=k2'); await wait(500);
+    await page.getByRole('textbox', { name: 'Type' }).fill('Elementmotstand'); await page.getByRole('textbox', { name: 'Enhet' }).fill('Ω'); await wait(300);
+    if (await page.getByRole('textbox', { name: /^K\d: verdi$/ }).count() !== 6) throw new Error('ventet én linje per element');
+    if (!await page.getByText(/Forventet ca\. 10,6 Ω/).count()) throw new Error('mangler forventet verdi frakoblet');
+    await page.getByText('Målt tilkoblet').click(); await wait(200);
+    if (!await page.getByText(/Forventet ca\. 7,1 Ω/).count()) throw new Error('mangler forventet verdi i trekant');
+    const vals = ['7,2', '7,3', '7,4', '7,4', '7,6', '10,6'];
+    for (let i = 0; i < 6; i++) await page.getByRole('textbox', { name: `K${i + 1}: verdi` }).fill(vals[i]);
+    await wait(300);
+    if (await page.getByText(/kontroller elementet/).count() !== 1) throw new Error('ventet ett varsel om motstand');
+    await page.getByText('Motstand per element').scrollIntoViewIfNeeded(); await shot('kjel_maling');
+    await click(page.getByRole('button', { name: 'Lagre', exact: true }), 'Lagre'); await wait(4000);
+    const m = T.inspection_measurements.find((x) => x.type === 'Elementmotstand');
+    if (!m || m.result_values?.connected !== true || m.result_values.lines.length !== 6) throw new Error('målingen ble ikke synket: ' + JSON.stringify(m));
   });
   await check('bytt_kontroll_vedlegg', async () => {
     // Begge står i et vedlegg: bryteren skal veksle fram og tilbake, ikke bli stående

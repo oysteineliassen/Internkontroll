@@ -1,4 +1,4 @@
-import { defaultLines, lineKindFor, linesText, readMulti, withUnit, type MultiValue } from '../lib/multiValue';
+import { defaultLines, lineKindFor, linesText, linesTitle, readMulti, withUnit, type MultiValue } from '../lib/multiValue';
 import { MultiValueEditor } from './MultiValueEditor';
 import { limitsText, ValueGrid } from './MeasurementView';
 import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
@@ -9,7 +9,8 @@ import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
-import type { InspectionMeasurement, InspectionResult } from '../lib/types';
+import { boilerInfo, elementCount } from '../lib/elkjel';
+import type { InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { confirmDelete, notifyError, notifyOk, okShown } from './Ui';
 import { measurementPlan, measurementPrefill } from '../lib/measurements';
 
@@ -76,7 +77,7 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
         </Table.ScrollContainer>
       )}
       {editing != null && (
-        <MeasurementModal key={editing.id ?? 'ny'} initial={editing} results={results} onClose={() => setEditing(null)}
+        <MeasurementModal key={editing.id ?? 'ny'} inspectionId={inspectionId} initial={editing} results={results} onClose={() => setEditing(null)}
           onSubmit={async (values) => {
             if (editing.id) await updateRow('inspection_measurements', editing.id, values);
             else await insertRow('inspection_measurements', orgId, { ...values, inspection_id: inspectionId, sort_order: (list.length + 1) * 10 });
@@ -91,8 +92,8 @@ export function MeasurementsCard({ inspectionId, results }: { inspectionId: stri
  * Skjema for én måling. Batterispenning og strømtrekk får flere verdier (Batteri 1, 2 … / Hvile og Alarm
  * med batterikalkulator), som i appen.
  */
-function MeasurementModal({ initial, results, onClose, onSubmit }: {
-  initial: Partial<InspectionMeasurement>; results: InspectionResult[]; onClose: () => void;
+function MeasurementModal({ inspectionId, initial, results, onClose, onSubmit }: {
+  inspectionId: string; initial: Partial<InspectionMeasurement>; results: InspectionResult[]; onClose: () => void;
   onSubmit: (values: Record<string, unknown>) => Promise<void>;
 }) {
   const [m, setM] = useState<Partial<InspectionMeasurement>>(initial);
@@ -101,12 +102,17 @@ function MeasurementModal({ initial, results, onClose, onSubmit }: {
   const set = (k: keyof InspectionMeasurement) => (e: React.ChangeEvent<HTMLInputElement>) => setM({ ...m, [k]: e.currentTarget.value });
   const kind = lineKindFor(m.element, m.type);
   const multi = kind != null || mv != null;
+  const forms = useQuery({
+    queryKey: ['inspection_forms', inspectionId], enabled: kind === 'element',
+    queryFn: () => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', inspectionId).is('deleted_at', null).order('sort_order').order('created_at')),
+  });
+  const elements = elementCount(forms.data ?? []);
   const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
   async function save() {
     setBusy(true);
     try {
-      const lines = mv ?? (kind ? { lines: defaultLines(kind) } : null);
+      const lines = mv ?? (kind ? { lines: defaultLines(kind, elements) } : null);
       const before = okShown.n;
       await onSubmit({
         inspection_result_id: m.inspection_result_id ?? null, element: clean(m.element), type: clean(m.type), unit: clean(m.unit),
@@ -131,8 +137,8 @@ function MeasurementModal({ initial, results, onClose, onSubmit }: {
         <TextInput label="Enhet" placeholder="F.eks. V" value={m.unit ?? ''} onChange={set('unit')} />
         {multi ? (
           <div>
-            <Text size="sm" fw={500} mb={4}>{kind === 'current' ? 'Resultat (hvile og alarm)' : 'Resultat per batteri'}</Text>
-            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} />
+            <Text size="sm" fw={500} mb={4}>{linesTitle(kind)}</Text>
+            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} boiler={boilerInfo(forms.data ?? [])} elements={elements} />
           </div>
         ) : <TextInput label="Resultat" value={m.result ?? ''} onChange={set('result')} />}
         <Group grow>

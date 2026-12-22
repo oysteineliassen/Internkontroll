@@ -1,4 +1,4 @@
-import { makeKey, normalizeFlexDate } from '../forms';
+import { isAnswered, makeKey, normalizeFlexDate } from '../forms';
 import { newId } from '../db';
 import type { FormData, FormDefinition, FormField, FormTemplate, RowStatus } from '../types';
 import type { NorikAttachment } from './attachments';
@@ -11,7 +11,7 @@ import type { NorikAttachment } from './attachments';
 export interface PlannedForm {
   key: string;
   title: string;
-  kind: 'fields' | 'table';
+  kind: 'fields' | 'table' | 'checklist';
   templateId: string | null;
   templateName: string | null;
   definition: FormDefinition;
@@ -84,7 +84,7 @@ function findField(label: string, fields: FormField[], used: Set<string>): FormF
 
 const TITLE_ALIAS: Record<string, string> = { Utstyrsliste: 'Utstyr' };
 
-function findTemplate(section: string, kind: 'fields' | 'table', templates: FormTemplate[]) {
+function findTemplate(section: string, kind: PlannedForm['kind'], templates: FormTemplate[]) {
   const names = [section, TITLE_ALIAS[section]].filter(Boolean).map((x) => norm(x!));
   return templates.find((t) => t.is_active && t.kind === kind && names.includes(norm(t.name))) ?? null;
 }
@@ -102,6 +102,21 @@ export function planForms(all: NorikAttachment[], templates: FormTemplate[]): Pl
     const nth = (seen.get(a.section) ?? 0) + 1; seen.set(a.section, nth);
     const multi = (count.get(a.section) ?? 0) > 1;
     const title = (t?.name ?? a.section) + (multi ? (a.area ? ` – ${a.area}` : ` ${nth}`) : '');
+    if (a.kind === 'checklist') {
+      // Spørsmålene beholdes slik de står i rapporten. Neste kontroll får punktene i malen (se copyPreviousForms).
+      const taken: string[] = [];
+      const items = (a.questions ?? []).map((x) => {
+        const key = makeKey(x.text.slice(0, 40), taken); taken.push(key);
+        return { key, text: x.text, ...(x.isText ? { type: 'text' as const } : {}) };
+      });
+      const answers = Object.fromEntries((a.questions ?? []).map((x, i) => [items[i].key, { answer: x.answer, comment: x.comment }]));
+      const open = items.filter((it) => !isAnswered(it, { answers })).length;
+      return {
+        key: `${a.section}-${idx}`, title, kind: 'checklist', templateId: t?.id ?? null, templateName: t?.name ?? null,
+        definition: { items }, data: { answers }, sortOrder: t?.sort_order ?? 500 + idx, mapping: [],
+        notes: open ? [`${open} spørsmål er ikke besvart i rapporten.`] : [], pages: a.pages, include: true,
+      };
+    }
     const base: FormField[] = JSON.parse(JSON.stringify((a.kind === 'fields' ? t?.definition.fields : t?.definition.columns) ?? []));
     const fields = [...base];
     const used = new Set<string>();
@@ -162,4 +177,4 @@ export function planForms(all: NorikAttachment[], templates: FormTemplate[]): Pl
 
 /** Antall utfylte felt/rader – til visning. */
 export const plannedSize = (p: PlannedForm) =>
-  p.kind === 'fields' ? Object.values(p.data.values ?? {}).filter((v) => v).length : (p.data.rows ?? []).length;
+  p.kind === 'checklist' ? (p.definition.items ?? []).filter((it) => isAnswered(it, p.data)).length : p.kind === 'fields' ? Object.values(p.data.values ?? {}).filter((v) => v).length : (p.data.rows ?? []).length;

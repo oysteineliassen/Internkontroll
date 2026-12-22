@@ -192,37 +192,55 @@ async function previousForms(installationId: string, exceptInspectionId: string)
   return [];
 }
 
+/** Sjekklister starter uten svar, så de får spørsmålene slik malen er nå (også etter import av en gammel rapport). */
+export function definitionForCopy(f: Pick<InspectionForm, 'kind' | 'template_id' | 'definition'>, templates: FormTemplate[]): FormDefinition {
+  const t = f.kind === 'checklist' ? templates.find((x) => x.id === f.template_id && x.kind === 'checklist' && x.is_active && !x.deleted_at) : undefined;
+  return t?.definition.items?.length ? t.definition : f.definition;
+}
+
+/** Maler som skal med på en ny kontroll: ved kopi bare de som hører til sjekklisten og mangler, ellers også de automatiske for faget. */
+export function initialTemplates(templates: FormTemplate[], discipline: string, checklistId: string | null, copied: Pick<InspectionForm, 'template_id' | 'title'>[] | null): FormTemplate[] {
+  const active = templates.filter((t) => t.is_active && t.deleted_at == null);
+  const follows = (t: FormTemplate) => !!checklistId && !!t.definition.with_templates?.includes(checklistId);
+  if (copied) return active.filter((t) => follows(t) && !copied.some((f) => f.template_id === t.id || f.title === t.name));
+  return active.filter((t) => follows(t) || (t.auto_add && (t.disciplines.length === 0 || t.disciplines.includes(discipline))));
+}
+
 /** Kopier vedleggene fra forrige kontroll på anlegget. Returnerer antall kopierte. */
 export async function copyPreviousForms(orgId: string, inspectionId: string, installationId: string): Promise<number> {
+  return (await copyForms(orgId, inspectionId, installationId, await loadTemplates())).length;
+}
+const loadTemplates = () => q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null));
+
+async function copyForms(orgId: string, inspectionId: string, installationId: string, templates: FormTemplate[]): Promise<InspectionForm[]> {
   const forms = await previousForms(installationId, inspectionId);
-  if (!forms.length) return 0;
+  if (!forms.length) return [];
   const now = nowIso();
   const { error } = await supabase.from('inspection_forms').insert(forms.map((f) => ({
     id: newId(), org_id: orgId, created_at: now, client_updated_at: now, inspection_id: inspectionId,
-    template_id: f.template_id, title: f.title, kind: f.kind, definition: f.definition,
+    template_id: f.template_id, title: f.title, kind: f.kind, definition: definitionForCopy(f, templates),
     data: dataForNewInspection(f.kind, f.data, f.definition), sort_order: f.sort_order,
     include_in_report: includeInReportByDefault(f.kind) && f.include_in_report !== false,
   })));
   if (error) throw new Error(error.message);
-  return forms.length;
+  return forms;
 }
 
 /**
  * Vedlegg på en ny kontroll: kopier fra forrige kontroll på anlegget hvis den finnes,
- * ellers legg til malene som er merket «legges til automatisk» for faget.
+ * ellers legg til malene som er merket «legges til automatisk» for faget. Vedlegg som hører til sjekklistemalen, tas alltid med.
  */
-export async function addInitialForms(orgId: string, inspectionId: string, installationId: string, discipline: string): Promise<number> {
-  const copied = await copyPreviousForms(orgId, inspectionId, installationId);
-  if (copied) return copied;
-  const templates = await q<FormTemplate[]>(supabase.from('form_templates').select('*').is('deleted_at', null));
-  const auto = templatesFor(templates, discipline).filter((t) => t.auto_add);
-  if (!auto.length) return 0;
+export async function addInitialForms(orgId: string, inspectionId: string, installationId: string, discipline: string, checklistId: string | null = null): Promise<number> {
+  const templates = await loadTemplates();
+  const copied = await copyForms(orgId, inspectionId, installationId, templates);
+  const auto = initialTemplates(templates, discipline, checklistId, copied.length ? copied : null);
+  if (!auto.length) return copied.length;
   const now = nowIso();
   const { error } = await supabase.from('inspection_forms').insert(auto.map((t) => ({
     id: newId(), org_id: orgId, created_at: now, client_updated_at: now, inspection_id: inspectionId, ...fromTemplate(t),
   })));
   if (error) throw new Error(error.message);
-  return auto.length;
+  return copied.length + auto.length;
 }
 
 /** Termografitabell (har temperaturkolonne): bare her vises IR-bilde på radene. */

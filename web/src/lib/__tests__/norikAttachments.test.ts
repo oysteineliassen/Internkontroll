@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extractAttachments } from '../norikImport/attachments';
 import { parseStatus, planForms } from '../norikImport/forms';
+import { definitionForCopy } from '../forms';
 import type { TextItem } from '../norikImport/parse';
 import type { FormTemplate } from '../types';
 
@@ -68,5 +69,54 @@ describe('Norik-vedlegg', () => {
     expect(parseStatus('OK OK')).toEqual({ status: 'ok', ref: '', note: '' });
     expect(parseStatus('Avvik 36419,36420')).toEqual({ status: 'avvik', ref: '36419,36420', note: '' });
     expect(parseStatus('Ikke kontrollert')).toEqual({ status: null, ref: '', note: 'Ikke kontrollert' });
+  });
+});
+
+describe('Brannøvelse (Ja/Nei/Kommentar)', () => {
+  const at = (x: number, y: number, str: string): TextItem => ({ str, x, y, w: str.length * 5, h: 10 });
+  const top = [at(40, 800, 'Brannøvelse'), at(45, 780, 'Eksempel AS'), at(45, 768, 'Testveien 1')];
+  const foot = at(45, 20, '01.02.2026 10:00:00 - www.norik.no 1/2');
+  const p1 = [...top, at(45, 750, 'Hele bygget, Brann'), at(42, 730, 'Sjekkpunkt'), at(267, 730, 'Ja'), at(294, 730, 'Nei'), at(322, 730, 'Kommentar'),
+    at(42, 700, 'Ble vaktsentralen varslet, og'), at(294, 700, 'X'), at(322, 700, 'Ikke aktuelt'), at(42, 690, 'virket overføringen?'),
+    at(42, 670, 'Var alle med?'), at(267, 670, 'X'),
+    at(42, 650, 'Evakueringstid:'), at(322, 650, 'Ca. 2 min'),
+    at(42, 630, 'Ubesvart spørsmål?'),
+    at(42, 610, 'Er de ansatte informert om'), foot];
+  const p2 = [...top, at(42, 750, 'resultatet?'), at(267, 750, 'X'), at(42, 730, 'Siste spørsmål?'), at(294, 730, 'X'), foot];
+  const [a, ...rest] = extractAttachments([{ type: 'Brannøvelse', from: 1, to: 2 }], [p1, p2]);
+
+  it('får med alle spørsmål, svar og kommentarer, også over sideskift', () => {
+    expect(rest).toEqual([]);
+    expect(a).toMatchObject({ kind: 'checklist', area: 'Hele bygget, Brann', pages: [1, 2] });
+    expect(a.questions).toEqual([
+      { text: 'Ble vaktsentralen varslet, og virket overføringen?', answer: 'nei', comment: 'Ikke aktuelt', isText: false },
+      { text: 'Var alle med?', answer: 'ja', comment: '', isText: false },
+      { text: 'Evakueringstid', answer: null, comment: 'Ca. 2 min', isText: true },
+      { text: 'Ubesvart spørsmål?', answer: null, comment: '', isText: false },
+      { text: 'Er de ansatte informert om resultatet?', answer: 'ja', comment: '', isText: false },
+      { text: 'Siste spørsmål?', answer: 'nei', comment: '', isText: false },
+    ]);
+  });
+  it('blir sjekkliste koblet til malen', () => {
+    const t = { id: 'bo', name: 'Brannøvelse', kind: 'checklist', definition: { items: [{ key: 'ny', text: 'Nytt?' }] }, is_active: true, sort_order: 80 } as unknown as FormTemplate;
+    const [p] = planForms([a], [t]);
+    expect(p).toMatchObject({ kind: 'checklist', templateId: 'bo', title: 'Brannøvelse', notes: ['1 spørsmål er ikke besvart i rapporten.'] });
+    expect(p.definition.items).toHaveLength(6);
+    expect(p.data.answers![p.definition.items![2].key]).toEqual({ answer: null, comment: 'Ca. 2 min' });
+    // Neste kontroll får punktene i malen, ikke de fra den gamle rapporten
+    expect(definitionForCopy({ kind: 'checklist', template_id: 'bo', definition: p.definition }, [t])).toBe(t.definition);
+    expect(definitionForCopy({ kind: 'checklist', template_id: null, definition: p.definition }, [t])).toBe(p.definition);
+  });
+});
+
+describe('Utstyr', () => {
+  it('leses som tabell, og et ord brutt midt i settes sammen', () => {
+    const at = (x: number, y: number, str: string, w = str.length * 5): TextItem => ({ str, x, y, w, h: 10 });
+    const p = [at(40, 800, 'Utstyr'), at(45, 780, 'Eksempel AS'), at(45, 768, 'Testveien 1'), at(45, 750, 'Hele bygget, Brann'),
+      at(42.5, 730, 'Type'), at(108, 730, 'Merke'), at(145, 730, 'Plassering'), at(311, 730, 'Anskaffet'), at(367, 730, 'Kommentar'), at(500, 730, 'Status'),
+      at(42.5, 700, 'Dørholdemagn', 59), at(145, 700, 'Ved kjøkken'), at(500, 700, 'OK'), at(42.5, 690, 'et', 8), at(145, 690, 'mot gang'),
+      at(42.5, 670, 'Manuell', 36), at(500, 670, 'OK'), at(42.5, 660, 'melder', 32), at(45, 20, '01.02.2026 10:00:00 - www.norik.no 1/1')];
+    const [a] = extractAttachments([{ type: 'Utstyr', from: 1, to: 1 }], [p]);
+    expect(a.table!.rows.map((r) => [r.cells[0], r.cells[2], r.status])).toEqual([['Dørholdemagnet', 'Ved kjøkken mot gang', 'OK'], ['Manuell melder', '', 'OK']]);
   });
 });

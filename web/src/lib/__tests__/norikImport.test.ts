@@ -119,3 +119,12 @@ describe('forsidebilde fra Norik', () => {
     expect(coverImage([])).toBeNull();
   });
 });
+
+describe('ukjent seksjon', () => {
+  it('gir varsel og blandes ikke med seksjonen foran', () => {
+    const foot = (i: number) => `01.02.2026 10:00:00 - www.norik.no ${i}/3`;
+    const r = parseNorik([['Servicerapport', foot(1)], ['Brannøvelse', 'Eksempel AS', 'Testveien 1', 'x', foot(2)], ['Noe nytt', 'Eksempel AS', 'Testveien 1', 'y', foot(3)]]);
+    expect(r.sections.map((x) => [x.type, x.from, x.to])).toEqual([['Forside', 1, 1], ['Brannøvelse', 2, 2], ['Noe nytt', 3, 3]]);
+    expect(r.warnings.join()).toContain('Noe nytt');
+  });
+});

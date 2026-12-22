@@ -1,4 +1,5 @@
 import { Document, Font, Image, Link, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
+import { boilerInfo, expectedText } from '../elkjel';
 import type { Style } from '@react-pdf/types';
 import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
@@ -97,6 +98,12 @@ const batteryLine = (mv: MultiValue | null, unit: string | null, text: string, c
   return `Batterikapasitet etter NS 3960 (${c.hours} t): krav C20 > ${fmtAh(c.required)}`
     + (c.capacity != null ? `, installert ${fmtAh(c.capacity)} – ${c.ok ? 'OK' : 'for lite'}` : '')
     + (c.i2FromI1 ? ' (alarm ikke målt, regnet som hvile)' : '');
+};
+
+/** «Forventet ca. 10,6 Ω per element (…)» for elementmotstand, ellers null. */
+const elementLine = (mv: MultiValue | null, text: string, data: ReportData) => {
+  const b = mv && lineKindFor(text) === 'element' ? boilerInfo(data.forms) : null;
+  return b ? expectedText(b, !!mv!.connected) : null;
 };
 
 /** Batterikapasitet (Ah) fra vedlegget «Brannalarmsentral» (f.eks. «12V/7,5Ah»). */
@@ -491,14 +498,12 @@ function ChecklistPage({ data, sections }: { data: ReportData; sections: Numbere
 
 const STATUS_TXT: Record<string, [string, string]> = { ok: ['OK', C.ok], avvik: ['Avvik', C.avvik], ia: ['IA', C.ia] };
 
-/** Liggende tabell (mange kolonner) må ha egen side; resten kan dele side med annet. */
-export const isWideForm = (form: ReportForm) => form.kind === 'table' && fieldsOf(form.kind, form.definition).length > 6;
-
-function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; inline?: boolean }) {
+/** Ett vedlegg: starter alltid på egen side. */
+function FormPage({ data, form }: { data: ReportData; form: ReportForm }) {
   const fields = fieldsOf(form.kind, form.definition);
   const Frame = ({ children, landscape }: { children: ReactNode; landscape?: boolean }) =>
-    inline ? <View style={{ marginBottom: 6 }}>{children}</View> : <ContentPage data={data} landscape={landscape}>{children}</ContentPage>;
-  const title = <Text style={inline ? [s.h1, { marginTop: 14 }] : s.h1} minPresenceAhead={70}>{form.title}</Text>;
+    <ContentPage data={data} landscape={landscape}>{children}</ContentPage>;
+  const title = <Text style={s.h1} minPresenceAhead={70}>{form.title}</Text>;
   if (form.kind === 'detectors') {
     const det = asDetectors(form.data);
     const cov = coverage(det);
@@ -510,7 +515,7 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
           Testet ved denne kontrollen: manuelle meldere {pct(cov.manual)} – mål {cov.manual.target} % · detektorer {pct(cov.detectors)} – mål {cov.detectors.target} %
           {det.cannot_scan ? ' (sløyfen kan ikke skannes)' : ''}
         </Text>
-        <View style={s.th}>
+        <View style={s.th} fixed>
           {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{f.label}</Text>)}
           <Text style={{ width: 70 }}>Sist testet</Text>
         </View>
@@ -550,7 +555,7 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
     return (
       <Frame>
         {title}
-        <View style={s.th}>
+        <View style={s.th} fixed>
           <Text style={{ flex: 1, paddingLeft: 4 }}>Spørsmål</Text><Text style={{ width: 32, textAlign: 'center' }}>Ja</Text>
           <Text style={{ width: 32, textAlign: 'center' }}>Nei</Text><Text style={{ width: 180 }}>Kommentar</Text>
         </View>
@@ -578,7 +583,7 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
   return (
     <Frame landscape={landscape}>
       {title}
-      <View style={[s.th, { fontSize: 7 }]} fixed={!inline}>
+      <View style={[s.th, { fontSize: 7 }]} fixed>
         <Text style={{ width: 22, paddingLeft: 3 }}>#</Text>
         {cols.map((f) => (f === '__status'
           ? <Text key="__status" style={{ width: 62, paddingHorizontal: 3 }}>{form.definition.status_label ?? 'Status'}</Text>
@@ -793,7 +798,9 @@ function NotesPage({ data, sections, inline }: { data: ReportData; sections: Num
         {data.measurements.map((m) => (
           <View key={m.id} style={s.tr} wrap={false}>
             <Text style={{ width: 34, paddingLeft: 4, color: C.dim }}>{(m.inspection_result_id && codeOf.get(m.inspection_result_id)) || '–'}</Text>
-            <Text style={{ flex: 1 }}>{m.element ?? ''}</Text><Text style={{ flex: 1 }}>{m.type ?? ''}</Text>
+            <Text style={{ flex: 1 }}>{m.element ?? ''}</Text>
+            <View style={{ flex: 1, paddingRight: 6 }}><Text>{m.type ?? ''}</Text>
+              {(() => { const e = elementLine(readMulti(m.result_values), `${m.element ?? ''} ${m.type ?? ''}`, data); return e ? <Text style={s.small}>{e}</Text> : null; })()}</View>
             <View style={{ width: 70 }}>
               {readMulti(m.result_values)
                 ? readMulti(m.result_values)!.lines.map((l, i) => <Text key={i} style={{ fontWeight: 'bold' }}>{linesText([l], m.unit)}</Text>)
@@ -818,7 +825,7 @@ function DocumentsPage({ data }: { data: ReportData }) {
 }
 
 function hasDocumentation(data: ReportData, sections: NumberedSection[]) {
-  return (data.recentlyClosed ?? []).length > 0 || data.forms.some((f) => !isWideForm(f)) || data.measurements.length > 0
+  return (data.recentlyClosed ?? []).length > 0 || data.measurements.length > 0
     || sections.some((sec) => sec.items.some((r) => r.comment?.trim()));
 }
 
@@ -832,15 +839,14 @@ export function ReportDocument({ data }: { data: ReportData }) {
       <SummaryPage data={data} sections={sections} />
       <DeviationLogPage data={data} codeOf={codeOf} />
       <ChecklistPage data={data} sections={sections} />
-      {/* Dokumentasjon: korte deler deler side; brede tabeller får egen liggende side */}
+      {/* Utbedret, merknader og målinger deler side. Hvert vedlegg får egen side. */}
       {hasDocumentation(data, sections) && (
         <ContentPage data={data}>
           <ClosedPage data={data} inline />
-          {data.forms.filter((f) => !isWideForm(f)).map((f, i) => <FormPage key={i} data={data} form={f} inline />)}
           <NotesPage data={data} sections={sections} inline />
         </ContentPage>
       )}
-      {data.forms.filter(isWideForm).map((f, i) => <FormPage key={`w${i}`} data={data} form={f} />)}
+      {data.forms.map((f, i) => <FormPage key={i} data={data} form={f} />)}
       {data.documents.length > 0 && <DocumentsPage data={data} />}
     </Document>
   );

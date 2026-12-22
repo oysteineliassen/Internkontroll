@@ -9,27 +9,38 @@
  */
 
 export interface ValueLine { label: string; value: number | string | null }
-export interface MultiValue { lines: ValueLine[]; hours?: 24 | 12; capacity_ah?: number | null }
+export interface MultiValue { lines: ValueLine[]; hours?: 24 | 12; capacity_ah?: number | null;
+  /** Elementmotstand: målt mens elementet var tilkoblet (ikke frakoblet). */
+  connected?: boolean }
 
-export type LineKind = 'battery' | 'current';
+export type LineKind = 'battery' | 'current' | 'element' | 'phase';
 
 /** Hvilke målinger som har flere verdier, ut fra teksten (sjekkpunkt eller element/type). */
 export function lineKindFor(...texts: (string | null | undefined)[]): LineKind | null {
   const t = texts.filter(Boolean).join(' ').toLowerCase();
   if (/strømtrekk|stromtrekk/.test(t)) return 'current';
   if (/batterispenning/.test(t)) return 'battery';
+  if (/elementmotstand/.test(t)) return 'element';
+  if (/strøm per fase/.test(t)) return 'phase';
   return null;
 }
 
-export const defaultLines = (kind: LineKind): ValueLine[] =>
+export const defaultLines = (kind: LineKind, elements?: number | null): ValueLine[] =>
+  kind === 'element' ? Array.from({ length: elements ?? 3 }, (_, i) => ({ label: `K${i + 1}`, value: null }))
+    : kind === 'phase' ? ['L1', 'L2', 'L3'].map((label) => ({ label, value: null })) :
   kind === 'battery' ? [{ label: 'Batteri 1', value: null }, { label: 'Batteri 2', value: null }]
     : [{ label: 'Hvile', value: null }, { label: 'Alarm', value: null }];
 
 /** Neste etikett ved «+ Legg til»: Batteri 3, Batteri 4 … */
 export function nextLabel(kind: LineKind | null, lines: ValueLine[]): string {
   if (kind === 'battery') return `Batteri ${lines.length + 1}`;
+  if (kind === 'element') return `K${lines.length + 1}`;
   return `Verdi ${lines.length + 1}`;
 }
+
+/** Overskrift over verdiene. */
+export const linesTitle = (kind: LineKind | null) =>
+  kind === 'current' ? 'Resultat (hvile og alarm)' : kind === 'element' ? 'Motstand per element' : kind === 'phase' ? 'Strøm per fase' : 'Resultat per batteri';
 
 export const toNum = (v: unknown): number | null => {
   if (v == null || v === '') return null;

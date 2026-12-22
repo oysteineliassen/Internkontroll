@@ -9,17 +9,20 @@ export interface NorikAttachment {
   section: string;
   /** Område fra overskriften, f.eks. «Hele bygget, Brann». */
   area: string | null;
-  kind: 'fields' | 'table';
+  kind: 'fields' | 'table' | 'checklist';
   pages: number[];
   /** fields: etiketter og verdier i rekkefølge; heading = mellomoverskrift. */
   fields?: { label: string; value: string; heading?: boolean }[];
   table?: NorikTable;
+  /** checklist: spørsmål med Ja/Nei og kommentar (Brannøvelse). text = ikke et Ja/Nei-spørsmål («Evakueringstid:»). */
+  questions?: NorikQuestion[];
 }
+export interface NorikQuestion { text: string; answer: 'ja' | 'nei' | null; comment: string; isText: boolean }
 
 /** Seksjoner med feltverdier («Etikett: verdi»). */
 export const FIELD_SECTIONS = ['Brannalarmsentral', 'Nødlyssentral', 'Opplysninger', 'Brannøvelse'];
 /** Seksjoner med tabell (overskriftsrad + rader). */
-export const TABLE_SECTIONS = ['Målinger', 'Nødlysliste', 'Dørliste', 'Fordelinger', 'Detektorliste', 'Utstyrsliste'];
+export const TABLE_SECTIONS = ['Målinger', 'Nødlysliste', 'Dørliste', 'Fordelinger', 'Detektorliste', 'Utstyrsliste', 'Utstyr'];
 const FOOT = /www\.norik\.no/;
 const HEADER_WORDS = /^(Status|Enhet|Resultat|Kommentar|Plassering|Nr|Etg|Etasje|Type|Areal|Element|Dørnavn|Lås|Merking|Adresse|Sløyfe)$/i;
 
@@ -80,6 +83,8 @@ function readTable(lines: Line[]): { area: string | null; columns: string[]; row
   const colOf = (x: number) => { let k = 0; for (let i = 0; i < bounds.length; i++) if (x + 1 >= bounds[i]) k = i; return k; };
   const rows: string[][] = []; const groups: (string | null)[] = [];
   let group: string | null = null; let prevY = Infinity;
+  // Et ord som er for langt for kolonnen, brytes midt i («Dørholdemagn|et»): da settes delene sammen uten mellomrom
+  let full = columns.map(() => false);
   for (const l of lines.slice(lines.indexOf(headLines[headLines.length - 1]) + 1)) {
     if (l.y > hy - 9) continue;
     const cells = columns.map(() => '');
@@ -87,10 +92,17 @@ function readTable(lines: Line[]): { area: string | null; columns: string[]; row
     const filled = cells.filter(Boolean).length;
     const tight = prevY - l.y < 12;
     prevY = l.y;
+    const wasFull = full;
+    full = columns.map((_, k) => {
+      const its = l.items.filter((it) => colOf(it.x) === k && it.str.trim());
+      if (!its.length || k + 1 >= cols.length || /[\s-]/.test(cells[k])) return false;
+      const it = its[its.length - 1];
+      return it.x + it.w + it.w / Math.max(1, it.str.trim().length) > cols[k + 1].x0 - 5.7;
+    });
     if (tight && rows.length) {
       // brutt tekst i samme rad
       const r = rows[rows.length - 1];
-      cells.forEach((c, k) => { if (c) r[k] = (r[k] + ' ' + c).trim(); });
+      cells.forEach((c, k) => { if (c) r[k] = (r[k] + (wasFull[k] && /^[a-zæøå]/.test(c) ? '' : ' ') + c).trim(); });
     } else if (filled === 1 && cells[0] && columns.length >= 3) {
       group = cells[0];
     } else {
@@ -98,6 +110,42 @@ function readTable(lines: Line[]): { area: string | null; columns: string[]; row
     }
   }
   return { area, columns, rows, groups };
+}
+
+/**
+ * Tabell med Ja/Nei/Kommentar (Brannøvelse). Krysset plasseres i kolonnen det står under.
+ * @param cols kolonnene fra forrige side, når tabellen fortsetter uten overskrift
+ */
+type YesNoCols = { ja: number; nei: number; comment: number };
+function readYesNo(lines: Line[], cols: YesNoCols | null): { area: string | null; cols: YesNoCols; questions: NorikQuestion[] } | null {
+  const xOf = (l: Line, re: RegExp) => l.items.find((it) => re.test(it.str.trim()))?.x;
+  const hi = lines.findIndex((l) => xOf(l, /^Ja$/i) != null && xOf(l, /^Nei$/i) != null);
+  if (hi >= 0) cols = { ja: xOf(lines[hi], /^Ja$/i)!, nei: xOf(lines[hi], /^Nei$/i)!, comment: xOf(lines[hi], /^Kommentar$/i) ?? xOf(lines[hi], /^Nei$/i)! + 25 };
+  if (!cols) return null;
+  const c = cols;
+  const area = lines.slice(0, hi >= 0 ? hi : 1).find((l) => looksLikeArea(l) && !/\?/.test(l.text))?.text ?? null;
+  const rows: { text: string; ja: string; nei: string; comment: string }[] = [];
+  let prevY = Infinity;
+  for (const l of lines.slice(hi >= 0 ? hi + 1 : 0)) {
+    if (hi < 0 && l.text === area) continue;
+    const part = (from: number, to: number) => joinItems(l.items.filter((it) => it.x >= from - 5 && it.x < to - 5)).trim();
+    const r = { text: part(-Infinity, c.ja), ja: part(c.ja, c.nei), nei: part(c.nei, c.comment), comment: part(c.comment, Infinity) };
+    const last = rows[rows.length - 1];
+    if (last && prevY - l.y < 12) (Object.keys(r) as (keyof typeof r)[]).forEach((k) => { last[k] = `${last[k]} ${r[k]}`.trim(); });
+    else rows.push(r);
+    prevY = l.y;
+  }
+  return {
+    area, cols: c,
+    questions: rows.filter((r) => r.text || r.comment).map((r) => {
+      const both = !!r.ja && !!r.nei;
+      return {
+        text: r.text.replace(/:$/, ''), answer: both ? null : r.ja ? 'ja' : r.nei ? 'nei' : null,
+        comment: [both ? 'Både Ja og Nei er krysset av' : '', r.comment].filter(Boolean).join(' · '),
+        isText: !r.ja && !r.nei && /:$/.test(r.text),
+      };
+    }),
+  };
 }
 
 const isStatusCol = (c: string) => /^status$/i.test(c.trim());
@@ -169,13 +217,31 @@ export function extractAttachments(sections: { type: string; from: number; to: n
   const out: NorikAttachment[] = [];
   const pagesOf = (type: string) => sections.filter((s) => s.type === type).flatMap((s) => Array.from({ length: s.to - s.from + 1 }, (_, i) => s.from + i));
   for (const sec of FIELD_SECTIONS) {
+    let cols: YesNoCols | null = null;
     for (const n of pagesOf(sec)) {
+      const yn: ReturnType<typeof readYesNo> = sec === 'Brannøvelse' ? readYesNo(bodyLines(pageItems[n - 1] ?? []), cols) : null;
+      if (yn) {
+        cols = yn.cols;
+        if (!yn.questions.length) continue;
+        const prev = out[out.length - 1];
+        const cont = prev?.section === sec && !!prev.questions && prev.pages.includes(n - 1) && (yn.area === null || yn.area === prev.area)
+          && !prev.questions.some((x) => x.text === yn.questions[0].text);
+        if (cont) {
+          // Spørsmål delt over sideskift: forrige side slutter uten «?» og neste begynner med liten bokstav
+          const last = prev.questions![prev.questions!.length - 1]; const first = yn.questions[0];
+          if (!last.isText && !/\?$/.test(last.text) && /^[a-zæøå(]/.test(first.text)) {
+            last.text += ` ${first.text}`; last.answer ??= first.answer; last.comment = `${last.comment} ${first.comment}`.trim(); yn.questions.shift();
+          }
+          prev.questions!.push(...yn.questions); prev.pages.push(n);
+        } else out.push({ section: sec, area: yn.area, kind: 'checklist', pages: [n], questions: yn.questions });
+        continue;
+      }
       const { area, fields } = readFields(bodyLines(pageItems[n - 1] ?? []));
       if (!fields.some((f) => !f.heading)) continue;
       const prev = out[out.length - 1];
       const firstLabel = fields.find((f) => !f.heading)!.label;
       // Neste side fortsetter forrige skjema, med mindre feltene begynner på nytt (f.eks. to sentraler)
-      if (prev && prev.section === sec && (area === null || area === prev.area) && prev.pages.includes(n - 1) && !prev.fields!.some((f) => f.label === firstLabel)) { prev.fields!.push(...fields); prev.pages.push(n); }
+      if (prev && prev.section === sec && (area === null || area === prev.area) && prev.pages.includes(n - 1) && prev.fields && !prev.fields.some((f) => f.label === firstLabel)) { prev.fields.push(...fields); prev.pages.push(n); }
       else out.push({ section: sec, area, kind: 'fields', pages: [n], fields });
     }
   }

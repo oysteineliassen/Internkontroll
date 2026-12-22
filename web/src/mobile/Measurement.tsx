@@ -5,14 +5,15 @@ import { IconArrowRight, IconCheck, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { MultiValueEditor } from '../components/MultiValueEditor';
 import { lineKey } from '../lib/history';
-import { defaultLines, lineKindFor, linesText, type MultiValue, readMulti } from '../lib/multiValue';
+import { defaultLines, lineKindFor, linesText, linesTitle, type MultiValue, readMulti } from '../lib/multiValue';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { createDeviationFrom, createStandaloneDeviation, deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
 import { localDb } from '../offline/localdb';
 import { LeaveDialog, useLeaveGuard } from './LeaveGuard';
 import { C, DarkHeader, Screen } from './ui';
-import { useBatteryCapacity, useInstallationHistory, useRows } from './data';
+import { boilerInfo, elementCount } from '../lib/elkjel';
+import { useBatteryCapacity, useInspectionForms, useInstallationHistory, useRows } from './data';
 import { PreviousValue } from '../components/History';
 import { measurementKey } from '../lib/history';
 import { notifyError } from './util';
@@ -29,7 +30,7 @@ export function measurementText(m: Pick<InspectionMeasurement, 'element' | 'type
 function entered(m: InspectionMeasurement | null, mv: MultiValue | null): string {
   if (!m) return '';
   const lines = (mv?.lines ?? []).filter((l) => l.value != null && String(l.value).trim() !== '').map((l) => [l.label, String(l.value)]);
-  return JSON.stringify([[m.element, m.type, m.unit, m.result, m.min_result, m.max_result].map((v) => (v ?? '').trim()), lines, mv?.capacity_ah ?? null, mv?.hours ?? 24]);
+  return JSON.stringify([[m.element, m.type, m.unit, m.result, m.min_result, m.max_result].map((v) => (v ?? '').trim()), lines, mv?.capacity_ah ?? null, mv?.hours ?? 24, !!mv?.connected]);
 }
 
 const TYPES: [string, string][] = [
@@ -53,6 +54,8 @@ export function MeasurementPage() {
   const history = useInstallationHistory(installationId);
   const [mv, setMv] = useState<MultiValue | null>(null);
   const capacity = useBatteryCapacity(inspectionId);
+  const forms = useInspectionForms(inspectionId) ?? [];
+  const elements = elementCount(forms);
   const siblings = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
   const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
   const [result, setResult] = useState<Local<InspectionResult> | null>(null);
@@ -85,7 +88,7 @@ export function MeasurementPage() {
   const multi = kind != null || mv != null;
   const store = async () => {
     const clean = (v: string | null) => (v && v.trim() ? v.trim() : null);
-    const lines = mv ?? (kind ? { lines: defaultLines(kind) } : null);
+    const lines = mv ?? (kind ? { lines: defaultLines(kind, elements) } : null);
     await saveMeasurement({
       ...m, element: clean(m.element), type: clean(m.type), unit: clean(m.unit), min_result: clean(m.min_result), max_result: clean(m.max_result),
       ...(multi && lines ? { result: linesText(lines.lines, clean(m.unit)).slice(0, 200) || null, result_values: lines } : { result: clean(m.result) }),
@@ -151,8 +154,8 @@ export function MeasurementPage() {
         </Group></ScrollArea>
         {multi ? (
           <Box>
-            <Text size="sm" fw={500} mb={4}>{kind === 'current' ? 'Resultat (hvile og alarm)' : 'Resultat per batteri'}</Text>
-            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} capacityFromForm={capacity ?? null} onAddDeviation={addDeviation}
+            <Text size="sm" fw={500} mb={4}>{linesTitle(kind)}</Text>
+            <MultiValueEditor value={mv} kind={kind} unit={m.unit} onChange={setMv} capacityFromForm={capacity ?? null} onAddDeviation={addDeviation} boiler={boilerInfo(forms)} elements={elements}
               previous={(label) => <PreviousValue trend={history?.trends.get(lineKey(measurementKey(m), label))} />} />
           </Box>
         ) : <>

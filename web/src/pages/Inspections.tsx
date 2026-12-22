@@ -212,7 +212,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
       });
       // Vedlegg: kopi fra forrige kontroll på anlegget, ellers standardvedlegg for faget
       let forms = 0;
-      try { forms = await addInitialForms(orgId, k.id, k.installation_id, inst?.discipline ?? ''); }
+      try { forms = await addInitialForms(orgId, k.id, k.installation_id, inst?.discipline ?? '', v.template_id); }
       catch (e) { notifyError(new Error(`Kontrollen er planlagt, men vedleggene kunne ikke legges til: ${e instanceof Error ? e.message : e}`)); }
       notifyOk(`Kontroll ${inspectionNumber(k)} er planlagt${forms ? ` med ${forms} vedlegg` : ''}`);
       qc.invalidateQueries({ queryKey: ['inspections'] });
