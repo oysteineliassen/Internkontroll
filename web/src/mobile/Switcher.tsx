@@ -6,6 +6,7 @@ import { disciplineLabel } from '../lib/labels';
 import type { Inspection, Installation } from '../lib/types';
 import { localDb as db } from '../offline/localdb';
 import { currentUser, type Local } from '../offline/repo';
+import { findBase, goBackSteps, historyIdx, setTrail } from './trail';
 
 /*
  * Bryter mellom to kontroller som er i gang på samme bygg (f.eks. brannalarm og nødlys).
@@ -24,6 +25,9 @@ async function validSpot(id: string): Promise<string | null> {
   const row = await db().t(m[1] === 'vedlegg' ? 'inspection_forms' : 'inspection_results').get(m[2]);
   return row && !row.deleted_at && row.inspection_id === id ? spot : null;
 }
+
+/** Under et bytte vises den gamle sjekklisten et øyeblikk. Den skal ikke huskes som siste sted. */
+let movingTo: string | null = null;
 
 export interface SwitchOption { id: string; label: string }
 
@@ -62,15 +66,25 @@ export function InspectionSwitch({ inspectionId, ready = true }: { inspectionId:
   const nav = useNavigate();
   const loc = useLocation();
   const here = loc.pathname + loc.search;
-  useEffect(() => { if (inspectionId && ready) setSpot(inspectionId, here); }, [inspectionId, here, ready]);
+  useEffect(() => {
+    if (!inspectionId || !ready || (movingTo && movingTo !== inspectionId)) return;
+    movingTo = null;
+    setSpot(inspectionId, here);
+  }, [inspectionId, here, ready]);
   const pair = useLiveQuery(() => (inspectionId ? switchPair(inspectionId) : Promise.resolve([])), [inspectionId]) ?? [];
   if (!inspectionId || pair.length < 2) return null;
   const go = async (id: string) => {
-    if (id === inspectionId) return;
+    if (id === inspectionId || movingTo) return;
+    movingTo = id;
+    setTimeout(() => { if (movingTo === id) movingTo = null; }, 2000);
     const list = `/m/kontroll/${id}`;
     const spot = await validSpot(id).catch(() => null);
-    // Kontrollsiden legges under, så «tilbake» fra punkt/vedlegg går til riktig kontroll
-    nav(list);
+    // Byttet erstatter sidene til den forrige kontrollen, så «tilbake» alltid er like kort:
+    // vedlegg/punkt → sjekklisten → oversikten, uansett hvor mange ganger man har byttet.
+    const base = findBase([inspectionId, id]);
+    if (base != null) await goBackSteps(historyIdx() - base);
+    nav(list, { replace: true });
+    setTrail(historyIdx(), list);
     if (spot && spot !== list) nav(spot);
   };
   return (

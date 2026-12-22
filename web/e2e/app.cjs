@@ -168,6 +168,7 @@ const server = http.createServer((req, res) => {
   const sent = () => { const u = log.upserts.splice(0); const f = log.uploads.splice(0); return { tables: u.join(','), files: f.length }; };
   const failures = [];
   const check = async (name, fn) => {
+    if (process.env.E2E_ONLY && !new RegExp(process.env.E2E_ONLY).test(name)) return;
     errors.length = 0;
     try { await fn(); if (errors.length) throw new Error('JS-feil: ' + errors.join(' | ').slice(0, 300)); console.log('✓', name); }
     catch (e) { console.log('✗', name, e.message.split('\n')[0]); failures.push(name + ': ' + e.message.split('\n')[0]); }
@@ -491,6 +492,26 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => localStorage.setItem('ik.m.sted.k4', '/m/vedlegg/fl'));
     await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).getByText('Brannalarm').click(); await wait(700);
     if (!page.url().endsWith('/m/kontroll/k4')) throw new Error('lagret feil sted ble brukt: ' + page.url());
+  });
+  await check('tilbake_etter_mange_bytter', async () => {
+    // Telefonens tilbakeknapp: vedlegg → sjekkliste → oversikt, også etter mange bytter
+    const at = () => page.url().split('#')[1];
+    const back = async (want) => { await page.goBack(); await wait(500); if (at() !== want) throw new Error(`tilbake: ventet ${want}, fikk ${at()}`); };
+    const tap = async (label, to) => { await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).getByText(label).click(); await wait(600); if (at() !== to) throw new Error(`${label}: havnet på ${at()}`); };
+    // Åpnes ved å trykke i listen, slik at historikken blir som på telefonen
+    const open = async () => { await page.getByRole('button', { name: 'Søk' }).click(); await page.getByPlaceholder('Søk').fill('Brannalarm senter'); await wait(300); await page.getByText('Brannalarm', { exact: true }).first().click(); await wait(700); if (at().split('?')[0] !== '/m/kontroll/k4') throw new Error('åpnet feil kontroll: ' + at()); };
+    await go('/m'); await wait(500);
+    await open(); await page.getByRole('tab', { name: /Vedlegg/ }).click(); await wait(400); await page.getByText('Liste k4').click(); await wait(600);
+    if (at() !== '/m/vedlegg/fb') throw new Error('åpnet ikke vedlegget: ' + at());
+    await page.evaluate(() => localStorage.setItem('ik.m.sted.k2', '/m/vedlegg/fl'));
+    for (let n = 0; n < 4; n++) { await tap('Nødlys', '/m/vedlegg/fl'); await tap('Brannalarm', '/m/vedlegg/fb'); }
+    await tap('Nødlys', '/m/vedlegg/fl');
+    await back('/m/kontroll/k2'); await back('/m');
+    // Pilen i appen: samme vei, og oversikten legges ikke på nytt oppå
+    await open(); await tap('Nødlys', '/m/kontroll/k2');
+    const len = await page.evaluate(() => history.state?.idx);
+    await page.getByRole('button', { name: 'Tilbake' }).click(); await wait(500);
+    if (at() !== '/m' || await page.evaluate(() => history.state?.idx) >= len) throw new Error('pilen gikk ikke tilbake til oversikten: ' + at());
   });
 
   await browser.close(); server.close();

@@ -21,6 +21,7 @@ import { useBuildingTenants, useTenantsEnabled } from './Tenants';
 import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
 import { InspectionSwitch } from './Switcher';
+import { homeSteps } from './trail';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
 import { notifyError, notifyOk } from './util';
 import { measurementText } from './Measurement';
@@ -60,7 +61,9 @@ export function InspectionPage() {
     else if (v === 'sjekkliste') { if (pushed) nav(-1); else nav(location.pathname, { replace: true }); }
     else nav(`?tab=${v}`, { replace: true, state: location.state });
   };
-  const goBack = () => (tab !== 'sjekkliste' ? setTab('sjekkliste') : nav('/m'));
+  const goBack = () => (tab !== 'sjekkliste' ? setTab('sjekkliste') : goHome());
+  // Går tilbake til oversikten som ligger under, i stedet for å legge en ny oppå (ellers vokser veien tilbake)
+  const goHome = () => { const n = homeSteps(); if (n) nav(-n); else nav('/m'); };
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);

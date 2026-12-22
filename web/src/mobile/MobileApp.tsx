@@ -21,6 +21,7 @@ import { FormPage } from './Form';
 import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './Customers';
 import { SyncPage } from './Sync';
 import { notifyOk } from './util';
+import { useTrail } from './trail';
 import { UpdateBanner } from './Update';
 import { SyncConfirm } from './useSync';
 
@@ -30,6 +31,7 @@ import { SyncConfirm } from './useSync';
  */
 export function MobileApp() {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
+  useTrail();
 
   useEffect(() => {
     // getSession leser lokalt lagret sesjon; utløpt token fornyes først når det er nett.

@@ -20,6 +20,7 @@ import { InspectionSwitch } from './Switcher';
 import { ActionMenu, C, DarkHeader, Empty, PhotoStrip, Row, Screen, useFilePicker, useMarkNew } from './ui';
 import { AnswerButtons, QuickDeviationSheet } from './QuickAnswer';
 import { IconDots } from '@tabler/icons-react';
+import { below } from './trail';
 import { notifyError, notifyOk } from './util';
 
 /** Ett sjekkpunkt (som i Norik): «12 / 19» med piler, svar, kommentar, bilder, tiltak og målinger. */
@@ -66,7 +67,7 @@ export function CheckpointPage() {
   const left = siblings.length - answered;
   // Neste ubesvarte: først etter dette punktet, ellers fra starten
   const nextOpen = siblings.slice(index + 1).find((s) => s.result == null) ?? siblings.slice(0, index).find((s) => s.result == null);
-  const toList = () => nav(`/m/kontroll/${r.inspection_id}`, { replace: true });
+  const toList = () => { const list = `/m/kontroll/${r.inspection_id}`; if (below() === list) nav(-1); else nav(list, { replace: true }); };
   /** Etter et svar: videre til neste punkt, eller tilbake til listen etter siste. */
   const advance = () => {
     if (next) go(next);
