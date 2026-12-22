@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, sortByUsage, usageScore, valuesFromLuminaire, luminaireSuggestions } from '../luminaires';
+import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, closestLuminaire, sortByUsage, usageScore, valuesFromLuminaire, luminaireSuggestions } from '../luminaires';
 import type { Luminaire } from '../types';
 
 const lum = (o: Partial<Luminaire>): Luminaire => ({
@@ -56,5 +56,15 @@ describe('armaturforslag', () => {
     expect(luminaireSuggestions(f2, reg, [], now)).toMatchObject([{ armatur: 'Beghelli Formula 65', batteri: 'NiMH 3,6 V', inspections: 3 }]);
     expect(luminaireSuggestions(f2, reg, ['Beghelli Formula 65'], now)).toEqual([]);
     expect(luminaireSuggestions([...f, form('k4', 'Beghelli Formula 65', '2025-10-01T00:00:00Z')], reg, [], now)).toEqual([]);
+  });
+  it('samme armatur med færre detaljer eller koblet navn foreslås ikke', () => {
+    const uni = lum({ id: 'u', produsent: 'Eltek', merke: 'Honeywell', modell: 'UniLED', variant: 'Enkeltsidig', artnr: '290057' });
+    const kombi = lum({ id: 'k', produsent: 'Eltek', modell: 'UniLED Kombi 10Y', variant: 'Standard', artnr: '138057.10' });
+    const three = (n: string) => ['a', 'b', 'c'].map((k) => form(k, n));
+    for (const n of ['Eltek UniLED', 'eltek uniled enkeltsidig', 'Eltek UniLED 290057', 'Eltek UniLED Enkeltsidig (290057)']) expect(luminaireSuggestions(three(n), [uni], [], now)).toEqual([]);
+    expect(luminaireSuggestions(three('Eltek UniLED 10y'), [uni, kombi], [], now)).toHaveLength(1);
+    expect(luminaireSuggestions(three('Eltek UniLED 10y'), [uni, { ...kombi, data: { aliaser: ['Eltek UniLED 10y'] } }], [], now)).toEqual([]);
+    expect(closestLuminaire('Eltek UniLED 10y', [uni, kombi])?.id).toBe('k');
+    expect(closestLuminaire('Eltek Noe annet', [uni, kombi])).toBeNull();
   });
 });

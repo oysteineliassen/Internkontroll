@@ -1,14 +1,14 @@
 import { CardTable } from '../components/CardTable';
 import {
-  ActionIcon, Alert, Badge, Button, Card, Code, Group, Modal, MultiSelect, NumberInput, Stack, Switch, Table, Text, TextInput, Textarea, Tooltip,
+  ActionIcon, Alert, Badge, Button, Card, Code, Group, Modal, MultiSelect, NumberInput, Select, Stack, Switch, Table, TagsInput, Text, TextInput, Textarea, Tooltip,
 } from '@mantine/core';
-import { IconBulb, IconEdit, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
+import { IconBulb, IconEdit, IconLink, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
-import { batteryLabel, luminaireSuggestions, showArtnr, type LuminaireSuggestion } from '../lib/luminaires';
+import { batteryLabel, closestLuminaire, luminaireAliases, luminaireLabel, luminaireSuggestions, showArtnr, type LuminaireSuggestion } from '../lib/luminaires';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Luminaire, Organization } from '../lib/types';
@@ -117,7 +117,21 @@ function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: Lu
   });
   const dismissed = org.data?.luminaire_dismissed ?? [];
   const list = useMemo(() => luminaireSuggestions(forms.data ?? [], registry, dismissed), [forms.data, registry, dismissed]);
+  const [link, setLink] = useState<{ sg: LuminaireSuggestion; to: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!list.length) return null;
+  /** Navnet lagres på armaturen, så samme skrivemåte ikke foreslås igjen. */
+  async function connect() {
+    const l = registry.find((x) => x.id === link?.to);
+    if (!l || !link) return;
+    setBusy(true);
+    try {
+      await updateRow('luminaires', l.id, { data: { ...l.data, aliaser: [...new Set([...luminaireAliases(l), link.sg.armatur])] } });
+      notifyOk(`«${link.sg.armatur}» er koblet til ${luminaireLabel(l)}`);
+      setLink(null);
+      qc.invalidateQueries({ queryKey: ['luminaires'] });
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  }
   async function dismiss(sg: LuminaireSuggestion) {
     try { await updateRow('organizations', orgId, { luminaire_dismissed: [...dismissed, sg.armatur] }); qc.invalidateQueries({ queryKey: ['organization'] }); }
     catch (e) { notifyError(e); }
@@ -135,11 +149,25 @@ function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: Lu
             </div>
             <Group gap="xs" wrap="nowrap">
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => onAdd(sg)}>Legg til</Button>
+              <Button size="xs" variant="default" leftSection={<IconLink size={14} />} onClick={() => setLink({ sg, to: closestLuminaire(sg.armatur, registry)?.id ?? null })}>Koble til</Button>
               <Button size="xs" variant="default" leftSection={<IconX size={14} />} onClick={() => dismiss(sg)}>Avvis</Button>
             </Group>
           </Group>
         ))}
       </Stack>
+      <Modal opened={link != null} onClose={() => setLink(null)} title="Koble til armatur i registeret" centered>
+        <Stack gap="sm">
+          <Text size="sm">«{link?.sg.armatur}» er samme armatur som:</Text>
+          <Select aria-label="Armatur" placeholder="Velg armatur" searchable nothingFoundMessage="Ingen treff" value={link?.to ?? null}
+            onChange={(to) => setLink((x) => (x ? { ...x, to } : x))}
+            data={registry.map((l) => ({ value: l.id, label: luminaireLabel(l) }))} />
+          <Text size="xs" c="dimmed">Skrivemåten blir ikke foreslått igjen. Nødlyslister og rapporter endres ikke.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setLink(null)}>Avbryt</Button>
+            <Button disabled={!link?.to} loading={busy} onClick={() => void connect()}>Koble til</Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Card>
   );
 }
@@ -151,7 +179,7 @@ function EditModal({ draft, readOnly, onClose, onSave }: { draft: Draft; readOnl
   const bat = (k: keyof Luminaire['batteri'], v: string | number | undefined) =>
     setD((x) => ({ ...x, batteri: { ...x.batteri, [k]: v === '' || v == null ? undefined : v } }));
   const merknad = typeof d.data.merknad === 'string' ? d.data.merknad : '';
-  const extra = Object.fromEntries(Object.entries(d.data).filter(([k]) => k !== 'merknad'));
+  const extra = Object.fromEntries(Object.entries(d.data).filter(([k]) => k !== 'merknad' && k !== 'aliaser'));
   return (
     <Modal opened onClose={onClose} size="lg" title={d.id ? `${d.produsent} ${d.modell}` : 'Ny armatur'}>
       <Stack gap="sm">
@@ -173,6 +201,8 @@ function EditModal({ draft, readOnly, onClose, onSave }: { draft: Draft; readOnl
           <NumberInput label="Kapasitet (mAh)" disabled={readOnly} value={d.batteri.kapasitet_mah ?? ''} onChange={(v) => bat('kapasitet_mah', v === '' ? undefined : Number(v))} />
           <TextInput label="Art.nr batteri" disabled={readOnly} value={d.batteri.artnr ?? ''} onChange={(e) => bat('artnr', e.currentTarget.value)} />
         </Group>
+        <TagsInput label="Skrives også som" description="Andre navn teknikerne bruker. Foreslås ikke som ny armatur." disabled={readOnly} value={luminaireAliases(d)}
+          onChange={(v) => setD((x) => ({ ...x, data: { ...x.data, aliaser: v.length ? v : undefined } }))} />
         <Textarea label="Merknad" autosize minRows={2} disabled={readOnly} value={merknad}
           onChange={(e) => { const v = e.currentTarget.value; setD((x) => ({ ...x, data: { ...x.data, merknad: v || undefined } })); }} />
         {Object.keys(extra).length > 0 && (

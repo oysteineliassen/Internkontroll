@@ -116,6 +116,34 @@ export function copyRowValues(row: FormRow, taken: Iterable<string | undefined> 
 export interface LuminaireSuggestion { key: string; armatur: string; batteri: string; lystype: string; inspections: number; last: string }
 export const normLuminaire = (s: string) => s.toLowerCase().replace(/[\s\-_.,/()]+/g, ' ').trim();
 
+/** Andre skrivemåter admin har koblet til armaturen («Koble til» på forslaget). */
+export const luminaireAliases = (l: Pick<Luminaire, 'data'>): string[] =>
+  (Array.isArray(l.data?.aliaser) ? (l.data.aliaser as unknown[]).filter((a): a is string => typeof a === 'string') : []);
+
+/** Alle skrivemåter som regnes som denne armaturen: med og uten variant og artikkelnummer, og koblede navn. */
+export function luminaireNames(l: Luminaire): string[] {
+  const art = showArtnr(l);
+  const makers = [l.produsent, l.merke].filter(Boolean) as string[];
+  const base = makers.flatMap((p) => [`${p} ${l.modell}`, `${p} ${l.modell} ${l.variant ?? ''}`]);
+  return [...new Set([luminaireLabel(l), ...base, ...(art ? base.map((b) => `${b} ${art}`) : []), ...luminaireAliases(l)].map(normLuminaire))];
+}
+
+/** Armaturen i registeret som ligner mest på navnet (flest felles ord), eller null. */
+export function closestLuminaire(name: string, registry: Luminaire[]): Luminaire | null {
+  const words = new Set(normLuminaire(name).split(' '));
+  let best: Luminaire | null = null; let top = 0;
+  for (const l of registry) {
+    // Artikkelnummeret teller bare når det står i navnet
+    const art = normLuminaire(showArtnr(l)).split(' ').filter((w) => words.has(w));
+    const own = [...normLuminaire([l.produsent, l.modell, realVariant(l.variant)].join(' ')).split(' '), ...art];
+    const same = own.filter((w) => words.has(w)).length;
+    // Bare produsenten til felles er ikke nok
+    const score = same < 2 ? 0 : same / Math.max(own.length, words.size);
+    if (score > top) { top = score; best = l; }
+  }
+  return best;
+}
+
 /**
  * Armaturer skrevet inn for hånd (finnes ikke i registeret) som er brukt på minst `min` ulike kontroller
  * de siste 12 månedene. Vises for admin som forslag til nye armaturer. Avviste forslag tas ikke med.
@@ -124,7 +152,7 @@ export function luminaireSuggestions(
   forms: { inspection_id: string; definition: { columns?: FormField[] } | null; data: { rows?: { values?: Record<string, string> }[] } | null; updated_at: string; deleted_at?: string | null }[],
   registry: Luminaire[], dismissed: string[], now = Date.now(), min = 3,
 ): LuminaireSuggestion[] {
-  const known = new Set(registry.filter((l) => !l.deleted_at).map((l) => normLuminaire(luminaireLabel(l))));
+  const known = new Set(registry.filter((l) => !l.deleted_at).flatMap(luminaireNames));
   const skip = new Set(dismissed.map(normLuminaire));
   const since = now - 365 * 864e5;
   const by = new Map<string, { names: Map<string, number>; batteri: Map<string, number>; lystype: Map<string, number>; insp: Set<string>; last: string }>();

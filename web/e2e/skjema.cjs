@@ -251,7 +251,7 @@ const server = http.createServer((req, res) => {
   const dlg = () => page.locator('[role="dialog"]').last();
   const btn = (n) => () => page.getByRole('button', { name: n }).first().click();
   const notes = async () => (await page.locator('.mantine-Notification-root').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ');
-  const SAVE = /^(Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
+  const SAVE = /^(Koble til|Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
   async function fillRequired() {
     // Felt som venter på data er sperret; vent til de er klare
     await dlg().getByPlaceholder(/^Henter/).first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
@@ -381,6 +381,17 @@ const server = http.createServer((req, res) => {
   await flow('ny_vedleggsmal', '/maler', async () => { await page.getByRole('tab', { name: 'Vedlegg' }).click(); await page.waitForTimeout(400); await btn('Ny vedleggsmal')(); }, /POST form_templates/);
   await flow('nytt_bankpunkt', '/bank', btn('Nytt punkt'), /POST checkpoint_bank/);
   await flow('ny_armatur', '/armaturer', btn('Ny armatur'), /POST luminaires/);
+  // Forslag til ny armatur kobles til en som finnes (tre kontroller med samme håndskrevne navn)
+  const lumForms = (u) => u.pathname.endsWith('/inspection_forms') && (u.searchParams.get('select') || '').startsWith('inspection_id');
+  await page.route(lumForms, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(['k1', 'k2', 'k3'].map((k) => ({
+    inspection_id: k, updated_at: new Date().toISOString(), deleted_at: null, definition: { columns: [{ key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }] },
+    data: { rows: [{ id: 'r', values: { armatur: 'Eaton Mini LED', batteri: '4,8V/1,2Ah NiMH' } }, { id: 's', values: { armatur: 'Eaton Mini' } }] } }))) }));
+  await flow('koble_armatur', '/armaturer', async () => {
+    await page.getByText('Eaton Mini LED').waitFor();
+    if (await page.getByText(/^3 kontroller/).count() !== 1) throw new Error('«Eaton Mini» finnes i registeret og skal ikke foreslås');
+    await btn('Koble til')(); await page.waitForTimeout(500); await shot('koble_armatur_dialog');
+  }, /PATCH luminaires .*"aliaser":\["Eaton Mini LED"\]/, { note: /koblet til Eaton Mini/ });
+  await page.unroute(lumForms);
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);
   await flow('deaktiver_bruker', '/brukere', async () => { await page.getByRole('button', { name: 'Rediger' }).nth(1).click(); await page.waitForTimeout(500); await dlg().getByLabel(/Aktiv/).first().uncheck({ force: true }); }, /PATCH profiles .*"active":false/, { note: /Lagret/ });
 
