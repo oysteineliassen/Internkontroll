@@ -18,6 +18,11 @@ describe('armaturregister', () => {
     expect(valuesFromLuminaire(lum({}), cols, { nr: '3' })).toMatchObject({ nr: '3', lystype: 'Ledelys', armatur_id: 'x' });
     expect(valuesFromLuminaire(lum({ lystype: ['Ledelys', 'Markeringslys'] }), cols, {}).lystype).toBeUndefined();
   });
+  it('batterikjemien er alltid med', () => {
+    expect(batteryLabel(lum({ batteri: { type: 'LiFePO4', tekst: '3,2 V / 2 Ah (8 t nøddrift: 2 stk)' } }))).toBe('LiFePO4 3,2 V / 2 Ah (8 t nøddrift: 2 stk)');
+    expect(batteryLabel(lum({ batteri: { type: 'NiMH', tekst: '4,8V NiMH' } }))).toBe('4,8V NiMH');
+    expect(batteryLabel(lum({ batteri: { type: 'Bly', spenning_v: 12, kapasitet_mah: 7000, antall: 2 } }))).toBe('Bly 2 × 12 V 7000 mAh');
+  });
   it('nylig bruk veier tyngst', () => {
     const now = Date.UTC(2026, 11, 1);
     const day = 86_400_000;

@@ -1077,3 +1077,21 @@ select pg_temp.assert((select original_path from public.attachments where id = '
 select set_config('request.headers', '', false);
 select pg_temp.login(null);
 reset role;
+
+-- 49: batterikjemi på armaturene og i nødlyslister som ikke er fullført
+select pg_temp.assert((select count(*) from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null
+  and batteri ? 'tekst' and coalesce(batteri->>'type', '') = '') = 0
+  and (select batteri->>'artnr' from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and artnr = '138087.10') = '290BAT.3', '49: armaturregisteret er rettet');
+insert into public.inspections (id, org_id, installation_id, template_id, title, status, started_at)
+select 'aaaaaaaa-0000-4000-8000-0000000049a1', org_id, installation_id, template_id, 'Nødlys', 'utkast', now()
+  from public.inspections where id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, data, client_updated_at) values
+  ('aaaaaaaa-0000-4000-8000-0000000049f1', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000049a1', 'Nødlysliste', 'table',
+   '{"rows":[{"id":"a","status":"ok","values":{"nr":"1","armatur":"Eltek UniLED Kombi 10Y (138057.10)","batteri":"1 t og 3 t: 3,2 V / 2 Ah, 8 t: 2 × 3,2 V / 2 Ah"}},{"id":"b","status":null,"values":{"nr":"2","armatur":"Eltek UniLED Kombi 10Y (138057.10)","batteri":"Byttet 2026"}},{"id":"c","status":null,"values":{"nr":"3"}}]}', '2026-12-01');
+select public.fix_luminaire_batteries('aaaaaaaa-0000-4000-8000-000000000000');
+select public.fix_luminaire_batteries('aaaaaaaa-0000-4000-8000-000000000000');
+select pg_temp.assert((select data->'rows'->0->'values'->>'batteri' = 'LiFePO4 3,2 V / 2 Ah (8 t nøddrift: 2 stk)' and data->'rows'->0->>'status' = 'ok'
+   and data->'rows'->1->'values'->>'batteri' = 'Byttet 2026' and data->'rows'->2 = '{"id":"c","status":null,"values":{"nr":"3"}}'::jsonb and jsonb_array_length(data->'rows') = 3
+  from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000049f1'), '49: bare gammel batteritekst byttes, kryss og egne tekster beholdes');
+select pg_temp.assert((select client_updated_at = '2026-12-01'::timestamptz from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000049f1'), '49: usynkede kryss på telefonen vinner fortsatt');
+

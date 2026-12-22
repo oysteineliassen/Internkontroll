@@ -27,12 +27,12 @@ export function luminaireLabel(l: Luminaire): string {
   return [l.produsent, l.modell, realVariant(l.variant)].filter(Boolean).join(' ') + (art ? ` (${art})` : '');
 }
 
-/** «LiFePO4 6,4 V 2200 mAh (BA-6-2000-1)» */
+/** «LiFePO4 6,4 V 2200 mAh (BA-6-2000-1)». Kjemien er alltid med, også når batteriet er beskrevet med fritekst. */
 export function batteryLabel(l: Luminaire): string {
   const b = l.batteri ?? {};
-  if (b.tekst) return b.tekst;
+  if (b.tekst) return [b.type && !b.tekst.toLowerCase().includes(b.type.toLowerCase()) ? b.type : '', b.tekst].filter(Boolean).join(' ');
   const num = (n: number) => String(n).replace('.', ',');
-  const main = [b.type, b.spenning_v != null ? `${num(b.spenning_v)} V` : '', b.kapasitet_mah != null ? `${b.kapasitet_mah} mAh` : ''].filter(Boolean).join(' ');
+  const main = [b.type, (b.antall ?? 1) > 1 ? `${b.antall} ×` : '', b.spenning_v != null ? `${num(b.spenning_v)} V` : '', b.kapasitet_mah != null ? `${b.kapasitet_mah} mAh` : ''].filter(Boolean).join(' ');
   return main + (b.artnr ? ` (${b.artnr})` : '');
 }
 

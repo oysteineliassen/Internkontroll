@@ -1047,7 +1047,7 @@
       ],
       "batteri": {
         "type": "LiFePO4",
-        "tekst": "1 t og 3 t: 3,2 V / 2 Ah, 8 t: 2 × 3,2 V / 2 Ah",
+        "tekst": "3,2 V / 2 Ah (8 t nøddrift: 2 stk)",
         "artnr": "290BAT.1"
       },
       "noddrift_t": "1 / 3 / 8 (velges med bryter)",
@@ -1090,7 +1090,7 @@
       ],
       "batteri": {
         "type": "LiFePO4",
-        "tekst": "1 t & 3 t: 3,2 V / 2 Ah, 3 t & 8 t: 2 × 3,2 V / 2 Ah (som skrevet i databladet)",
+        "tekst": "3,2 V / 2 Ah (3 t nøddrift: 1 eller 2 stk, 8 t: 2 stk)",
         "artnr": "290BAT.1"
       },
       "noddrift_t": "1 / 3 / 8 (velges med bryter)",
@@ -1132,7 +1132,7 @@
         "Antipanikk"
       ],
       "batteri": {
-        "type": "Litium-titanat (LTO, Li4Ti5O12)",
+        "type": "Litium-titanat (LTO)",
         "tekst": "4,8 V / 2 Ah",
         "artnr": "290BAT.4 (8 t: 290BAT.12 med adapter)"
       },
@@ -1174,7 +1174,9 @@
       ],
       "batteri": {
         "type": "LiFePO4",
-        "tekst": "6,4 V / 0,6 Ah"
+        "spenning_v": 6.4,
+        "kapasitet_mah": 600,
+        "artnr": "290BAT.3"
       },
       "noddrift_t": "1 / 3 / 8 (velges med bryter)",
       "ladetid_t": 8,

@@ -22,7 +22,7 @@ export type BankStatus = 'forslag' | 'kandidat' | 'verifiseres' | 'godkjent' | '
 export interface Luminaire extends Common {
   produsent: string; merke: string | null; modell: string; variant: string | null; artnr: string | null; beskrivelse: string | null;
   lystype: string[];
-  batteri: { type?: string; spenning_v?: number; kapasitet_mah?: number; artnr?: string; tekst?: string };
+  batteri: { type?: string; spenning_v?: number; kapasitet_mah?: number; artnr?: string; antall?: number; tekst?: string };
   data: Record<string, unknown>;
   active: boolean;
 }
