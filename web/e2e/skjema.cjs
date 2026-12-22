@@ -117,6 +117,7 @@ function data(table, params) {
     case 'checklist_items': return params.get('select') === 'template_id' ? items.map((i) => ({ template_id: i.template_id })) : items;
     case 'inspections': {
       if (params.get('title')) return []; // import: ingen duplikat
+      if (eq('id') === 'k2') return [{ ...insp2, installations: place }]; // planlagt kontroll
       if (params.get('select')?.startsWith('id,')) {
         const out = [];
         const months = [[0,6,0],[1,4,0],[2,8,1],[3,5,0],[4,3,0],[5,9,0],[7,6,0],[8,4,1],[9,10,2],[10,7,3]];
