@@ -128,7 +128,7 @@ function data(table, params) {
         }
         return out;
       }
-      return [{ ...insp, installations: place }, { ...insp, id: 'k0', number: 2500, completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z', installations: place }, { ...insp2, installations: place }, { ...insp2, id: 'k3', number: 2613, title: 'Årlig kontroll nødlys', installation_id: 'i2', status: 'utkast', started_at: '2026-11-28T08:00:00Z', installations: place2 }];
+      return [{ ...insp, installations: place }, { ...insp, id: 'k0', number: 2500, status: 'fullfort', completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z', installations: place }, { ...insp2, installations: place }, { ...insp2, id: 'k3', number: 2613, title: 'Årlig kontroll nødlys', installation_id: 'i2', status: 'utkast', started_at: '2026-11-28T08:00:00Z', installations: place2 }];
     }
     case 'inspection_results': return results.map((r) => r.id === 'r2' ? r : r).concat([
       c({ id: 'rb', inspection_id: 'k1', sort_order: 90, section: 'Målinger', item_text: 'Batterispenning', measurement_type: 'number', measurement_unit: 'V', limit_min: null, limit_max: null, result: 'ok', measured_value: 13.82, measured_values: { lines: [{ label: 'Batteri 1', value: 13.82 }, { label: 'Batteri 2', value: 13.84 }] }, measured_text: null, comment: null }),
@@ -331,21 +331,28 @@ const server = http.createServer((req, res) => {
   }, /PATCH inspections .*"status":"utkast"/);
   await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
-  // Rette prosjektnummeret: tilbud om å sette det på kontroller som ikke er fullført og mangler nummer
+  // Rette prosjektnummeret: spør om hvilke kontroller som skal få det. Fullførte er ikke valgt på forhånd
   await flow('rett_prosjekt_kontroller', '/bygg/b1', async () => {
     await btn('Rett nummeret')();
     await dlg().getByLabel('Prosjektnummer').fill('P-150');
     await dlg().getByRole('button', { name: 'Lagre' }).click();
-    await page.getByText('Oppdatere kontrollene på bygget?').waitFor({ timeout: 8000 });
-    await page.getByRole('button', { name: 'Sett P-150' }).click();
-  }, /PATCH inspections .*"project_number":"P-150"/, { note: /Prosjektnummeret er satt på/ });
+    await page.getByText('Sette P-150 på kontrollene også?').waitFor({ timeout: 8000 }); await page.waitForTimeout(400);
+    if (await dlg().getByLabel(/^Fullført uten prosjektnummer/).isChecked()) throw new Error('fullførte skal ikke være valgt på forhånd');
+    if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/prosjekt_kontroller.png' });
+    await dlg().getByLabel(/^Ikke fullført/).uncheck();
+    if (!(await dlg().getByRole('button', { name: 'Ingen valgt' }).isDisabled())) throw new Error('kan lagre uten valg');
+    await dlg().getByLabel(/^Fullført uten prosjektnummer/).check();
+    const patched = page.waitForRequest((x) => x.method() === 'PATCH' && x.url().includes('/rest/v1/inspections'));
+    await dlg().getByRole('button', { name: 'Sett på 1 kontroll' }).click();
+    if (!(await patched).url().includes('k0')) throw new Error('feil kontroll ble endret: ' + (await patched).url());
+  }, /PATCH inspections .*"project_number":"P-150"/, { note: /Prosjektnummeret er satt på 1 kontroll/ });
   await flow('nytt_prosjekt', '/bygg/b1', async () => {
     await btn('Nytt prosjekt')();
     await dlg().getByLabel('Prosjektnummer').fill('P-200');
     await dlg().getByRole('button', { name: 'Start nytt prosjekt' }).click();
     // Spørsmålet om kontroller uten nummer: svar nei her
-    await page.getByText('Oppdatere kontrollene på bygget?').waitFor({ timeout: 8000 });
-    await page.getByRole('button', { name: 'Nei' }).click();
+    await page.getByText('Sette P-200 på kontrollene også?').waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Nei takk' }).click();
   }, /PATCH buildings .*"project_number":"P-200","project_history":\[\{"number":"P-1[05]0"/);
   await flow('ny_leietaker', '/bygg/b1', btn('Ny leietaker'), /POST tenants .*"building_id":"b1"/);
   await flow('nytt_navn_leietaker', '/bygg/b1', async () => { await page.getByRole('button', { name: 'Rediger Kiwi Storgata' }).click(); await page.waitForTimeout(400); await dlg().getByLabel('Navn').fill('Rema Storgata'); },

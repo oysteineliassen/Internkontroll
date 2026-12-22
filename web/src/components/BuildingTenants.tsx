@@ -1,15 +1,14 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, Radio, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Checkbox, Group, Modal, Radio, Stack, Table, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconEdit, IconPlus, IconHistory } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { modals } from '@mantine/modals';
 import { useState } from 'react';
 import { useMe } from '../lib/auth';
 import { insertRow, updateRow } from '../lib/db';
-import { fmtDate } from '../lib/labels';
+import { controlNumber, disciplineLabel, fmtDate } from '../lib/labels';
 import { profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import { prevNames, renamePatch } from '../lib/tenants';
-import type { Building, ProjectHistoryEntry, Tenant } from '../lib/types';
+import type { Building, Inspection, ProjectHistoryEntry, Tenant } from '../lib/types';
 import { CardTable } from './CardTable';
 import { notifyError, notifyOk } from './Ui';
 
@@ -35,6 +34,7 @@ export function BuildingProject({ b }: { b: Building }) {
   const [mode, setMode] = useState<'rett' | 'nytt' | null>(null);
   const [nr, setNr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [offer, setOffer] = useState<{ v: string; rows: OfferRow[] } | null>(null);
   const history: ProjectHistoryEntry[] = Array.isArray(b.project_history) ? b.project_history : [];
   const cur = b.project_number?.trim() || null;
 
@@ -52,37 +52,26 @@ export function BuildingProject({ b }: { b: Building }) {
       qc.invalidateQueries({ queryKey: ['buildings'] });
       notifyOk(mode === 'nytt' ? 'Nytt prosjekt er startet' : 'Prosjektnummeret er lagret');
       setMode(null);
-      if (v) void offerOngoing(v, mode === 'rett' ? cur : null);
+      if (v) void offerInspections(v, mode === 'rett' ? cur : null);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
 
   /**
-   * Kontroller på bygget som ikke er fullført og mangler prosjektnummer (eller har det gamle nummeret når det rettes):
-   * spør om de skal få det nye. Fullførte kontroller endres aldri.
+   * Kontroller på bygget som kan få nummeret: ikke fullførte som mangler nummer (eller har det gamle når det rettes),
+   * og fullførte som mangler nummer. Fullførte med nummer (også gammelt saksnr.) endres aldri. Brukeren velger selv.
    */
-  async function offerOngoing(v: string, old: string | null) {
+  async function offerInspections(v: string, old: string | null) {
     try {
       const insts = await q<{ id: string }[]>(supabase.from('installations').select('id').eq('building_id', b.id).is('deleted_at', null));
       if (!insts.length) return;
-      const ks = await q<{ id: string; status: string; project_number: string | null }[]>(supabase.from('inspections').select('project_number, status, id')
-        .in('installation_id', insts.map((i) => i.id)).neq('status', 'fullfort').is('deleted_at', null));
-      const hit = ks.filter((k) => k.status !== 'fullfort').filter((k) => !k.project_number?.trim() || (old && k.project_number.trim() === old && old !== v));
-      if (!hit.length) return;
-      const n = hit.length;
-      const missing = hit.filter((k) => !k.project_number?.trim()).length;
-      modals.openConfirmModal({
-        title: 'Oppdatere kontrollene på bygget?',
-        children: <Text size="sm">{n === 1 ? '1 kontroll' : `${n} kontroller`} på bygget er ikke fullført og {missing === n ? 'mangler' : 'har gammelt eller manglende'} prosjektnummer. Sette <b>{v}</b> på {n === 1 ? 'den' : 'dem'} også? Fullførte kontroller endres ikke.</Text>,
-        labels: { confirm: `Sett ${v}`, cancel: 'Nei' },
-        onConfirm: async () => {
-          try {
-            for (const k of hit) await updateRow('inspections', k.id, { project_number: v });
-            qc.invalidateQueries({ queryKey: ['inspections'] });
-            qc.invalidateQueries({ queryKey: ['inspection'] });
-            notifyOk(`Prosjektnummeret er satt på ${n === 1 ? '1 kontroll' : `${n} kontroller`}`);
-          } catch (e) { notifyError(e); }
-        },
-      });
+      const ks = await q<OfferRow[]>(supabase.from('inspections').select('*, installations(discipline)')
+        .in('installation_id', insts.map((i) => i.id)).is('deleted_at', null));
+      const rows = ks.filter((k) => {
+        const nr = k.project_number?.trim();
+        if (k.status === 'fullfort') return !nr && !k.case_number?.trim();
+        return !nr || (!!old && nr === old && old !== v);
+      }).sort((x, y) => when(y).localeCompare(when(x)));
+      if (rows.length) setOffer({ v, rows });
     } catch (e) { notifyError(e); }
   }
 
@@ -108,8 +97,8 @@ export function BuildingProject({ b }: { b: Building }) {
       <Modal opened={!!mode} onClose={() => setMode(null)} title={mode === 'nytt' ? 'Nytt prosjekt' : 'Prosjektnummer'}>
         <Stack gap="sm">
           {mode === 'nytt'
-            ? <Text size="sm">Prosjekt {cur} avsluttes og legges i historikken. Kontroller som allerede er laget beholder {cur}.</Text>
-            : <Text size="sm">Retter nummeret på bygget. Kontroller som allerede er laget endres ikke.</Text>}
+            ? <Text size="sm">Prosjekt {cur} avsluttes og legges i historikken. Kontroller som har {cur}, beholder det.</Text>
+            : <Text size="sm">Gjelder bygget og nye kontroller. Er det kontroller som kan få nummeret, blir du spurt etterpå.</Text>}
           <TextInput label="Prosjektnummer" data-autofocus value={nr} onChange={(e) => setNr(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (nr.trim() || mode === 'rett')) void save(); }} />
           <Group justify="flex-end">
@@ -118,7 +107,68 @@ export function BuildingProject({ b }: { b: Building }) {
           </Group>
         </Stack>
       </Modal>
+      {offer && <ProjectOffer v={offer.v} rows={offer.rows} onClose={() => setOffer(null)} />}
     </Card>
+  );
+}
+
+type OfferRow = Pick<Inspection, 'id' | 'status' | 'title' | 'project_number' | 'case_number' | 'started_at' | 'completed_at' | 'planned_date' | 'planned_year' | 'planned_month' | 'number' | 'created_at'>
+  & { installations: { discipline: string } | null };
+const when = (k: OfferRow) => k.completed_at ?? k.started_at ?? k.planned_date ?? k.created_at ?? '';
+
+/** Spør hvilke kontroller som skal få prosjektnummeret. Fullførte er ikke krysset av på forhånd: de kan høre til et eldre prosjekt. */
+function ProjectOffer({ v, rows, onClose }: { v: string; rows: OfferRow[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const open = rows.filter((k) => k.status !== 'fullfort');
+  const done = rows.filter((k) => k.status === 'fullfort');
+  const [sel, setSel] = useState<string[]>(open.map((k) => k.id));
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    try {
+      for (const id of sel) await updateRow('inspections', id, { project_number: v });
+      notifyOk(`Prosjektnummeret er satt på ${sel.length === 1 ? '1 kontroll' : `${sel.length} kontroller`}`);
+      onClose();
+    } catch (e) { notifyError(e); } finally {
+      setBusy(false);
+      qc.invalidateQueries({ queryKey: ['inspections'] });
+      qc.invalidateQueries({ queryKey: ['inspection'] });
+    }
+  }
+
+  const group = (title: string, note: string | null, list: OfferRow[]) => {
+    if (!list.length) return null;
+    const ids = list.map((k) => k.id);
+    const n = ids.filter((x) => sel.includes(x)).length;
+    return (
+      <Stack gap="xs">
+        <Checkbox label={`${title} (${list.length})`} fw={600} checked={n === ids.length} indeterminate={n > 0 && n < ids.length}
+          onChange={() => setSel((s) => [...s.filter((x) => !ids.includes(x)), ...(n === ids.length ? [] : ids)])} />
+        {note && <Text size="xs" c="dimmed" pl={32}>{note}</Text>}
+        <Stack gap="xs" pl={32}>
+          {list.map((k) => (
+            <Checkbox key={k.id} checked={sel.includes(k.id)} onChange={() => setSel((s) => (s.includes(k.id) ? s.filter((x) => x !== k.id) : [...s, k.id]))}
+              label={k.title ?? 'Kontroll'}
+              description={[k.installations && disciplineLabel(k.installations.discipline), k.status === 'fullfort' ? `fullført ${fmtDate(k.completed_at)}` : k.status === 'planlagt' ? `planlagt ${controlNumber(k)}` : `startet ${fmtDate(k.started_at)}`,
+                k.project_number?.trim() && `har ${k.project_number.trim()}`].filter(Boolean).join(' · ')} />
+          ))}
+        </Stack>
+      </Stack>
+    );
+  };
+
+  return (
+    <Modal opened onClose={onClose} title={`Sette ${v} på kontrollene også?`} size="lg">
+      <Stack gap="lg">
+        {group('Ikke fullført', null, open)}
+        {group('Fullført uten prosjektnummer', 'Kryss bare av kontroller som hører til dette prosjektet. Rapporter som alt er lastet ned eller sendt, endres ikke.', done)}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Nei takk</Button>
+          <Button loading={busy} disabled={!sel.length} onClick={save}>{sel.length ? `Sett på ${sel.length === 1 ? '1 kontroll' : `${sel.length} kontroller`}` : 'Ingen valgt'}</Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 
