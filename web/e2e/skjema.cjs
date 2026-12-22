@@ -161,7 +161,7 @@ function data(table, params) {
     ];
     case 'user_access': return [];
     case 'tenants': return [c({ id: 'tn1', building_id: 'b1', name: 'Kiwi Storgata', area: '1. etg', contact_name: null, contact_email: null, contact_phone: null, note: null, active: true, previous_names: [{ name: 'Rimi Storgata', until: '2025-06-01T00:00:00Z' }], sort_order: 0 })];
-    case 'luminaires': return [c({ id: 'l1', produsent: 'Eaton', modell: 'Mini', merke: null, variant: null, artnr: 'X1', beskrivelse: null, lystype: ['markeringslys'], batteri: {}, data: {}, active: true })];
+    case 'luminaires': return [c({ id: 'l1', produsent: 'Eaton', modell: 'Mini', merke: null, variant: null, artnr: 'X1', beskrivelse: null, lystype: ['markeringslys'], batteri: { type: 'NiMH', spenning_v: 4.8, kapasitet_mah: 1200 }, data: {}, active: true })];
     case 'inspection_measurements': return [c({ id: 'm1', inspection_id: 'k1', installation_id: 'i1', kind: 'isolasjon', label: 'Kurs 1', value: 500, unit: 'MΩ', values: null, sort_order: 1, result_id: null, notes: null, measured_at: '2026-11-10T10:00:00Z' })];
     case 'organizations': return [{ id: ORG, name: 'Testfirma Elektro AS', org_no: '912345678', address: null, phone: null, email: null, logo_path: null }];
     default: return [];
@@ -389,7 +389,10 @@ const server = http.createServer((req, res) => {
   await flow('koble_armatur', '/armaturer', async () => {
     await page.getByText('Eaton Mini LED').waitFor();
     if (await page.getByText(/^3 kontroller/).count() !== 1) throw new Error('«Eaton Mini» finnes i registeret og skal ikke foreslås');
-    await btn('Koble til')(); await page.waitForTimeout(500); await shot('koble_armatur_dialog');
+    await btn('Koble til')(); await page.waitForTimeout(500);
+    if (!(await dlg().getByRole('button', { name: 'Koble til' }).isDisabled())) throw new Error('noe var valgt på forhånd');
+    await dlg().getByRole('textbox', { name: 'Armatur' }).click(); await page.waitForTimeout(400); await shot('koble_armatur_dialog');
+    await page.getByRole('option', { name: /Eaton Mini/ }).click(); await page.waitForTimeout(300);
   }, /PATCH luminaires .*"aliaser":\["Eaton Mini LED"\]/, { note: /koblet til Eaton Mini/ });
   await page.unroute(lumForms);
   await flow('firma_lagre', '/firma', async () => { await page.getByLabel('Telefon').first().fill('38 00 00 00'); await btn('Lagre')(); }, /PATCH organizations .*38 00 00 00/);

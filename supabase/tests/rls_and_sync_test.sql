@@ -1106,3 +1106,27 @@ select pg_temp.assert((select data->'rows'->0->'values'->>'batteri' = 'LiFePO4 3
   from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000049f1'), '49: bare gammel batteritekst byttes, kryss og egne tekster beholdes');
 select pg_temp.assert((select client_updated_at = '2026-12-01'::timestamptz from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000049f1'), '49: usynkede kryss på telefonen vinner fortsatt');
 
+-- 51: koblede armaturnavn byttes til navnet i registeret, bare i kontroller som ikke er fullført
+insert into public.inspections (id, org_id, installation_id, template_id, title, status, started_at)
+select x.id::uuid, i.org_id, i.installation_id, i.template_id, 'Nødlys', 'utkast', now()
+  from public.inspections i, (values ('aaaaaaaa-0000-4000-8000-0000000051a1'), ('aaaaaaaa-0000-4000-8000-0000000051a2')) x(id) where i.id = 'aaaaaaaa-0000-4000-8000-00000000f1a1';
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, data, client_updated_at)
+select x.f::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', x.i::uuid, 'Nødlysliste', 'table',
+  '{"rows":[{"id":"a","status":"ok","values":{"nr":"1","armatur":"eltek UniLED 10y","batteri":"Byttet 2026"}},{"id":"b","status":null,"values":{"nr":"2","armatur":"Eltek UniLED 10y Pro"}},{"id":"c","values":{"nr":"3"}}]}'::jsonb, '2026-12-01'
+  from (values ('aaaaaaaa-0000-4000-8000-0000000051f1', 'aaaaaaaa-0000-4000-8000-0000000051a1'), ('aaaaaaaa-0000-4000-8000-0000000051f2', 'aaaaaaaa-0000-4000-8000-0000000051a2')) x(f, i);
+update public.inspections set status = 'fullfort', completed_at = now(), client_updated_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000051a2';
+update public.luminaires set data = data || '{"aliaser":["Eltek UniLED 10y"]}', client_updated_at = now()
+ where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and artnr = '138057.10';
+select pg_temp.assert((select data->'rows'->0->'values'->>'armatur' = 'Eltek UniLED Kombi 10Y (138057.10)' and data->'rows'->0->'values'->>'batteri' = 'Byttet 2026'
+    and data->'rows'->0->>'status' = 'ok' and (data->'rows'->0->'values'->>'armatur_id') = (select id::text from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and artnr = '138057.10')
+    and data->'rows'->1->'values'->>'armatur' = 'Eltek UniLED 10y Pro' and data->'rows'->2->'values' = '{"nr":"3"}'::jsonb and client_updated_at = '2026-12-01'::timestamptz
+  from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000051f1'), '51: koblet navn byttes, nesten like navn og resten av raden står');
+select pg_temp.assert((select data->'rows'->0->'values'->>'armatur' = 'eltek UniLED 10y' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000051f2'), '51: fullført kontroll røres ikke');
+-- Telefonen sender gammel tekst senere: navnet byttes, svaret beholdes
+update public.inspection_forms set data = '{"rows":[{"id":"a","status":"avvik","values":{"armatur":"Eltek UniLED 10y"}}]}', client_updated_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000051f1';
+select pg_temp.assert((select data->'rows'->0->'values'->>'armatur' = 'Eltek UniLED Kombi 10Y (138057.10)' and data->'rows'->0->>'status' = 'avvik' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000051f1'), '51: gammel tekst fra telefonen byttes ved synk');
+-- Samme navn på to armaturer: tvetydig, byttes ikke
+update public.luminaires set data = data || '{"aliaser":["Eltek UniLED 10y"]}', client_updated_at = now() where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and artnr = '290057';
+update public.inspection_forms set data = '{"rows":[{"id":"a","values":{"armatur":"Eltek UniLED 10y"}}]}', client_updated_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000051f1';
+select pg_temp.assert((select data->'rows'->0->'values'->>'armatur' = 'Eltek UniLED 10y' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000051f1'), '51: navn koblet til to armaturer byttes ikke');
+

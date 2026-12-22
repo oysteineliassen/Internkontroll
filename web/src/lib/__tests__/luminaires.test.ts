@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, closestLuminaire, sortByUsage, usageScore, valuesFromLuminaire, luminaireSuggestions } from '../luminaires';
+import { batteryLabel, columnSuggestions, copyRowValues, luminaireLabel, nextNumber, byLikeness, sortByUsage, usageScore, valuesFromLuminaire, luminaireSuggestions } from '../luminaires';
 import type { Luminaire } from '../types';
 
 const lum = (o: Partial<Luminaire>): Luminaire => ({
@@ -57,14 +57,19 @@ describe('armaturforslag', () => {
     expect(luminaireSuggestions(f2, reg, ['Beghelli Formula 65'], now)).toEqual([]);
     expect(luminaireSuggestions([...f, form('k4', 'Beghelli Formula 65', '2025-10-01T00:00:00Z')], reg, [], now)).toEqual([]);
   });
-  it('samme armatur med færre detaljer eller koblet navn foreslås ikke', () => {
-    const uni = lum({ id: 'u', produsent: 'Eltek', merke: 'Honeywell', modell: 'UniLED', variant: 'Enkeltsidig', artnr: '290057' });
+  it('bare helt like eller koblede navn regnes som kjent', () => {
+    const uni = lum({ id: 'u', produsent: 'Eltek', modell: 'UniLED', variant: 'Enkeltsidig', artnr: '290057' });
     const kombi = lum({ id: 'k', produsent: 'Eltek', modell: 'UniLED Kombi 10Y', variant: 'Standard', artnr: '138057.10' });
     const three = (n: string) => ['a', 'b', 'c'].map((k) => form(k, n));
-    for (const n of ['Eltek UniLED', 'eltek uniled enkeltsidig', 'Eltek UniLED 290057', 'Eltek UniLED Enkeltsidig (290057)']) expect(luminaireSuggestions(three(n), [uni], [], now)).toEqual([]);
-    expect(luminaireSuggestions(three('Eltek UniLED 10y'), [uni, kombi], [], now)).toHaveLength(1);
-    expect(luminaireSuggestions(three('Eltek UniLED 10y'), [uni, { ...kombi, data: { aliaser: ['Eltek UniLED 10y'] } }], [], now)).toEqual([]);
-    expect(closestLuminaire('Eltek UniLED 10y', [uni, kombi])?.id).toBe('k');
-    expect(closestLuminaire('Eltek Noe annet', [uni, kombi])).toBeNull();
+    const found = (n: string, reg2: Luminaire[]) => luminaireSuggestions(three(n), reg2, [], now).length;
+    for (const n of ['Eltek UniLED Enkeltsidig', 'eltek uniled enkeltsidig (290057)', 'Eltek UniLED Kombi 10Y']) expect(found(n, [uni, kombi])).toBe(0);
+    // Mangler variant, eller små forskjeller: spør
+    for (const n of ['Eltek UniLED', 'Eltek UniLED 10y', 'Eltek UniLED Kombi', 'Eltek UniLED Enkeltsidig 2']) expect(found(n, [uni, kombi])).toBe(1);
+    // To med samme navn og ulikt artikkelnummer: spør
+    expect(found('Eltek UniLED Enkeltsidig', [uni, { ...uni, id: 'u2', artnr: '290058' }])).toBe(1);
+    expect(found('Eltek UniLED', [{ ...uni, data: { aliaser: ['Eltek UniLED'] } }, kombi])).toBe(0);
+    expect(byLikeness('Eltek UniLED Kombi', [uni, kombi])[0].id).toBe('k');
+    expect(byLikeness('Eltek UniLED 10y', [uni, kombi])[0].id).toBe('k');
+    expect(byLikeness('Eltek UniLED', [kombi, uni])[0].id).toBe('u');
   });
 });

@@ -120,28 +120,26 @@ export const normLuminaire = (s: string) => s.toLowerCase().replace(/[\s\-_.,/()
 export const luminaireAliases = (l: Pick<Luminaire, 'data'>): string[] =>
   (Array.isArray(l.data?.aliaser) ? (l.data.aliaser as unknown[]).filter((a): a is string => typeof a === 'string') : []);
 
-/** Alle skrivemåter som regnes som denne armaturen: med og uten variant og artikkelnummer, og koblede navn. */
-export function luminaireNames(l: Luminaire): string[] {
-  const art = showArtnr(l);
-  const makers = [l.produsent, l.merke].filter(Boolean) as string[];
-  const base = makers.flatMap((p) => [`${p} ${l.modell}`, `${p} ${l.modell} ${l.variant ?? ''}`]);
-  return [...new Set([luminaireLabel(l), ...base, ...(art ? base.map((b) => `${b} ${art}`) : []), ...luminaireAliases(l)].map(normLuminaire))];
+/**
+ * Navn som regnes som kjent, og derfor ikke foreslås. Med vilje strengt, for armaturer kan ha nesten like navn:
+ * fullt navn (med variant), koblede navn, og fullt navn uten artikkelnummer når bare én armatur heter det.
+ */
+export function knownLuminaireNames(registry: Luminaire[]): Set<string> {
+  const known = new Set(registry.flatMap((l) => [luminaireLabel(l), ...luminaireAliases(l)]).map(normLuminaire));
+  const short = registry.map((l) => normLuminaire([l.produsent, l.modell, l.variant ?? ''].join(' ')).replace(/ standard$/, ''));
+  for (const n of short) if (short.filter((x) => x === n).length === 1) known.add(n);
+  return known;
 }
 
-/** Armaturen i registeret som ligner mest på navnet (flest felles ord), eller null. */
-export function closestLuminaire(name: string, registry: Luminaire[]): Luminaire | null {
-  const words = new Set(normLuminaire(name).split(' '));
-  let best: Luminaire | null = null; let top = 0;
-  for (const l of registry) {
-    // Artikkelnummeret teller bare når det står i navnet
-    const art = normLuminaire(showArtnr(l)).split(' ').filter((w) => words.has(w));
-    const own = [...normLuminaire([l.produsent, l.modell, realVariant(l.variant)].join(' ')).split(' '), ...art];
-    const same = own.filter((w) => words.has(w)).length;
-    // Bare produsenten til felles er ikke nok
-    const score = same < 2 ? 0 : same / Math.max(own.length, words.size);
-    if (score > top) { top = score; best = l; }
-  }
-  return best;
+/** Registeret med de mest relevante først: flest av ordene som er skrevet, deretter færrest ord i tillegg. Brukeren velger selv. */
+export function byLikeness(name: string, registry: Luminaire[]): Luminaire[] {
+  const words = [...new Set(normLuminaire(name).split(' '))];
+  const score = (l: Luminaire) => {
+    const own = normLuminaire([l.produsent, l.modell, realVariant(l.variant)].join(' ')).split(' ');
+    const all = new Set([...own, ...normLuminaire(showArtnr(l)).split(' ')]);
+    return words.filter((w) => all.has(w)).length - own.filter((w) => !words.includes(w)).length / 100;
+  };
+  return registry.map((l) => ({ l, s: score(l) })).sort((x, y) => y.s - x.s || luminaireLabel(x.l).localeCompare(luminaireLabel(y.l), 'nb')).map((x) => x.l);
 }
 
 /**
@@ -152,7 +150,7 @@ export function luminaireSuggestions(
   forms: { inspection_id: string; definition: { columns?: FormField[] } | null; data: { rows?: { values?: Record<string, string> }[] } | null; updated_at: string; deleted_at?: string | null }[],
   registry: Luminaire[], dismissed: string[], now = Date.now(), min = 3,
 ): LuminaireSuggestion[] {
-  const known = new Set(registry.filter((l) => !l.deleted_at).flatMap(luminaireNames));
+  const known = knownLuminaireNames(registry.filter((l) => !l.deleted_at));
   const skip = new Set(dismissed.map(normLuminaire));
   const since = now - 365 * 864e5;
   const by = new Map<string, { names: Map<string, number>; batteri: Map<string, number>; lystype: Map<string, number>; insp: Set<string>; last: string }>();

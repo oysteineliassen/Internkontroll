@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { PageHeader, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
-import { batteryLabel, closestLuminaire, luminaireAliases, luminaireLabel, luminaireSuggestions, showArtnr, type LuminaireSuggestion } from '../lib/luminaires';
+import { batteryLabel, byLikeness, luminaireAliases, luminaireLabel, luminaireSuggestions, showArtnr, type LuminaireSuggestion } from '../lib/luminaires';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Luminaire, Organization } from '../lib/types';
@@ -130,6 +130,7 @@ function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: Lu
       notifyOk(`«${link.sg.armatur}» er koblet til ${luminaireLabel(l)}`);
       setLink(null);
       qc.invalidateQueries({ queryKey: ['luminaires'] });
+      qc.invalidateQueries({ queryKey: ['luminaire-forms'] });
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
   async function dismiss(sg: LuminaireSuggestion) {
@@ -149,7 +150,7 @@ function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: Lu
             </div>
             <Group gap="xs" wrap="nowrap">
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => onAdd(sg)}>Legg til</Button>
-              <Button size="xs" variant="default" leftSection={<IconLink size={14} />} onClick={() => setLink({ sg, to: closestLuminaire(sg.armatur, registry)?.id ?? null })}>Koble til</Button>
+              <Button size="xs" variant="default" leftSection={<IconLink size={14} />} onClick={() => setLink({ sg, to: null })}>Koble til</Button>
               <Button size="xs" variant="default" leftSection={<IconX size={14} />} onClick={() => dismiss(sg)}>Avvis</Button>
             </Group>
           </Group>
@@ -157,11 +158,18 @@ function Suggestions({ registry, onAdd }: { registry: Luminaire[]; onAdd: (s: Lu
       </Stack>
       <Modal opened={link != null} onClose={() => setLink(null)} title="Koble til armatur i registeret" centered>
         <Stack gap="sm">
-          <Text size="sm">«{link?.sg.armatur}» er samme armatur som:</Text>
+          <div>
+            <Text size="sm">«{link?.sg.armatur}» er samme armatur som:</Text>
+            {link?.sg.batteri && <Text size="xs" c="dimmed">Batteri i kontrollene: {link.sg.batteri}</Text>}
+          </div>
           <Select aria-label="Armatur" placeholder="Velg armatur" searchable nothingFoundMessage="Ingen treff" value={link?.to ?? null}
             onChange={(to) => setLink((x) => (x ? { ...x, to } : x))}
-            data={registry.map((l) => ({ value: l.id, label: luminaireLabel(l) }))} />
-          <Text size="xs" c="dimmed">Skrivemåten blir ikke foreslått igjen. Nødlyslister og rapporter endres ikke.</Text>
+            data={byLikeness(link?.sg.armatur ?? '', registry).map((l) => ({ value: l.id, label: luminaireLabel(l) }))}
+            renderOption={({ option }) => {
+              const l = registry.find((x) => x.id === option.value);
+              return <div><Text size="sm">{option.label}</Text>{l && <Text size="xs" c="dimmed">{[batteryLabel(l), l.lystype.join(', ')].filter(Boolean).join(' · ')}</Text>}</div>;
+            }} />
+          <Text size="xs" c="dimmed">Navnet byttes til det i registeret i nødlyslister på kontroller som ikke er fullført. Batteriet beholdes. Fullførte kontroller endres ikke.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setLink(null)}>Avbryt</Button>
             <Button disabled={!link?.to} loading={busy} onClick={() => void connect()}>Koble til</Button>
@@ -201,7 +209,7 @@ function EditModal({ draft, readOnly, onClose, onSave }: { draft: Draft; readOnl
           <NumberInput label="Kapasitet (mAh)" disabled={readOnly} value={d.batteri.kapasitet_mah ?? ''} onChange={(v) => bat('kapasitet_mah', v === '' ? undefined : Number(v))} />
           <TextInput label="Art.nr batteri" disabled={readOnly} value={d.batteri.artnr ?? ''} onChange={(e) => bat('artnr', e.currentTarget.value)} />
         </Group>
-        <TagsInput label="Skrives også som" description="Andre navn teknikerne bruker. Foreslås ikke som ny armatur." disabled={readOnly} value={luminaireAliases(d)}
+        <TagsInput label="Skrives også som" description="Andre navn teknikerne bruker. Byttes til navnet i registeret i kontroller som ikke er fullført." disabled={readOnly} value={luminaireAliases(d)}
           onChange={(v) => setD((x) => ({ ...x, data: { ...x.data, aliaser: v.length ? v : undefined } }))} />
         <Textarea label="Merknad" autosize minRows={2} disabled={readOnly} value={merknad}
           onChange={(e) => { const v = e.currentTarget.value; setD((x) => ({ ...x, data: { ...x.data, merknad: v || undefined } })); }} />
