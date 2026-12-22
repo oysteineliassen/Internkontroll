@@ -397,7 +397,8 @@ export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' |
 
 /** type «heading» er en mellomoverskrift i skjemaet (ingen verdi). default fylles inn i nye skjema. */
 export interface FormField { key: string; label: string; type: FormFieldType; options?: string[]; unit?: string; default?: string }
-export interface ChecklistQuestion { key: string; text: string }
+/** type 'text': besvares med tekst (lagres i comment) i stedet for Ja/Nei, f.eks. evakueringstid. */
+export interface ChecklistQuestion { key: string; text: string; type?: 'text' }
 
 export interface FormDefinition {
   fields?: FormField[];          // kind = fields

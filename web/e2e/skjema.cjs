@@ -136,6 +136,7 @@ function data(table, params) {
     case 'schedule_tasks': return sched;
     case 'form_templates': {
       const list = [
+        c({ id: 'fto', name: 'Brannøvelse', kind: 'checklist', disciplines: ['brannalarm'], auto_add: false, sort_order: 80, is_active: true, definition: { items: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270110000052_brannovelse.sql'), 'utf8').match(/select '(\[[\s\S]*?\])'::jsonb/)[1]) } }),
         c({ id: 'ft1', name: 'Brannalarmsentral', kind: 'fields', disciplines: ['brannalarm'], auto_add: true, sort_order: 10, is_active: true,
           definition: { fields: [{ key: 'fabrikat', label: 'Fabrikat', type: 'text' }, { key: 'risikoklasse', label: 'Risikoklasse', type: 'select', options: ['1', '2'] }] } }),
         c({ id: 'ft2', name: 'Utstyr', kind: 'table', disciplines: ['brannalarm'], auto_add: false, sort_order: 20, is_active: true,
@@ -378,6 +379,14 @@ const server = http.createServer((req, res) => {
   await flow('rediger_mal', '/maler/t1', btn('Rediger mal'), /PATCH checklist_templates/);
   await flow('nytt_punkt_i_mal', '/maler/t1', btn('Nytt punkt'), /POST checklist_items/);
   await flow('legg_til_fra_banken', '/maler/t1', btn('Legg til fra banken'), /POST checklist_items/, { fill: async (d) => { await d.locator('input[type=checkbox]').nth(5).check({ force: true }); } });
+  await flow('mal_brannovelse', '/maler/vedlegg/fto', async () => {
+    await page.getByText('Spørsmål', { exact: true }).first().waitFor();
+    const types = await page.getByRole('textbox', { name: 'Svartype' }).evaluateAll((els) => els.map((e) => e.value));
+    if (types.length !== 19 || types.filter((x) => x === 'Tekst').length !== 1 || types[14] !== 'Tekst') throw new Error('svartyper: ' + types.join('|'));
+    if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/mal_brannovelse.png', fullPage: true });
+    await page.getByRole('textbox', { name: 'Svartype' }).first().click(); await page.getByRole('option', { name: 'Tekst' }).click();
+    await page.getByRole('button', { name: 'Lagre', exact: true }).click();
+  }, /PATCH form_templates.*"type":"text"/);
   await flow('ny_vedleggsmal', '/maler', async () => { await page.getByRole('tab', { name: 'Vedlegg' }).click(); await page.waitForTimeout(400); await btn('Ny vedleggsmal')(); }, /POST form_templates/);
   await flow('nytt_bankpunkt', '/bank', btn('Nytt punkt'), /POST checkpoint_bank/);
   await flow('ny_armatur', '/armaturer', btn('Ny armatur'), /POST luminaires/);

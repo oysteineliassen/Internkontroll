@@ -53,6 +53,12 @@ export const emptyData = (kind: FormKind, def?: FormDefinition): FormData =>
 
 export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null });
 
+/** Er spørsmålet besvart? Tekstspørsmål har svaret i kommentarfeltet. */
+export const isAnswered = (it: { key: string; type?: 'text' }, d: FormData | null | undefined): boolean => {
+  const a = d?.answers?.[it.key];
+  return it.type === 'text' ? !!a?.comment?.trim() : !!a?.answer;
+};
+
 /** Er noe krysset av i vedlegget siden forrige lagring? (rad med status, detektor testet eller svar i sjekkliste) */
 export function hasNewTicks(before: FormData | null | undefined, after: FormData | null | undefined): boolean {
   const ticks = (d: FormData | null | undefined) => new Set<string>([

@@ -213,11 +213,13 @@ export function FormTemplateDetailPage() {
       ) : (
         <Card withBorder p={0}>
           <Table.ScrollContainer minWidth={760}><Table>
-            <Table.Thead><Table.Tr><Table.Th>Spørsmål (besvares med Ja/Nei + kommentar)</Table.Th><Table.Th w={110} /></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Spørsmål</Table.Th><Table.Th w={130}>Svar</Table.Th><Table.Th w={110} /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {items.map((it, i) => (
                 <Table.Tr key={i}>
                   <Table.Td><TextInput size="xs" value={it.text} disabled={ro} onChange={(e) => { const v = e.currentTarget.value; setItems(items.map((x, j) => (j === i ? { ...x, text: v } : x))); }} /></Table.Td>
+                  <Table.Td><Select size="xs" aria-label="Svartype" data={[{ value: 'janei', label: 'Ja/Nei' }, { value: 'text', label: 'Tekst' }]} value={it.type ?? 'janei'} disabled={ro} allowDeselect={false}
+                    onChange={(v) => setItems(items.map((x, j) => (j === i ? { ...x, type: v === 'text' ? 'text' : undefined } : x)))} /></Table.Td>
                   <Table.Td>
                     {!ro && (
                       <Group gap={2} wrap="nowrap">

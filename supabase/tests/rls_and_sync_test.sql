@@ -1130,3 +1130,18 @@ update public.luminaires set data = data || '{"aliaser":["Eltek UniLED 10y"]}', 
 update public.inspection_forms set data = '{"rows":[{"id":"a","values":{"armatur":"Eltek UniLED 10y"}}]}', client_updated_at = now() where id = 'aaaaaaaa-0000-4000-8000-0000000051f1';
 select pg_temp.assert((select data->'rows'->0->'values'->>'armatur' = 'Eltek UniLED 10y' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000051f1'), '51: navn koblet til to armaturer byttes ikke');
 
+-- 52: Brannøvelse har nye punkter i malen, også for nye organisasjoner. Endrede maler og besvarte vedlegg røres ikke.
+select pg_temp.assert(not exists (select 1 from public.form_templates where name = 'Brannøvelse' and definition->'items' <> public.ik_brannovelse_items())
+  and exists (select 1 from public.form_templates where name = 'Brannøvelse'), '52: malen har de nye punktene');
+update public.form_templates set definition = '{"items":[{"key":"egen","text":"Eget"}]}' where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannøvelse';
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, definition, data, client_updated_at)
+select x.f::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000051a1', 'Brannøvelse', 'checklist',
+  jsonb_build_object('items', public.ik_brannovelse_gamle_items()), x.d::jsonb, '2026-12-01'
+  from (values ('aaaaaaaa-0000-4000-8000-0000000052f1', '{"answers":{}}'), ('aaaaaaaa-0000-4000-8000-0000000052f2', '{"answers":{"instruks":{"answer":"ja","comment":""}}}'),
+               ('aaaaaaaa-0000-4000-8000-0000000052f3', '{"answers":{"instruks":{"answer":null,"comment":"Mangler"}}}')) x(f, d);
+\ir ../migrations/20270110000052_brannovelse.sql
+select pg_temp.assert((select definition->'items' = public.ik_brannovelse_items() and client_updated_at = '2026-12-01'::timestamptz from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000052f1')
+  and (select count(*) = 2 from public.inspection_forms where id in ('aaaaaaaa-0000-4000-8000-0000000052f2', 'aaaaaaaa-0000-4000-8000-0000000052f3') and definition->'items' = public.ik_brannovelse_gamle_items())
+  and (select definition->'items'->0->>'key' = 'egen' from public.form_templates where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and name = 'Brannøvelse'),
+  '52: bare ubesvarte vedlegg og uendrede maler får de nye punktene');
+

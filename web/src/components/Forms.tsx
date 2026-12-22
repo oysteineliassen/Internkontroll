@@ -14,8 +14,7 @@ import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
   addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, hasNewTicks, isFormEmpty, isRowFilled, newRow,
   normalizeFlexDate, rowSummary, statusLabels, templatesFor,
-  isThermoTable, rowLocation,
-} from '../lib/forms';
+  isThermoTable, rowLocation, isAnswered } from '../lib/forms';
 import { uploadDocument, uploadPhoto, useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
@@ -342,11 +341,11 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
               return (
                 <Table.Tr key={it.key}>
                   <Table.Td><Text size="sm">{it.text}</Text></Table.Td>
-                  <Table.Td>
+                  {it.type !== 'text' && <Table.Td>
                     <SegmentedControl size="xs" value={a?.answer ?? ''} onChange={(v) => setAnswer(it.key, { answer: (v || null) as ChecklistAnswer['answer'] })}
                       data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }, { value: '', label: '–' }]} />
-                  </Table.Td>
-                  <Table.Td><TextInput size="xs" value={a?.comment ?? ''} onChange={(e) => setAnswer(it.key, { comment: e.currentTarget.value })} /></Table.Td>
+                  </Table.Td>}
+                  <Table.Td colSpan={it.type === 'text' ? 2 : 1}><TextInput size="xs" aria-label={it.type === 'text' ? it.text : `Kommentar til ${it.text}`} value={a?.comment ?? ''} onChange={(e) => setAnswer(it.key, { comment: e.currentTarget.value })} /></Table.Td>
                 </Table.Tr>
               );
             })}
@@ -414,7 +413,8 @@ const summaryOf = (f: InspectionForm) => {
     const av = rows.filter((r) => r.status === 'avvik').length;
     return `${rows.length} rader${av ? ` · ${av} med ${statusLabels(f.definition).avvik.toLowerCase()}` : ''}`;
   }
-  return `${Object.values(f.data.answers ?? {}).filter((a) => a.answer).length} av ${(f.definition.items ?? []).length} besvart`;
+  const items = f.definition.items ?? [];
+  return `${items.filter((it) => isAnswered(it, f.data)).length} av ${items.length} besvart`;
 };
 
 /** «Vedlegg» på kontrollsiden: utfylte skjemaer/lister + opplastede filer. */

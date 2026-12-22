@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dataForNewInspection, displayValue, isFormEmpty, makeKey, normalizeFlexDate, rowSummary, templatesFor } from '../forms';
+import { dataForNewInspection, displayValue, isAnswered, isFormEmpty, makeKey, normalizeFlexDate, rowSummary, templatesFor } from '../forms';
 import type { FormTemplate } from '../types';
 
 describe('vedlegg', () => {
+  it('sjekkliste: tekstspørsmål er besvart når teksten er fylt inn, Ja/Nei når svaret er valgt', () => {
+    const d = { answers: { tid: { answer: null, comment: '1:30' }, a: { answer: null, comment: 'Merknad' }, b: { answer: 'nei' as const, comment: '' } } };
+    expect([isAnswered({ key: 'tid', type: 'text' }, d), isAnswered({ key: 'a' }, d), isAnswered({ key: 'b' }, d), isAnswered({ key: 'x' }, d)]).toEqual([true, false, true, false]);
+  });
   it('nøkkel fra etikett, unik', () => {
     expect(makeKey('Antall sløyfer', [])).toBe('antall_sloyfer');
     expect(makeKey('Type', ['type'])).toBe('type_2');

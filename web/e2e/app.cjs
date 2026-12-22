@@ -44,7 +44,9 @@ const T = {
     ['BR5 Brannvarsling', 'Er detektorer for brannvarslingsanlegget riktig plassert?'], [null, 'Er orienteringsplanen på plass?'],
     [null, 'Er branndetektorene fri for skade?'], [null, 'Er nettspenning på brannalarmsentral normal?'],
   ].map(([section, text], i) => c({ id: `r${i}`, inspection_id: 'k1', sort_order: i, section, item_text: text, measurement_type: 'none', result: i === 4 ? 'avvik' : null })),
-  inspection_measurements: [], inspection_forms: [c({ id: 'fz', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 1, include_in_report: false,
+  inspection_measurements: [], inspection_forms: [c({ id: 'fo', inspection_id: 'k2', template_id: null, title: 'Brannøvelse', kind: 'checklist', sort_order: 9, include_in_report: true, data: { answers: {} },
+    definition: { items: JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../supabase/migrations/20270110000052_brannovelse.sql'), 'utf8').match(/select '(\[[\s\S]*?\])'::jsonb/)[1]) } }),
+    c({ id: 'fz', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 1, include_in_report: false,
     definition: { fields: [{ key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'sone', label: 'Sone', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] },
     data: { rows: [['10', 'Ansattkontor'], ['2', 'Korridor ved nybygg'], ['1', 'Gang ved toalett'], ['11', 'Pauserom'], ['3', 'Vaskerom/bøttekott']].map(([sone, plassering]) => ({ id: 'z' + sone, values: { adresse: '1', type: 'Røyk', sone, plassering }, tested: false, last_tested: null })) } }),
     c({ id: 'fn', inspection_id: 'k1', template_id: null, title: 'Nødlysliste', kind: 'table', sort_order: 2, include_in_report: true,
@@ -510,6 +512,16 @@ const server = http.createServer((req, res) => {
     if (!/\/m\/kontroll\/k2$/.test(page.url())) throw new Error('kom ikke tilbake til k2: ' + page.url());
     await go('/m/kontroll/k1'); await wait(1000);
     if (await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).count()) throw new Error('bryter vist uten to kontroller på bygget');
+  });
+  await check('brannovelse', async () => {
+    await go('/m/vedlegg/fo'); await wait(500);
+    if (await page.getByRole('radio', { name: 'Nei', exact: true }).count() !== 18) throw new Error('ventet 18 Ja/Nei-spørsmål');
+    await page.getByText('Ja', { exact: true }).first().click();
+    const tid = page.getByRole('textbox', { name: 'Evakueringstid' });
+    await tid.fill('Ca. 1:30 min'); await wait(900); await shot('brannovelse_tid');
+    await page.evaluate(() => window.scrollTo(0, 0)); await wait(200); await shot('brannovelse'); await wait(3500);
+    const a = T.inspection_forms.find((f) => f.id === 'fo').data.answers;
+    if (a.brannvesen_varslet?.answer !== 'ja' || a.evakueringstid?.comment !== 'Ca. 1:30 min') throw new Error('svarene ble ikke synket: ' + JSON.stringify(a));
   });
   await check('bytt_kontroll_vedlegg', async () => {
     // Begge står i et vedlegg: bryteren skal veksle fram og tilbake, ikke bli stående

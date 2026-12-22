@@ -164,9 +164,9 @@ export function FormPage() {
           return (
             <Box key={it.key} p={12} bg="white" style={{ borderRadius: 12 }}>
               <Text size="sm" mb={6}>{it.text}</Text>
-              <SegmentedControl size="xs" disabled={locked} value={a?.answer ?? ''} onChange={(v) => setAnswer({ answer: (v || null) as ChecklistAnswer['answer'] })}
-                data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }, { value: '', label: '–' }]} />
-              <TextInput mt={6} size="xs" placeholder="Kommentar" disabled={locked} value={a?.comment ?? ''} onChange={(e) => setAnswer({ comment: e.currentTarget.value })} />
+              {it.type !== 'text' && <SegmentedControl size="xs" disabled={locked} value={a?.answer ?? ''} onChange={(v) => setAnswer({ answer: (v || null) as ChecklistAnswer['answer'] })}
+                data={[{ value: 'ja', label: 'Ja' }, { value: 'nei', label: 'Nei' }, { value: '', label: '–' }]} />}
+              <TextInput mt={6} size="xs" placeholder={it.type === 'text' ? 'Skriv svar' : 'Kommentar'} aria-label={it.type === 'text' ? it.text : undefined} disabled={locked} value={a?.comment ?? ''} onChange={(e) => setAnswer({ comment: e.currentTarget.value })} />
             </Box>
           );
         })}
