@@ -5,8 +5,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
 import type { Deviation, DeviationAction, DeviationStatus, Profile } from '../lib/types';
 import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type Local, registerAction, rememberTenant, saveDeviation } from '../offline/repo';
-import { changedFields, loadFieldDraft, saveFieldDraft } from '../offline/drafts';
-import { usePhotos, usePlace, useRow, useRows, useTable } from './data';
+import { changedFields, deleteActionDraft, loadActionDraft, loadFieldDraft, saveActionPhotos, saveActionText, saveFieldDraft } from '../offline/drafts';
+import { useActionDraft, usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, DraftNotice, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
@@ -37,6 +37,9 @@ export function DeviationPage({ userId }: { userId: string }) {
   const utbedrer = me?.role === 'utbedrer';
   const [draft, setDraft] = useState<Local<Deviation> | null>(null);
   const [acting, setActing] = useState<DeviationStatus | null>(null);
+  // Fortsett på en påbegynt utbedring: statusen hentes fra utkastet, ellers gjelder knappen man trykket på
+  const [resume, setResume] = useState(false);
+  const actionDraft = useActionDraft(id);
   const [marking, setMarking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Ulagrede endringer ligger på telefonen, så de ikke går tapt om appen lukkes eller man går tilbake
@@ -81,6 +84,12 @@ export function DeviationPage({ userId }: { userId: string }) {
     <Screen top={<DarkHeader title={`${kindName} ${d.number != null ? `#${d.number}` : '(ny)'}`} onBack={() => nav(-1)}
       right={!locked && changed ? <Button variant="transparent" c="white" onClick={() => saveDeviation(draft).then(() => notifyOk('Lagret')).catch(notifyError)}>Lagre</Button> : undefined} />}>
       <Stack p={12} gap="sm">
+        {actionDraft && acting == null && (
+          <Group p={12} justify="space-between" wrap="nowrap" style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
+            <Text size="sm" fw={600} c="#5a3d00">Utbedring påbegynt, ikke lagret</Text>
+            <Button size="xs" color="dark" style={{ flex: 'none' }} onClick={() => { setResume(true); setActing(stored.status); }}>Fortsett</Button>
+          </Group>
+        )}
         <Box p={12} bg="white" style={{ borderRadius: 12 }}>
           <Text fw={600}>Status: {statusLabel(stored.status)}</Text>
           {stored.closed_at && <Text size="sm">Lukket {fmtDateTime(stored.closed_at)}</Text>}
@@ -89,8 +98,8 @@ export function DeviationPage({ userId }: { userId: string }) {
             ? <Group gap={4} mt={4}><IconLock size={14} /><Text size="xs">Du kan registrere utbedring og endre status.</Text></Group>
             : <Text size="xs" c="dimmed" mt={4}>{isLocked(stored) ? 'Sendt til serveren – endringer sendes automatisk.' : 'Ikke sendt ennå – sendes automatisk når du har nett.'}</Text>}
           <Group mt="sm" gap="xs" grow>
-            <Button color="dark" onClick={() => setActing(stored.status)}>Registrer utbedring</Button>
-            {stored.status === 'apen' && <Button color="green" onClick={() => setActing('utbedret')}>Lukk avvik</Button>}
+            <Button color="dark" onClick={() => { setResume(false); setActing(stored.status); }}>Registrer utbedring</Button>
+            {stored.status === 'apen' && <Button color="green" onClick={() => { setResume(false); setActing('utbedret'); }}>Lukk avvik</Button>}
           </Group>
         </Box>
         {restored && !locked && <DraftNotice text="Hentet fram endringer du ikke rakk å lagre." onDiscard={() => setDraft(stored)} />}
@@ -146,11 +155,11 @@ export function DeviationPage({ userId }: { userId: string }) {
         </Text>
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setConfirmDelete(false)}>Avbryt</Button>
-          <Button color="red" onClick={() => deleteDeviation(stored).then(() => { setConfirmDelete(false); notifyOk('Avviket er slettet'); nav(-1); }).catch(notifyError)}>Slett</Button>
+          <Button color="red" onClick={() => deleteDeviation(stored).then(() => { void deleteActionDraft(id); setConfirmDelete(false); notifyOk('Avviket er slettet'); nav(-1); }).catch(notifyError)}>Slett</Button>
         </Group>
       </Modal>
-      <ActionModal opened={acting != null} onClose={() => setActing(null)} status={stored.status} initial={acting ?? stored.status}
-        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => { setActing(null); notifyOk(status === 'utbedret' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
+      <ActionModal deviationId={id} resume={resume} opened={acting != null} onClose={() => setActing(null)} status={stored.status} initial={acting ?? stored.status}
+        onSave={(comment, status, photos) => registerAction(stored, comment, status, photos).then(() => deleteActionDraft(id)).then(() => { setActing(null); notifyOk(status === 'utbedret' ? 'Avviket er lukket. Trykk synk for å sende.' : 'Utbedring registrert. Trykk synk for å sende.'); }).catch(notifyError)} />
     </Screen>
   );
 }
@@ -168,19 +177,57 @@ function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
 }
 
 /** Utbedring og statusendring. Kommentarfeltet vises alltid, også når avviket lukkes (det kan stå tomt). */
-function ActionModal({ opened, onClose, status, initial, onSave }: {
-  opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus; onSave: (comment: string, status: DeviationStatus | null, photos: DraftPhoto[]) => void;
+function ActionModal({ deviationId, resume, opened, onClose, status, initial, onSave }: {
+  deviationId: string; resume: boolean; opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus;
+  onSave: (comment: string, status: DeviationStatus | null, photos: DraftPhoto[]) => Promise<void>;
 }) {
   const [comment, setComment] = useState('');
   const [newStatus, setNewStatus] = useState<DeviationStatus>(status);
   const draft = useDraftPhotos(); const photos = draft.photos;
   const [open, input] = useFilePicker(draft.add);
-  useEffect(() => { if (opened) { setComment(''); setNewStatus(initial); draft.reset(); } }, [opened, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Utkast: kommentar, status og bilder lagres på telefonen underveis (samme løsning som «Nytt avvik»)
+  const [state, setState] = useState<'laster' | 'nytt' | 'gjenopprettet'>('laster');
+  const failed = useRef(false);
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!opened) { setState('laster'); return; }
+    let off = false;
+    loadActionDraft(deviationId).catch(() => null).then((d) => {
+      if (off) return;
+      failed.current = false;
+      setComment(d?.action.comment ?? ''); setNewStatus((resume ? d?.action.status : null) ?? initial); draft.reset(d?.photos);
+      setState(d ? 'gjenopprettet' : 'nytt');
+    });
+    return () => { off = true; };
+  }, [opened, deviationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = state !== 'laster' && (comment.trim() !== '' || photos.length > 0 || newStatus !== initial);
+  const draftFailed = (e: unknown) => {
+    if (failed.current) return;
+    failed.current = true;
+    notifyError(new Error(`Utkastet kunne ikke lagres på telefonen. Lagre utbedringen før du lukker appen. (${e instanceof Error ? e.message : e})`));
+  };
+  useEffect(() => {
+    if (!opened || state === 'laster' || saving.current) return;
+    const write: PromiseLike<unknown> = dirty ? saveActionText(deviationId, { comment, status: newStatus !== status ? newStatus : null }) : deleteActionDraft(deviationId);
+    write.then(undefined, draftFailed);
+  }, [state, dirty, comment, newStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!opened || !dirty || saving.current) return;
+    saveActionPhotos(deviationId, photos).then(undefined, draftFailed);
+  }, [dirty, photos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const discard = () => { setComment(''); setNewStatus(initial); draft.reset(); setState('nytt'); };
+  const close = () => { if (busy) return; if (dirty && !failed.current) notifyOk('Utbedringen er ikke lagret ennå. Utkastet ligger på avviket.'); onClose(); };
+  const save = async () => {
+    saving.current = true; setBusy(true);
+    try { await onSave(comment, newStatus !== status ? newStatus : null, photos); } finally { saving.current = false; setBusy(false); }
+  };
   const can = comment.trim() !== '' || newStatus !== status || photos.length > 0;
   return (
-    <Modal opened={opened} onClose={onClose} title={newStatus !== 'apen' && status === 'apen' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
+    <Modal opened={opened} onClose={close} title={newStatus !== 'apen' && status === 'apen' ? 'Lukk avvik' : 'Registrer utbedring'} centered>
       {input}{draft.node}
       <Stack>
+        {state === 'gjenopprettet' && <DraftNotice text="Hentet fram det du ikke rakk å lagre." onDiscard={discard} />}
         <Textarea label={newStatus !== 'apen' ? 'Kommentar ved lukking (valgfritt)' : 'Hva er gjort?'} placeholder="F.eks. byttet detektor, testet OK" data-autofocus
           autosize minRows={3} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Select label="Ny status" allowDeselect={false} value={newStatus} data={STATUSES.map((s) => ({ value: s.value, label: s.label }))}
@@ -199,8 +246,8 @@ function ActionModal({ opened, onClose, status, initial, onSave }: {
         )}
         {newStatus !== 'apen' && <Alert color="green" p="xs">Avviket lukkes når du lagrer.</Alert>}
         <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>Avbryt</Button>
-          <Button color="dark" disabled={!can} onClick={() => onSave(comment, newStatus !== status ? newStatus : null, photos)}>Lagre</Button>
+          <Button variant="default" onClick={close} disabled={busy}>Avbryt</Button>
+          <Button color="dark" disabled={!can || state === 'laster'} loading={busy} onClick={() => void save()}>Lagre</Button>
         </Group>
       </Stack>
     </Modal>

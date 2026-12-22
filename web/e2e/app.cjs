@@ -268,6 +268,36 @@ const server = http.createServer((req, res) => {
     if (T.deviations.find((d) => d.id === 'd1').location !== 'Plan 3') throw new Error('endringen ble ikke lagret');
     if (await page.getByText('Hentet fram endringer du ikke rakk å lagre.').count()) throw new Error('utkastet henger igjen etter lagring');
   });
+  await check('utkast_utbedring', async () => {
+    const n = T.deviation_actions.length;
+    await go('/m/avvik/d1'); await click(btn('Lukk avvik'), 'Lukk avvik');
+    await dlg().locator('textarea').first().fill('Byttet detektor');
+    await page.locator('input[type=file][capture]').last().setInputFiles({ name: 'etter.png', mimeType: 'image/png', buffer: IMG });
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await wait(500);
+    const b = await page.getByLabel('Bilde som markeres').boundingBox();
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.4); await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.55, { steps: 6 }); await page.mouse.up();
+    await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig'); await wait(300);
+    await page.reload(); await wait(1500);
+    await page.getByText('Utbedring påbegynt, ikke lagret').waitFor({ timeout: 5000 }); await shot('utkast_utbedring_side');
+    // «Registrer utbedring» skal ikke lukke avviket selv om utkastet var en lukking
+    await click(btn('Registrer utbedring'), 'Registrer utbedring');
+    if (await page.getByText('Avviket lukkes når du lagrer.').count()) throw new Error('«Registrer utbedring» ville lukket avviket');
+    if (await dlg().locator('textarea').first().inputValue() !== 'Byttet detektor') throw new Error('kommentaren ble ikke hentet fram');
+    await click(dlg().getByRole('combobox', { name: 'Ny status' }).or(dlg().getByRole('textbox', { name: 'Ny status' })).first(), 'status');
+    await click(page.getByRole('option', { name: 'Utbedret' }), 'Utbedret');
+    await click(dlg().getByRole('button', { name: 'Avbryt' }), 'Avbryt');
+    await click(btn('Fortsett').first(), 'Fortsett');
+    await page.getByText('Avviket lukkes når du lagrer.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Endre markering' }).waitFor({ timeout: 5000 }); await shot('utkast_utbedring_hentet');
+    await click(dlg().getByRole('button', { name: 'Lagre' }), 'Lagre'); await wait(5000); sent();
+    const mine = T.deviation_actions.filter((a) => a.comment === 'Byttet detektor');
+    if (mine.length !== 1 || T.deviation_actions.length !== n + 1 || mine[0].new_status !== 'utbedret') throw new Error('utbedringen ble feil: ' + JSON.stringify(mine).slice(0, 200));
+    const ph = T.attachments.filter((a) => a.deviation_action_id === mine[0].id);
+    if (ph.length !== 1 || ph[0].annotations?.shapes?.length !== 1) throw new Error('bildet med markering mangler');
+    await page.reload(); await wait(1500);
+    if (await page.getByText('Utbedring påbegynt, ikke lagret').count()) throw new Error('utkastet ble ikke slettet etter lagring');
+  });
   await check('leietaker_i_appen', async () => {
     await go('/m/avvik/d1');
     await click(page.getByRole('textbox', { name: 'Leietaker' }), 'Leietaker');

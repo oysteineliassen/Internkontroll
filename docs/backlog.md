@@ -35,9 +35,6 @@ Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestem
 5. **Melde avvik med QR-kode:** kode på bygget som åpner et enkelt skjema for ansatte eller vaktmester. Krever vern mot misbruk, siden skjemaet er åpent uten innlogging.
 6. **Favoritter blant sjekkpunkter**, så de mest brukte ligger øverst når man legger til punkter.
 
-## Utkast i «Registrer utbedring»
-«Nytt avvik» og avvikssiden i appen tar vare på det som ikke er lagret. «Registrer utbedring» gjør ikke det ennå: lukkes appen før man lagrer, er tekst og bilder borte.
-
 ## Avvik direkte på en kategori i sjekklisten (vurderes, ikke bestemt)
 Notert 21.12.2026. Problemet: man må finne riktig spørsmål før man kan skrive avvik, og f.eks. en skadet detektor kan passe på flere punkter.
 
