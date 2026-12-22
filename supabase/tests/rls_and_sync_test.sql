@@ -1161,3 +1161,15 @@ update public.checkpoint_bank set default_deviation_action = 'Egen tekst' where 
 \ir ../migrations/20270112000054_tiltak_temperaturvisning.sql
 select pg_temp.assert((select count(*) from public.checkpoint_bank where code = 'EL-24' and default_deviation_action <> 'Egen tekst') = 0, '54: egen tekst beholdes');
 
+-- 55: overskriften i vedlegget «Elektrokjele»; felt, verdier og client_updated_at står, fullført kontroll røres ikke
+select pg_temp.assert((select count(*) from public.form_templates where name = 'Elektrokjele' and definition->'fields'->0->>'label' = 'Elektrokjele' and jsonb_array_length(definition->'fields') = 39 and definition ? 'with_templates')
+  = (select count(*) from public.organizations), '55: ny overskrift i malen for alle organisasjoner');
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind, definition, data, client_updated_at)
+select x.f::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', x.i::uuid, 'Elektrokjele', 'fields',
+  '{"fields":[{"key":"h_kjel","label":"Kjel","type":"heading"},{"key":"fabrikat","label":"Fabrikat","type":"text"}]}', '{"values":{"fabrikat":"Test"}}', '2026-12-01'
+  from (values ('aaaaaaaa-0000-4000-8000-0000000055f1', 'aaaaaaaa-0000-4000-8000-0000000051a1'), ('aaaaaaaa-0000-4000-8000-0000000055f2', 'aaaaaaaa-0000-4000-8000-0000000051a2')) x(f, i);
+\ir ../migrations/20270113000055_elektrokjele_overskrift.sql
+select pg_temp.assert((select definition->'fields' = '[{"key":"h_kjel","label":"Elektrokjele","type":"heading"},{"key":"fabrikat","label":"Fabrikat","type":"text"}]'::jsonb
+    and data = '{"values":{"fabrikat":"Test"}}'::jsonb and client_updated_at = '2026-12-01'::timestamptz from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000055f1')
+  and (select definition->'fields'->0->>'label' = 'Kjel' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000055f2'), '55: åpne vedlegg får ny overskrift, fullførte røres ikke');
+
