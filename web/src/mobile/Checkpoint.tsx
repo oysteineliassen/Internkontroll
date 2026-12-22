@@ -56,7 +56,8 @@ export function CheckpointPage() {
   const setTab = (t: string) => setTabChoice({ id, tab: t });
   if (r === undefined) return null;
   if (r === null) return <Screen top={<DarkHeader title="Sjekkpunkt" onBack={() => nav(-1)} />}><Empty>Fant ikke sjekkpunktet</Empty></Screen>;
-  const locked = inspection?.status === 'fullfort' || inspection?.status === 'planlagt';
+  // En planlagt kontroll starter av seg selv ved første svar
+  const locked = inspection?.status === 'fullfort';
   const index = siblings.findIndex((s) => s.id === id);
   const prev = siblings[index - 1];
   const next = siblings[index + 1];

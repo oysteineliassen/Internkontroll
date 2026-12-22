@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMe } from '../lib/auth';
 import { insertRow, softDelete, updateRow } from '../lib/db';
 import {
-  addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, isFormEmpty, isRowFilled, newRow,
+  addFormFromTemplate, asDetectors, columnOrder, copyPreviousForms, displayValue, fieldsOf, filledRows, formKindLabel, hasNewTicks, isFormEmpty, isRowFilled, newRow,
   normalizeFlexDate, rowSummary, statusLabels, templatesFor,
   isThermoTable, rowLocation,
 } from '../lib/forms';
@@ -163,6 +163,12 @@ export function FormEditor({ form, inspection, onClose }: { form: InspectionForm
     try {
       await updateRow('inspection_forms', form!.id, { data: next });
       qc.invalidateQueries({ queryKey: ['inspection_forms', inspection.id] });
+      // Planlagt kontroll starter når noe krysses av i vedlegget
+      if (inspection.status === 'planlagt' && hasNewTicks(form!.data, next)) {
+        await updateRow('inspections', inspection.id, { status: 'utkast', started_at: new Date().toISOString() });
+        qc.invalidateQueries({ queryKey: ['inspection', inspection.id] }); qc.invalidateQueries({ queryKey: ['inspections'] });
+        notifyOk('Kontrollen er startet');
+      }
       if (close) { notifyOk('Vedlegget er lagret'); onClose(); }
     } catch (e) { notifyError(e); throw e; } finally { setBusy(false); }
   }

@@ -33,6 +33,10 @@ const T = {
     c({ id: 'k00', installation_id: 'i2', title: 'Brannalarm', performed_by: ME, status: 'fullfort', started_at: '2025-03-14T08:00:00Z', completed_at: '2025-03-14T12:00:00Z', number: 5 }),
     c({ id: 'k3', installation_id: 'i1', title: 'Andres kontroll', performed_by: 'x', status: 'utkast', number: 14 }),
     c({ id: 'k4', installation_id: 'i3', title: 'Brannalarm', performed_by: ME, status: 'utkast', started_at: '2026-11-11T08:00:00Z', number: 15 }),
+    // Planlagte som skal starte av seg selv
+    c({ id: 'k8', installation_id: 'i2', title: 'Planlagt med liste', responsible_id: ME, status: 'planlagt', number: 18, planned_year: 2027, planned_month: 1 }),
+    c({ id: 'k9', installation_id: 'i2', title: 'Planlagt med punkt', responsible_id: ME, status: 'planlagt', number: 19, planned_year: 2027, planned_month: 1 }),
+    c({ id: 'k10', installation_id: 'i2', title: 'Planlagt med avvik', responsible_id: ME, status: 'planlagt', number: 20, planned_year: 2027, planned_month: 1 }),
   ],
   inspection_results_extra: [],
   inspection_results: [
@@ -42,13 +46,20 @@ const T = {
   ].map(([section, text], i) => c({ id: `r${i}`, inspection_id: 'k1', sort_order: i, section, item_text: text, measurement_type: 'none', result: i === 4 ? 'avvik' : null })),
   inspection_measurements: [], inspection_forms: [c({ id: 'fz', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 1, include_in_report: false,
     definition: { fields: [{ key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'sone', label: 'Sone', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] },
-    data: { rows: [['10', 'Ansattkontor'], ['2', 'Korridor ved nybygg'], ['1', 'Gang ved toalett'], ['11', 'Pauserom'], ['3', 'Vaskerom/bøttekott']].map(([sone, plassering]) => ({ id: 'z' + sone, values: { adresse: '1', type: 'Røyk', sone, plassering }, tested: false, last_tested: null })) } })], work_orders: [c({ id: 'o1', number: 7, title: 'Utbedring Lagerbygget', assignee_id: ME, status: 'apen', building_id: 'b2', due_date: '2026-12-15' })],
+    data: { rows: [['10', 'Ansattkontor'], ['2', 'Korridor ved nybygg'], ['1', 'Gang ved toalett'], ['11', 'Pauserom'], ['3', 'Vaskerom/bøttekott']].map(([sone, plassering]) => ({ id: 'z' + sone, values: { adresse: '1', type: 'Røyk', sone, plassering }, tested: false, last_tested: null })) } }),
+    c({ id: 'fn', inspection_id: 'k1', template_id: null, title: 'Nødlysliste', kind: 'table', sort_order: 2, include_in_report: true,
+      definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }, { key: 'etasje', label: 'Etg', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }] },
+      data: { rows: [{ id: 'n1', values: { nr: '1', etasje: '1', plassering: 'Vognrom' }, status: null }] } })], luminaires: [c({ id: 'lu1', produsent: 'Testlys', merke: '', modell: 'Modell A', variant: '', artnr: 'T-1', lystype: ['Ledelys'], batteri: { tekst: 'Testbatteri 6 V' }, active: true })], work_orders: [c({ id: 'o1', number: 7, title: 'Utbedring Lagerbygget', assignee_id: ME, status: 'apen', building_id: 'b2', due_date: '2026-12-15' })],
   deviations: [c({ id: 'd1', installation_id: 'i2', inspection_id: 'k1', inspection_result_id: 'r4', number: 21, title: 'Detektor skadet', kind: 'avvik', severity: 3, status: 'apen', work_order_id: 'o1' })],
   deviation_actions: [], asset_items: [],
   tenants: [c({ id: 'tn1', building_id: 'b2', name: 'Kiosken', area: '1. etg', active: true, previous_names: [], sort_order: 0 })],
   attachments: [c({ id: 'a1', building_id: 'b2', kind: 'forside', storage_path: `${ORG}/buildings/b2/a1.jpg`, mime_type: 'image/jpeg' })],
 };
+T.inspection_forms.push(c({ id: 'f8', inspection_id: 'k8', template_id: null, title: 'Nødlysliste', kind: 'table', sort_order: 1, include_in_report: true,
+  definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }] },
+  data: { rows: [{ id: 'm1', values: { nr: '1', plassering: 'Bod' }, status: null }] } }));
 T.inspection_results.push(
+  c({ id: 'p9', inspection_id: 'k9', sort_order: 1, item_text: 'Virker sentralen?', measurement_type: 'none', result: null }),
   c({ id: 'p1', inspection_id: 'k0', sort_order: 3, item_text: 'Er orienteringsplanen på plass?', measurement_type: 'none', result: 'ik', comment: 'Rom U-214 (tele) låst, vaktmester hadde ikke nøkkel.' }),
   c({ id: 'p2', inspection_id: 'k0', sort_order: 4, item_text: 'Er branndetektorene fri for skade?', measurement_type: 'none', result: 'ia' }),
   c({ id: 'p3', inspection_id: 'k0', sort_order: 5, item_text: 'Er nettspenning på brannalarmsentral normal?', measurement_type: 'none', result: 'ik', comment: 'Sentral låst' }),
@@ -322,6 +333,43 @@ const server = http.createServer((req, res) => {
     if (await order() !== '1,1,1,1,1') throw new Error('«Adresse» virker ikke: ' + await order());
     await click(page.getByText('Sone', { exact: true }).first(), 'Sone');
     if (await order() !== '1,2,3,10,11') throw new Error('«Sone» virker ikke: ' + await order());
+  });
+  await check('velg_armatur', async () => {
+    // Velgeren må ligge foran fullskjermvisningen av raden (vanlige trykk, ikke force)
+    await go('/m/vedlegg/fn'); await wait(500);
+    await page.getByText('Vognrom', { exact: true }).click(); await wait(400);
+    await page.getByRole('button', { name: 'Velg armatur' }).click(); await wait(400);
+    await shot('velg_armatur_liste');
+    await page.getByText('Testlys', { exact: true }).click({ timeout: 4000 }); await wait(200);
+    await page.getByText('Modell A', { exact: true }).click({ timeout: 4000 }); await wait(400);
+    if (await page.getByRole('textbox', { name: 'Armatur', exact: true }).inputValue() !== 'Testlys Modell A (T-1)') throw new Error('armaturen ble ikke fylt inn');
+    if (await page.getByRole('textbox', { name: 'Batteri', exact: true }).inputValue() !== 'Testbatteri 6 V') throw new Error('batteriet ble ikke fylt inn');
+    await shot('velg_armatur_valgt');
+  });
+  await check('starter_av_seg_selv', async () => {
+    const st = (id) => T.inspections.find((k) => k.id === id).status;
+    // Vedlegg: å fylle inn tekst starter ikke kontrollen, å krysse av gjør det
+    await go('/m/vedlegg/f8'); await wait(500);
+    await page.getByText('Bod', { exact: true }).click(); await wait(300);
+    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Byttes neste år');
+    await click(btn('Til listen'), 'Til listen'); await wait(4000);
+    if (st('k8') !== 'planlagt') throw new Error('kontrollen startet av å fylle inn tekst');
+    await page.getByRole('button', { name: 'OK', exact: true }).first().click(); await wait(900);
+    await shot('starter_vedlegg'); await wait(3500);
+    if (st('k8') !== 'utkast' || !T.inspections.find((k) => k.id === 'k8').started_at) throw new Error('kontrollen startet ikke av kryss i vedlegget');
+    // Sjekkpunkt: svaret starter kontrollen
+    await go('/m/kontroll/k9'); await wait(500); await shot('starter_planlagt');
+    await page.getByText('Virker sentralen?', { exact: true }).click(); await wait(400);
+    await page.getByRole('button', { name: /^OK/ }).first().click(); await wait(4500);
+    if (st('k9') !== 'utkast') throw new Error('kontrollen startet ikke av svar på sjekkpunkt');
+    if (T.inspection_results.find((r) => r.id === 'p9').result !== 'ok') throw new Error('svaret ble ikke lagret');
+    // Nytt avvik fra menyen: både avviket og starten lagres
+    await go('/m/kontroll/k10'); await wait(500); await menu('Ny observasjon'); await wait(4500);
+    if (st('k10') !== 'utkast' || !T.deviations.some((d) => d.inspection_id === 'k10')) throw new Error('avvik på planlagt kontroll ble ikke lagret, eller kontrollen startet ikke');
+    T.deviations = T.deviations.filter((d) => d.inspection_id !== 'k10');
+    sent();
+    // Ut av veien for de andre stegene
+    for (const id of ['k8', 'k9', 'k10']) { const k = T.inspections.find((x) => x.id === id); k.status = 'fullfort'; k.completed_at = ts(); k.updated_at = ts(); }
   });
   await check('ny_maling', async () => {
     await go('/m/kontroll/k1'); await menu('Ny måling');

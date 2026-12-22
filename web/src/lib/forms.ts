@@ -53,6 +53,16 @@ export const emptyData = (kind: FormKind, def?: FormDefinition): FormData =>
 
 export const newRow = (): FormRow => ({ id: newId(), values: {}, status: null });
 
+/** Er noe krysset av i vedlegget siden forrige lagring? (rad med status, detektor testet eller svar i sjekkliste) */
+export function hasNewTicks(before: FormData | null | undefined, after: FormData | null | undefined): boolean {
+  const ticks = (d: FormData | null | undefined) => new Set<string>([
+    ...((d?.rows ?? []) as (FormRow & { tested?: boolean })[]).filter((r) => r.status || r.tested).map((r) => `r:${r.id}`),
+    ...Object.entries(d?.answers ?? {}).filter(([, a]) => a?.answer).map(([k]) => `a:${k}`),
+  ]);
+  const old = ticks(before);
+  return [...ticks(after)].some((k) => !old.has(k));
+}
+
 /** Ferdige rader fra malen (f.eks. vanlige styringer). */
 export const presetRows = (def?: FormDefinition): FormRow[] =>
   (def?.preset_rows ?? []).map((values) => ({ id: newId(), values: { ...values }, status: null }));

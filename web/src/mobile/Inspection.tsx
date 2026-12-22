@@ -87,7 +87,9 @@ export function InspectionPage() {
   // «Ubesvart» huskes per kontroll til man bytter selv, så man slipper å velge det på nytt etter hvert punkt
   const filter: ListFilter = chosen?.id === id ? chosen.f : !completed && remembersOpen(id) ? 'ubesvart' : 'alle';
   const setFilter = (f: ListFilter) => { setChosen({ id, f }); rememberOpen(id, f === 'ubesvart'); };
-  const locked = planned || completed;
+  // En planlagt kontroll starter av seg selv ved første kryss. Sjekkpunkter og vedlegg legges til etter start.
+  const locked = completed;
+  const noAdd = planned || completed;
   const answered = results.filter((r) => r.result != null).length;
   const devByResult = new Map<string, number>();
   deviations.filter((d) => d.inspection_result_id && d.kind === 'avvik').forEach((d) => devByResult.set(d.inspection_result_id!, (devByResult.get(d.inspection_result_id!) ?? 0) + 1));
@@ -135,6 +137,7 @@ export function InspectionPage() {
             <Text fw={600}>Planlagt kontroll {controlNumber(i)}</Text>
             <Text size="sm">Planlagt: {plannedLabel(i)}</Text>
             {i.comment && <Text size="sm">Beskjed: {i.comment}</Text>}
+            <Text size="sm" c="dimmed" mt={4}>Kontrollen starter også av seg selv når du begynner å krysse av.</Text>
             <Button mt="sm" color="dark" leftSection={<IconPlayerPlay size={16} />} onClick={() => run(() => startPlanned(i), 'Kontrollen er startet')}>Start kontroll</Button>
           </Box>
         )}
@@ -182,7 +185,7 @@ export function InspectionPage() {
         <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
           onToggle={(r) => (r.result == null ? run(() => saveResult({ ...r, result: 'ok' })) : setAnswering(r))}
           onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
-        {!locked && results.length > 0 && (
+        {!noAdd && results.length > 0 && (
           <Box p="md"><Button fullWidth variant="default" leftSection={<IconListSearch size={16} />} onClick={() => nav(`/m/legg-til/${id}`)}>Legg til sjekkpunkt</Button></Box>
         )}
       </>}
@@ -204,7 +207,7 @@ export function InspectionPage() {
           </Row>
         ))}
         {forms.length === 0 && docs.length === 0 && <Empty>Ingen vedlegg</Empty>}
-        {!locked && <Group p="md" gap="sm">
+        {!noAdd && <Group p="md" gap="sm">
           <Button variant="default" leftSection={<IconPaperclip size={16} />} onClick={() => setAddingForm(true)}>Legg til vedlegg</Button>
           <FileButton accept="application/pdf,image/*" multiple onChange={(files) => run(async () => {
             for (const f of files) await addDocument(i.id, f);
@@ -240,12 +243,12 @@ export function InspectionPage() {
         planned ? { label: 'Start kontroll', icon: IconPlayerPlay, onClick: () => run(() => startPlanned(i), 'Kontrollen er startet') }
           : completed ? { label: 'Gjenåpne kontrollen', icon: IconRotate, onClick: () => run(() => reopenInspection(i)) }
             : { label: 'Fullfør kontrollen', icon: IconCircleCheck, onClick: () => { setSummary(i.summary ?? ''); setCompleting(true); } },
-        { label: 'Legg til sjekkpunkt', icon: IconListSearch, disabled: locked, divider: true, onClick: () => nav(`/m/legg-til/${id}`) },
+        { label: 'Legg til sjekkpunkt', icon: IconListSearch, disabled: noAdd, divider: true, onClick: () => nav(`/m/legg-til/${id}`) },
         { label: 'Nytt avvik', icon: IconAlertCircle, color: C.avvik, disabled: locked, onClick: () => newDeviation('avvik') },
         { label: 'Ny anbefaling', icon: IconThumbUp, color: C.anb, disabled: locked, onClick: () => newDeviation('anbefaling') },
         { label: 'Ny observasjon', icon: IconEye, color: C.obs, disabled: locked, onClick: () => newDeviation('observasjon') },
         { label: 'Ny måling', icon: IconGauge, color: C.maling, disabled: locked, onClick: () => nav(`/m/maling?inspectionId=${id}`) },
-        { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: locked, onClick: () => setAddingForm(true) },
+        { label: 'Legg til vedlegg', icon: IconPaperclip, disabled: noAdd, onClick: () => setAddingForm(true) },
         ...(tenantsOn ? [{ label: `Leietakere${tenants.length ? ` (${tenants.length})` : ''}`, icon: IconUsers, disabled: !tplace?.building, onClick: () => nav(`/m/leietakere/${tplace!.building!.id}`) }] : []),
         { label: 'Last ned rapport (PDF)', icon: IconFileTypePdf, divider: true, onClick: () => void downloadReport(id) },
         { label: 'Detaljer og forsidebilde', icon: IconCamera, onClick: () => nav(`/m/detaljer/${id}`) },

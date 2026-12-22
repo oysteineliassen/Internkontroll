@@ -7,7 +7,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AddCheckpointPage } from './AddCheckpoint';
 import { ConflictsPage } from './Conflicts';
 import { isConfigured, supabase } from '../lib/supabase';
-import { setCurrentUser } from '../offline/repo';
+import { onAutoStart, setCurrentUser } from '../offline/repo';
 import { claimDevice } from '../offline/sync';
 import { C } from './ui';
 import { HomePage } from './Home';
@@ -20,6 +20,7 @@ import { OrderPage } from './Order';
 import { FormPage } from './Form';
 import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './Customers';
 import { SyncPage } from './Sync';
+import { notifyOk } from './util';
 import { UpdateBanner } from './Update';
 import { SyncConfirm } from './useSync';
 
@@ -46,6 +47,7 @@ export function MobileApp() {
 
   // Send lokale endringer automatisk (etter lagring, ved åpning og når nettet kommer tilbake)
   useEffect(() => { if (userId) startAutoPush(); }, [userId]);
+  useEffect(() => { onAutoStart(() => notifyOk('Kontrollen er startet')); return () => onAutoStart(null); }, []);
 
   if (userId === undefined) return <Center h="100dvh"><Loader /></Center>;
   // Oppdateringsbanneret vises også på innloggingen, så en ny versjon kan tas i bruk før man logger inn

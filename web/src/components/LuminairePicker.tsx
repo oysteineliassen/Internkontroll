@@ -32,7 +32,7 @@ export function LuminairePicker({ opened, items, onClose, onPick, fullScreen }: 
 
   const showList = !!maker || !!s;
   return (
-    <Modal opened={opened} onClose={onClose} fullScreen={fullScreen} size="lg" padding="md"
+    <Modal opened={opened} onClose={onClose} fullScreen={fullScreen} size="lg" padding="md" zIndex={400} /* foran fullskjermvisningen av raden */
       title={(
         <Group gap="xs" wrap="nowrap">
           {maker && <ActionIcon variant="subtle" onClick={() => { setMaker(null); setSearch(''); }} aria-label="Tilbake til produsenter"><IconArrowLeft size={18} /></ActionIcon>}

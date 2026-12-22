@@ -2,7 +2,7 @@ import { measurementLinesFor } from '../lib/measurements';
 import { compressImage } from '../lib/images';
 import { markedPath, type Markup } from '../lib/markup';
 import { usesAg } from '../lib/labels';
-import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, rowSummary, rowLocation } from '../lib/forms';
+import { dataForNewInspection, emptyData, includeInReportByDefault, fieldsOf, displayValue, hasNewTicks, rowSummary, rowLocation } from '../lib/forms';
 import type {
   CheckpointBankItem,
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
@@ -152,12 +152,31 @@ export const completeInspection = (i: Local<Inspection>, summary: string | null)
   saveInspection({ ...i, status: 'fullfort', completed_at: nowIso(), summary, started_at: i.started_at ?? nowIso() });
 export const reopenInspection = (i: Local<Inspection>) => saveInspection({ ...i, status: 'utkast', completed_at: null });
 
-export const saveResult = (r: Local<InspectionResult>) => write((now) => save('inspection_results', r, now));
+let started: (() => void) | null = null;
+/** Kalles når en planlagt kontroll er startet av seg selv (viser beskjed i appen). */
+export const onAutoStart = (f: (() => void) | null) => { started = f; };
+/**
+ * Planlagt kontroll starter av seg selv når man begynner å utføre den: svar, kryss i vedlegg, måling, avvik eller bilde.
+ * Å forberede et vedlegg (fylle inn eller importere rader) starter den ikke. Kalles SIST i transaksjonen,
+ * ellers kan nettleseren lukke den før resten er skrevet.
+ */
+async function startIfPlanned(inspectionId: string | null | undefined, now: string) {
+  const i = inspectionId ? ((await db().t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined) : undefined;
+  if (i?.status !== 'planlagt') return;
+  await save('inspections', { ...i, status: 'utkast', started_at: now, performed_by: i.performed_by ?? requireUserId() }, now);
+  started?.();
+}
+
+export const saveResult = (r: Local<InspectionResult>) => write(async (now) => {
+  const saved = await save('inspection_results', r, now);
+  await startIfPlanned(r.inspection_id, now);
+  return saved;
+});
 
 /** «Alle ubesvarte OK». Endrer ikke punkter som er besvart. */
 export async function setUnansweredOk(list: Local<InspectionResult>[]): Promise<number> {
   const open = list.filter((r) => r.result == null);
-  if (open.length) await write(async (now) => { for (const r of open) await save('inspection_results', { ...r, result: 'ok' }, now); });
+  if (open.length) await write(async (now) => { for (const r of open) await save('inspection_results', { ...r, result: 'ok' }, now); await startIfPlanned(open[0].inspection_id, now); });
   return open.length;
 }
 
@@ -208,6 +227,7 @@ export async function createDeviationFrom(r: Local<InspectionResult>, kind: 'avv
       ...(opts.grade ?? {}),
       created_by: requireUserId(), created_at: now,
     }, now);
+    await startIfPlanned(insp.id, now);
   });
   return id;
 }
@@ -217,10 +237,13 @@ export async function createStandaloneDeviation(installationId: string, inspecti
   const orgId = await requireOrgId();
   const id = newId();
   const tenantPrefill = await lastTenantFields(inspectionId);
-  await write((now) => save('deviations', {
-    id, org_id: orgId, installation_id: installationId, inspection_id: inspectionId, kind, title: titleFor(kind),
-    severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...tenantPrefill, ...extra,
-  }, now));
+  await write(async (now) => {
+    await save('deviations', {
+      id, org_id: orgId, installation_id: installationId, inspection_id: inspectionId, kind, title: titleFor(kind),
+      severity: null, status: 'apen', created_by: requireUserId(), created_at: now, ...tenantPrefill, ...extra,
+    }, now);
+    await startIfPlanned(inspectionId, now);
+  });
   return id;
 }
 
@@ -347,6 +370,9 @@ export async function addPhoto(owner: Owner, file: File | Blob, kind: Attachment
       ...(opts.caption ? { caption: opts.caption } : {}),
       _file: 'LOCAL_PENDING', _attempts: 0, _next: 0, _terr: null,
     } as unknown as AttachmentRow, now);
+    if (owner.table === 'inspection_results' || owner.table === 'inspection_forms') {
+      await startIfPlanned((await d.t(owner.table).get(owner.id))?.inspection_id as string | undefined, now);
+    }
   });
   return id;
 }
@@ -448,6 +474,7 @@ export async function saveMeasurement(m: Local<InspectionMeasurement>) {
       sort = Math.max(0, ...all.map((x) => Number(x.sort_order ?? 0))) + 10;
     }
     await save('inspection_measurements', { ...m, sort_order: sort, created_at: m.created_at ?? now }, now);
+    await startIfPlanned(m.inspection_id, now);
   });
 }
 export const deleteMeasurement = (m: Local<InspectionMeasurement>) => write((now) => save('inspection_measurements', { ...m, deleted_at: now }, now));
@@ -491,6 +518,7 @@ export async function saveFormData(formId: string, data: FormData) {
     const cur = (await db().t('inspection_forms').get(formId)) as unknown as Local<InspectionForm> | undefined;
     if (!cur) throw new Error('Vedlegget finnes ikke');
     if (JSON.stringify(cur.data) !== JSON.stringify(data)) await save('inspection_forms', { ...cur, data }, now);
+    if (hasNewTicks(cur.data, data)) await startIfPlanned(cur.inspection_id, now);
   });
 }
 
@@ -537,6 +565,7 @@ export async function createDeviationFromRow(formId: string, rowId: string, resu
       ...tenantPrefill,
       created_by: requireUserId(), created_at: now,
     }, now);
+    await startIfPlanned(insp.id, now);
   });
   return id;
 }

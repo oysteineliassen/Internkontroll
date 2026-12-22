@@ -320,6 +320,11 @@ const server = http.createServer((req, res) => {
     await dlg().getByPlaceholder('Henter anlegg …').waitFor({ timeout: 3000 });
   }, /POST inspections/);
   delete slow.installations;
+  // Planlagt kontroll starter når noe krysses av i et vedlegg
+  await flow('vedlegg_starter_kontroll', '/kontroller/k2?fane=vedlegg', async () => {
+    await page.getByText('Detektorliste', { exact: true }).first().click(); await page.waitForTimeout(500);
+    await dlg().getByLabel('Testet 1.002').click();
+  }, /PATCH inspections .*"status":"utkast"/);
   await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
   // Rette prosjektnummeret: tilbud om å sette det på kontroller som ikke er fullført og mangler nummer
