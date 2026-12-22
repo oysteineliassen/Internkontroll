@@ -25,6 +25,8 @@ Avklares på møtet 04.01 (sak 10 i `moete-2027-01-04.md`).
 ## Backup fra serveren
 Avklares på møtet 04.01 (sak 11). Supabase-backup dekker ikke bilder og dokumenter i lagringen. Forslag: nattlig jobb (GitHub Actions) som tar kopi av database og filer, krypterer og laster opp til lokal server og/eller Microsoft 365. Test gjenoppretting jevnlig.
 
+Avklart 22.12.2026: vi har både Microsoft 365 og server på kontoret. Foretrukket løsning, i stedet for GitHub Actions: serveren på kontoret henter kopien selv hver natt (database, bilder og dokumenter), krypterer den, lagrer lokalt og laster opp til SharePoint/OneDrive. Da trenger ikke kontornettet åpnes mot internett, og nøklene ligger ikke på GitHub. Mangler: type server, ledig plass, hvem som drifter den, og godkjenning av tilgang til Microsoft 365.
+
 ## Ideer fra gjennomgangen av Norik (21.12.2026)
 Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestemt.
 
