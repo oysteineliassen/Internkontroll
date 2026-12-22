@@ -2,11 +2,12 @@ import {
   Alert, Anchor, Box, Button, Card, Image, FileButton, Grid, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Timeline, Title,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
-import { IconCamera, IconDeviceFloppy, IconPencil, IconTool } from '@tabler/icons-react';
+import { IconArrowsRightLeft, IconCamera, IconDeviceFloppy, IconPencil, IconTool } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { MoveDeviationWeb } from '../components/MoveDeviationWeb';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { DropFiles } from '../components/DropFiles';
 import { MoreMenu, PageHeader, PhotoGrid, WebMarkup, SeverityBadge, StatusBadge, confirmDelete, notifyError, notifyOk, Loading } from '../components/Ui';
@@ -106,6 +107,7 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
   const [saving, setSaving] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => { if (dev.data) setForm(toForm(dev.data)); }, [dev.data]);
 
@@ -141,6 +143,8 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
     } catch (e) { notifyError(e); } finally { setSaving(false); }
   }
 
+  // Forvalter (kunde) kan ikke flytte avvik
+  const canMove = ['admin', 'tekniker'].includes(profiles.data?.find((p) => p.id === userId)?.role ?? '');
   const staff = (profiles.data ?? []).filter((p) => p.role !== 'forvalter' && p.active).map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
 
   return (
@@ -156,9 +160,10 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
         actions={<>
           <StatusBadge status={d.status} /> <SeverityBadge d={d} />
           {d.work_order_id && <OrderLink id={d.work_order_id} />}
-          <MoreMenu items={[isAdmin && { label: 'Slett avviket', danger: true, onClick: () => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); if (onClose) onClose(); else nav('/avvik'); }) }]} />
+          <MoreMenu items={[canMove && { label: 'Flytt avviket', icon: <IconArrowsRightLeft size={16} />, onClick: () => { if (changed) notifyError('Lagre endringene i avviket før du flytter det'); else setMoving(true); } }, isAdmin && { label: 'Slett avviket', danger: true, onClick: () => confirmDelete('avviket', async () => { await softDelete('deviations', id); qc.invalidateQueries({ queryKey: ['deviations'] }); if (onClose) onClose(); else nav('/avvik'); }) }]} />
         </>}
       />
+      {moving && <MoveDeviationWeb d={d} onClose={() => setMoving(false)} onMoved={refresh} />}
       {isOverdue(d) && <Alert color="red" mb="md">Fristen ({dayjs(d.due_date).format('DD.MM.YYYY')}) er passert.</Alert>}
       <Grid gutter="xl">
         <Grid.Col span={{ base: 12, md: 7 }}>

@@ -576,6 +576,35 @@ const server = http.createServer((req, res) => {
     await page.getByRole('button', { name: 'Tilbake' }).click(); await wait(500);
     if (at() !== '/m' || await page.evaluate(() => history.state?.idx) >= len) throw new Error('pilen gikk ikke tilbake til oversikten: ' + at());
   });
+  // Sist: legger til egne kontroller
+  await check('flytt_avvik', async () => {
+    // Egne kontroller, så steget ikke avhenger av hva andre steg har fullført
+    T.inspections.push(c({ id: 'kfa', installation_id: 'i2', title: 'Brannalarm', performed_by: ME, status: 'utkast', started_at: '2026-11-12T08:00:00Z', number: 91 }),
+      c({ id: 'kfb', installation_id: 'i3', title: 'Brannalarm', performed_by: ME, status: 'utkast', started_at: '2026-11-12T08:00:00Z', number: 92 }));
+    T.inspection_results.push(...[['rfa', 'Er detektorene hele?', 'avvik'], ['rfb', 'Er sentralen uten feil?', 'ok']].map(([id, item_text, result], n) =>
+      c({ id, inspection_id: 'kfa', checklist_item_id: null, sort_order: n + 1, section: 'Flytting', item_text, measurement_type: 'none', result })));
+    const d = c({ id: 'dfl', installation_id: 'i2', inspection_id: 'kfa', inspection_result_id: 'rfa', number: 77, title: 'Feilført avvik', kind: 'avvik', severity: 2, grade_code: 'AG2', status: 'apen', location: 'Gang', tenant_id: 'tn1', work_order_id: 'o1', created_by: ME });
+    T.deviations.push(d); await go('/m'); await page.getByRole('button', { name: 'Synkroniser' }).first().click(); await wait(800); if (await dlg().count()) await dlg().getByRole('button', { name: 'Synkroniser' }).click(); await wait(3500); sent();
+    await go('/m/avvik/dfl'); await wait(500); await page.getByLabel('Lokasjon').fill('Kjeller');
+    // Først til et annet sjekkpunkt i samme kontroll
+    const other = T.inspection_results.find((r) => r.id === 'rfb');
+    await click(btn('Flytt avvik'), 'Flytt avvik');
+    await click(dlg().getByRole('textbox', { name: 'Sjekkpunkt' }), 'Sjekkpunkt'); await click(page.getByRole('option', { name: other.item_text }).first(), 'sjekkpunktet');
+    await click(dlg().getByRole('button', { name: 'Flytt avviket' }), 'Flytt avviket'); await wait(5000); sent();
+    if (await dlg().count()) throw new Error('vinduet ble ikke lukket');
+    if (T.deviations.find((y) => y.id === 'dfl').inspection_result_id !== other.id || T.inspection_results.find((r) => r.id === other.id).result !== 'avvik') throw new Error('sjekkpunktet ble ikke byttet');
+    // Så til et annet bygg
+    await click(btn('Flytt avvik'), 'Flytt avvik');
+    await click(dlg().getByRole('textbox', { name: 'Bygg' }), 'Bygg'); await click(page.getByRole('option', { name: /Butikksenteret/ }), 'annet bygg');
+    await click(dlg().getByRole('textbox', { name: 'Flytt til' }), 'Flytt til');
+    if (await page.getByRole('option', { name: /id 14/ }).count()) throw new Error('andres kontroll skal ikke vises');
+    await click(page.getByRole('option', { name: /id 92/ }), 'kontrollen'); await wait(300);
+    await dlg().getByText(/flyttes til en annen kunde: Testkunde Handel AS/).waitFor({ timeout: 3000 });
+    await shot('flytt_app');
+    await click(dlg().getByRole('button', { name: 'Flytt avviket' }), 'Flytt avviket'); await wait(5000); sent();
+    const x = T.deviations.find((y) => y.id === 'dfl');
+    if (T.inspection_results.find((r) => r.id === other.id).result !== null) throw new Error('det gamle sjekkpunktet ble ikke ubesvart'); if (x.inspection_id !== 'kfb' || x.installation_id !== 'i3' || x.inspection_result_id !== null || x.tenant_id !== null || x.work_order_id !== null || x.location !== 'Kjeller' || x.grade_code !== 'AG2') throw new Error('feil flytting: ' + JSON.stringify(x));
+  });
 
   await browser.close(); server.close();
   if (failures.length) { console.error('\n' + failures.length + ' steg feilet:\n- ' + failures.join('\n- ')); process.exit(1); }

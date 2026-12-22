@@ -8,6 +8,7 @@ import type {
   Attachment, ChecklistItem, ChecklistTemplate, Deviation, DeviationStatus, FormData, FormKind, FormTemplate,
   Inspection, InspectionForm, InspectionMeasurement, InspectionResult, Installation, WorkOrder, Building, Customer, PlanMarker, Tenant } from '../lib/types';
 import { COMMON } from '../lib/tenants';
+import { type MoveSource, type MoveTarget, moveBlocked, planMove } from '../lib/moveDeviation';
 import { type AttachmentRow, localDb, type Row } from './localdb';
 import { nowIso } from './time';
 
@@ -326,6 +327,38 @@ function withStatusFields(d: Local<Deviation>, now: string): Local<Deviation> {
 export async function saveDeviation(d: Local<Deviation>) {
   if (currentRole === 'utbedrer') throw new Error(LOCKED_MESSAGE);
   await write((now) => save('deviations', withStatusFields(d, now), now));
+}
+
+/** Der avviket ligger nå (for «Flytt avvik»). */
+export async function moveSource(d: Local<Deviation>): Promise<MoveSource> {
+  const one = async <T>(t: string, id: string | null) => (id ? ((await db().t(t).get(id)) as unknown as T | undefined) ?? null : null);
+  const by = async <T extends { deleted_at?: string | null }>(t: string, col: string, id: string | null) =>
+    (id ? ((await db().t(t).where(col).equals(id).toArray()) as unknown as T[]).filter((x) => x.deleted_at == null) : []);
+  return {
+    installation: await one<Installation>('installations', d.installation_id),
+    inspection: await one<Inspection>('inspections', d.inspection_id),
+    result: await one<InspectionResult>('inspection_results', d.inspection_result_id),
+    siblings: await by<Deviation>('deviations', 'inspection_result_id', d.inspection_result_id),
+    resultPhotos: await by<Attachment>('attachments', 'inspection_result_id', d.inspection_result_id),
+    devPhotos: await by<Attachment>('attachments', 'deviation_id', d.id),
+  };
+}
+
+/** Flytt avviket til et annet sjekkpunkt, en annen kontroll eller et annet bygg. Alt lagres samlet, også ulagrede endringer i [d]. */
+export async function moveDeviation(d: Local<Deviation>, to: MoveTarget, takePhotos: boolean) {
+  if (currentRole === 'utbedrer') throw new Error(LOCKED_MESSAGE);
+  // Leses før transaksjonen: ellers kan den lukkes før alt er skrevet
+  const src = await moveSource(d);
+  const stop = moveBlocked(d, src);
+  if (stop) throw new Error(stop);
+  const p = planMove(d, src, to, takePhotos);
+  await write(async (now) => {
+    for (const a of p.movePhotos) await save('attachments', { ...a, inspection_result_id: null, deviation_id: d.id }, now);
+    for (const a of p.dropPhotos) await save('attachments', { ...a, deleted_at: now }, now);
+    if (p.resetOld) await save('inspection_results', { ...src.result!, result: null }, now);
+    if (p.setNew) await save('inspection_results', { ...to.result!, result: 'avvik' }, now);
+    await save('deviations', withStatusFields({ ...d, ...p.patch }, now), now);
+  });
 }
 
 /** Utbedring/handling, med eventuell statusendring og «etter»-bilder. */

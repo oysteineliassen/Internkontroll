@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Box, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { IconCamera, IconLock, IconMapPin, IconPencil, IconTrash, IconX } from '@tabler/icons-react';
+import { IconArrowsRightLeft, IconCamera, IconLock, IconMapPin, IconPencil, IconTrash, IconX } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { choiceGroups, choiceOf, choicePatch, fmtDateTime, type GradeChoice, STATUSES, statusLabel } from '../lib/labels';
@@ -8,6 +8,7 @@ import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type
 import { changedFields, deleteActionDraft, loadActionDraft, loadFieldDraft, saveActionPhotos, saveActionText, saveFieldDraft } from '../offline/drafts';
 import { useActionDraft, usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, DraftNotice, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
+import { MoveDeviation } from './MoveDeviation';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
 import { notifyError, notifyOk } from './util';
@@ -41,6 +42,7 @@ export function DeviationPage({ userId }: { userId: string }) {
   const [resume, setResume] = useState(false);
   const actionDraft = useActionDraft(id);
   const [marking, setMarking] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Ulagrede endringer ligger på telefonen, så de ikke går tapt om appen lukkes eller man går tilbake
   const [restored, setRestored] = useState(false);
@@ -150,7 +152,13 @@ export function DeviationPage({ userId }: { userId: string }) {
         {actions.map((a) => <ActionCard key={a.id} a={a} who={profiles.find((p) => p.id === a.performed_by)} />)}
 
         {!utbedrer && (
-          <Button mt="lg" variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={() => setConfirmDelete(true)} style={{ alignSelf: 'flex-start' }}>
+          <Button mt="lg" variant="default" leftSection={<IconArrowsRightLeft size={16} />} onClick={() => setMoving(true)} style={{ alignSelf: 'flex-start' }}>
+            Flytt {kindName.toLowerCase()}
+          </Button>
+        )}
+        {moving && <MoveDeviation d={draft} userId={userId} onClose={() => setMoving(false)} onMoved={() => { void saveFieldDraft(stored.id, {}); }} />}
+        {!utbedrer && (
+          <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={() => setConfirmDelete(true)} style={{ alignSelf: 'flex-start' }}>
             Slett {kindName.toLowerCase()}
           </Button>
         )}

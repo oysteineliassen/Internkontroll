@@ -359,6 +359,19 @@ const server = http.createServer((req, res) => {
     /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
   await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
+  // Flytt avvik til kontroll på et annet bygg
+  await flow('flytt_avvik', '/avvik/d1', async () => {
+    await page.getByRole('button', { name: 'Flere valg' }).click(); await page.getByRole('menuitem', { name: 'Flytt avviket' }).click(); await page.waitForTimeout(700);
+    if (!(await dlg().getByRole('button', { name: 'Flytt avviket' }).isEnabled())) throw new Error('uten sjekkpunkt i samme kontroll skal kunne velges');
+    await dlg().getByRole('textbox', { name: 'Bygg' }).click(); await page.getByRole('option').filter({ hasText: place2.buildings.name }).last().click();
+    if (!(await dlg().getByRole('button', { name: 'Flytt avviket' }).isDisabled())) throw new Error('kan flytte uten å velge mål');
+    await dlg().getByRole('textbox', { name: 'Flytt til' }).click(); await page.waitForTimeout(300);
+    if (await page.getByRole('option', { name: /2612/ }).count()) throw new Error('planlagt kontroll skal ikke kunne velges');
+    await page.getByRole('option', { name: /id 2613/ }).click(); await page.waitForTimeout(400);
+    await dlg().getByRole('textbox', { name: 'Sjekkpunkt' }).click(); await page.getByRole('option', { name: 'Brannalarmsentral uten feil' }).click(); await page.waitForTimeout(300);
+    if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/flytt_web.png' });
+    await dlg().getByRole('button', { name: 'Flytt avviket' }).click();
+  }, /PATCH deviations .*"installation_id":"i2","inspection_id":"k3","inspection_result_id":"r1"/, { note: /Avviket er flyttet/ });
   // Dato skrevet med tastaturet: dag og måned skal ikke byttes om
   await flow('avvik_frist_tastet', '/avvik/d1', async () => { await page.getByLabel('Frist').first().fill('03.02.2027'); await page.keyboard.press('Tab'); await btn('Lagre')(); }, /PATCH deviations .*"due_date":"2027-02-03"/, { note: /lagret/ });
   await flow('marker_bilde_web', '/avvik/d4', async () => {
