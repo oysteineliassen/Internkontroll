@@ -4,7 +4,7 @@ import {
 import { IconDownload, IconPencil, IconPlus, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
-import { coverage, type Coverage, type DetectorSort, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../lib/detectors';
+import { coverage, type Coverage, detectorIdentity, type DetectorSort, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../lib/detectors';
 import { newId } from '../lib/db';
 import { downloadFile, parseCsv, parseXlsx, toCsv, toXlsx } from '../lib/sheet';
 import type { DetectorData, DetectorRow, FormField } from '../lib/types';
@@ -26,8 +26,8 @@ function CoverageTile({ title, c }: { title: string; c: Coverage }) {
 }
 
 /**
- * Detektorliste: kryss av «Testet» (dato settes automatisk), telling mot mål, sortering etter adresse
- * eller sist testet, søk, rediger rader, import/eksport (CSV og Excel). Brukes på nettsiden og i appen.
+ * Detektorliste: kryss av «Testet» (dato settes automatisk), telling mot mål, sortering etter adresse,
+ * sone eller sist testet, søk, rediger rader, import/eksport (CSV og Excel). Brukes på nettsiden og i appen.
  */
 /**
  * Linja under adressen: sonenavnet (og plassering hvis den er noe annet).
@@ -40,6 +40,12 @@ export function subLine(v: Record<string, string | undefined>): string {
   return [!inAddr && v.sloyfe && `Sløyfe ${v.sloyfe}`, v.sone, plass].filter(Boolean).join(' · ');
 }
 
+/** Når sonen er det som skiller detektorene: plassering under sonen, og adressen bare når den ikke er lik på alle. */
+export function zoneSubLine(v: Record<string, string | undefined>, sameAddress: boolean): string {
+  const plass = v.plassering && v.plassering !== v.sone ? v.plassering : '';
+  return [plass, !sameAddress && v.adresse && `Adresse ${v.adresse}`].filter(Boolean).join(' · ');
+}
+
 /** Regneark detektorlisten kan importere (også ved dra og slipp). */
 export const SHEET_ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -48,7 +54,14 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly, f
   /** Regneark dratt inn i vinduet: importeres som med «Importer». */
   file?: File | null;
 }) {
-  const [sort, setSort] = useState<DetectorSort>('adresse');
+  // Starter med det som skiller detektorene på anlegget (adresse eller sone), til brukeren velger selv
+  const [picked, setSort] = useState<DetectorSort | null>(null);
+  const identity = useMemo(() => detectorIdentity(data.rows), [data.rows]);
+  const sort = picked ?? identity;
+  const showBy = sort === 'sist_testet' ? identity : sort;
+  const hasZones = data.rows.some((r) => (r.values.sone ?? '').trim());
+  const sameAddress = new Set(data.rows.map((r) => `${r.values.sloyfe ?? ''}|${r.values.adresse ?? ''}`)).size <= 1;
+  const nameOf = (r: DetectorRow) => (showBy === 'sone' ? r.values.sone || '(uten sone)' : r.values.adresse || '(uten adresse)');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<DetectorRow | null>(null);
   const [imp, setImp] = useState<{ rows: DetectorRow[]; unknown: string[]; name: string } | null>(null);
@@ -88,7 +101,7 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly, f
 
       <Group gap="xs" wrap="wrap">
         <SegmentedControl size="xs" value={sort} onChange={(v) => setSort(v as DetectorSort)}
-          data={[{ value: 'adresse', label: 'Adresse' }, { value: 'sist_testet', label: 'Sist testet' }]} />
+          data={[{ value: 'adresse', label: 'Adresse' }, ...(hasZones || sort === 'sone' ? [{ value: 'sone', label: 'Sone' }] : []), { value: 'sist_testet', label: 'Sist testet' }]} />
         <TextInput size="xs" placeholder="Søk" leftSection={<IconSearch size={14} />} value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 1, minWidth: 120 }} />
         {!readOnly && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEdit({ id: newId(), values: {}, tested: false, last_tested: null })}>Ny</Button>}
         {!readOnly && (
@@ -114,14 +127,14 @@ export function DetectorListEditor({ title, columns, data, onChange, readOnly, f
       <Stack gap={0} style={{ border: data.rows.length ? '1px solid var(--mantine-color-gray-3)' : undefined, borderRadius: 10, overflow: 'hidden', background: 'white' }}>
         {shown.map((r) => (
           <Group key={r.id} gap={10} px={10} py={8} wrap="nowrap" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)', background: r.tested ? '#F1F8F2' : undefined }}>
-            <Checkbox size="lg" color="green" disabled={readOnly} checked={r.tested} aria-label={`Testet ${r.values.adresse ?? ''}`}
+            <Checkbox size="lg" color="green" disabled={readOnly} checked={r.tested} aria-label={`Testet ${nameOf(r)}`}
               onChange={() => setRows(data.rows.map((x) => (x.id === r.id ? toggleTested(x, today) : x)))} />
             <Box style={{ flex: 1, minWidth: 0 }} onClick={() => !readOnly && setEdit(r)}>
               <Group gap={6} wrap="nowrap">
-                <Text fw={700} size="sm">{r.values.adresse || '(uten adresse)'}</Text>
+                <Text fw={700} size="sm">{nameOf(r)}</Text>
                 {r.values.type && <Badge size="sm" variant="light" color={/manuell/i.test(r.values.type) ? 'red' : 'gray'}>{r.values.type}</Badge>}
               </Group>
-              <Text size="xs" c="dimmed" lineClamp={2}>{subLine(r.values) || ' '}</Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>{(showBy === 'sone' ? zoneSubLine(r.values, sameAddress) : subLine(r.values)) || ' '}</Text>
             </Box>
             <Text size="xs" c={r.tested ? 'green.8' : 'dimmed'} ta="right" w={92} fw={r.tested ? 600 : 400}>
               {r.tested ? `Testet ${fmt(r.last_tested)}` : r.last_tested ? `Sist ${fmt(r.last_tested)}` : 'Ikke registrert'}

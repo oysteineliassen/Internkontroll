@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
 import { categoryInfo, categoryOf, disciplineLabel, fmtMoney, gradeInfo, intervalLabel, statusLabel } from '../labels';
 import { asDetectors, columnOrder, displayValue, fieldsOf, statusLabels } from '../forms';
-import { coverage, sortDetectors } from '../detectors';
+import { coverage, detectorIdentity, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
 import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti, withUnit } from '../multiValue';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
@@ -514,7 +514,7 @@ function FormPage({ data, form, inline }: { data: ReportData; form: ReportForm; 
           {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{f.label}</Text>)}
           <Text style={{ width: 70 }}>Sist testet</Text>
         </View>
-        {sortDetectors(det.rows, 'adresse').map((r) => (
+        {sortDetectors(det.rows, detectorIdentity(det.rows)).map((r) => (
           <View key={r.id} style={[s.tr, r.tested ? { backgroundColor: '#eef7ef' } : {}]} wrap={false}>
             {fields.map((f) => <Text key={f.key} style={{ flex: 1, paddingLeft: 4 }}>{r.values[f.key] ?? ''}</Text>)}
             <Text style={{ width: 70 }}>{r.last_tested ? d(r.last_tested) : '–'}{r.tested ? ' ✓' : ''}</Text>

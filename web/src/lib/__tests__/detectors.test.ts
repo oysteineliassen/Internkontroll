@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverage, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../detectors';
+import { coverage, detectorIdentity, fromSheet, mergeImport, sortDetectors, toSheet, toggleTested } from '../detectors';
 import { parseCsv, parseXlsx, toCsv, toXlsx } from '../sheet';
 import { dataForNewInspection } from '../forms';
 import type { DetectorRow, FormData, FormField } from '../types';
@@ -52,6 +52,29 @@ describe('detektorliste', () => {
     // Ny innlesing med Autronica-adresse «A1 001» oppdaterer «1.001» (beholder testet-dato) i stedet for å lage dobbelt
     const again = mergeImport(merged, [row('A1 001', 'Røyk')]);
     expect(again.map((r) => [r.values.adresse, r.last_tested])).toEqual([['A1 001', '2025-01-01'], ['1.002', null]]);
+  });
+  describe('én sone per detektor og samme adresse på alle', () => {
+    const z = (sone: string, plassering: string, last: string | null = null): DetectorRow => ({ id: `s${sone}`, values: { adresse: '1', type: 'Røyk', sone, plassering }, tested: false, last_tested: last });
+    const rows = [z('10', 'Kontor'), z('2', 'Korridor', '2025-01-01'), z('1', 'Gang')];
+    it('bruker sonen, i naturlig rekkefølge', () => {
+      expect(detectorIdentity(rows)).toBe('sone');
+      expect(sortDetectors(rows, 'sone').map((r) => r.values.sone)).toEqual(['1', '2', '10']);
+      expect(sortDetectors(rows, 'sist_testet').map((r) => r.values.sone)).toEqual(['1', '10', '2']);
+      expect(toSheet(COLS, rows).slice(1).map((r) => r[3])).toEqual(['1', '2', '10']);
+    });
+    it('vanlige anlegg med flere detektorer per sone bruker fortsatt adressen', () => {
+      expect(detectorIdentity([row('1.001', 'Røyk'), row('1.002', 'Røyk')].map((r) => ({ ...r, values: { ...r.values, sone: 'BUTIKK' } })))).toBe('adresse');
+      expect(detectorIdentity([])).toBe('adresse');
+    });
+    it('ny innlesing oppdaterer riktig rad og beholder dato, uten å overskrive de andre', () => {
+      const merged = mergeImport(rows, [z('1', 'Gang ved toalett'), z('2', 'Korridor'), z('10', 'Kontor'), z('11', 'Lager')]);
+      expect(sortDetectors(merged, 'sone').map((r) => [r.values.sone, r.values.plassering, r.last_tested])).toEqual([
+        ['1', 'Gang ved toalett', null], ['2', 'Korridor', '2025-01-01'], ['10', 'Kontor', null], ['11', 'Lager', null]]);
+    });
+    it('første innlesing i en liste med én slik detektor lager ikke feil treff', () => {
+      const merged = mergeImport([z('2', 'Korridor', '2025-01-01')], [z('1', 'Gang'), z('2', 'Korridor')]);
+      expect(sortDetectors(merged, 'sone').map((r) => [r.values.sone, r.last_tested])).toEqual([['1', null], ['2', '2025-01-01']]);
+    });
   });
   it('deler felles «Sone/sløyfe» ved import', () => {
     const { rows, unknown } = fromSheet(COLS, [['Adresse', 'Type', 'Sone/sløyfe', 'Plassering', 'Sist testet'],

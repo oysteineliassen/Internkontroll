@@ -6,7 +6,8 @@ import type { Sheet } from './sheet';
  * Detektorliste: alle detektorer og manuelle meldere på anlegget.
  *  - «Testet» krysses av i kontrollen; dato sist testet settes automatisk og følger med videre.
  *  - Mål per kontroll: manuelle meldere 100 %, detektorer 10 % (25 % når sløyfen ikke kan skannes).
- *  - Sortering etter adresse (naturlig: 1.002 før 1.010) eller sist testet (uten registrert dato først).
+ *  - Sortering etter adresse (naturlig: 1.002 før 1.010), sone eller sist testet (uten registrert dato først).
+ *  - Noen leverandører gir hver detektor sin egen sone og samme adresse. Da er sonen det som skiller dem.
  */
 
 /** Standardkolonner (samme som migrasjon 22). */
@@ -37,17 +38,31 @@ export function coverage(d: DetectorData) {
 /** Naturlig sortering: tall i teksten sammenlignes som tall (1.2 < 1.10, sløyfe 2 < sløyfe 10). */
 export const naturalCompare = (a: string, b: string) => a.localeCompare(b, 'nb', { numeric: true, sensitivity: 'base' });
 
-export type DetectorSort = 'adresse' | 'sist_testet';
+export type DetectorSort = 'adresse' | 'sone' | 'sist_testet';
+const val = (r: DetectorRow, k: string) => (r.values[k] ?? '').trim();
+/** Hva som skiller detektorene på dette anlegget: sonen når det er flere ulike soner enn adresser, ellers adressen. */
+export function detectorIdentity(rows: DetectorRow[]): 'adresse' | 'sone' {
+  const zones = new Set(rows.map((r) => val(r, 'sone')).filter(Boolean));
+  const addrs = new Set(rows.filter((r) => val(r, 'adresse')).map((r) => `${val(r, 'sloyfe')}|${val(r, 'adresse')}`));
+  return zones.size > addrs.size ? 'sone' : 'adresse';
+}
 export function sortDetectors(rows: DetectorRow[], by: DetectorSort): DetectorRow[] {
   // Sløyfe først, så adresse (naturlig: sløyfe 2 før 10, 1.002 før 1.010)
   const byAddr = (a: DetectorRow, b: DetectorRow) =>
     naturalCompare(a.values.sloyfe ?? '', b.values.sloyfe ?? '') || naturalCompare(a.values.adresse ?? '', b.values.adresse ?? '');
+  // Sone (naturlig: 2 før 10), uten sone til slutt
+  const byZone = (a: DetectorRow, b: DetectorRow) => {
+    const za = val(a, 'sone'), zb = val(b, 'sone');
+    return za && zb ? naturalCompare(za, zb) || byAddr(a, b) : za ? -1 : zb ? 1 : byAddr(a, b);
+  };
   if (by === 'adresse') return [...rows].sort(byAddr);
+  if (by === 'sone') return [...rows].sort(byZone);
+  const tie = detectorIdentity(rows) === 'sone' ? byZone : byAddr;
   // Sist testet: uten registrert dato først, deretter eldst testet
   return [...rows].sort((a, b) => {
     const la = a.last_tested ?? '', lb = b.last_tested ?? '';
     if (la !== lb) return la === '' ? -1 : lb === '' ? 1 : la.localeCompare(lb);
-    return byAddr(a, b);
+    return tie(a, b);
   });
 }
 
@@ -64,7 +79,7 @@ const HEAD_TESTED = 'Sist testet';
 export function toSheet(columns: FormField[], rows: DetectorRow[]): Sheet {
   return [
     [...columns.map((c) => c.label), HEAD_TESTED],
-    ...sortDetectors(rows, 'adresse').map((r) => [...columns.map((c) => r.values[c.key] ?? ''), r.last_tested ? fmtDate(r.last_tested) : '']),
+    ...sortDetectors(rows, detectorIdentity(rows)).map((r) => [...columns.map((c) => r.values[c.key] ?? ''), r.last_tested ? fmtDate(r.last_tested) : '']),
   ];
 }
 const fmtDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : iso);
@@ -126,18 +141,29 @@ export function splitZoneLoop(v: string): Record<string, string> {
   return v.trim() ? { sone: v.trim() } : {};
 }
 
-/** Slå sammen import med eksisterende liste: samme adresse (og sone) oppdateres, nye legges til. */
+/**
+ * Slå sammen import med eksisterende liste: samme adresse oppdateres, nye legges til.
+ * Går samme adresse igjen på flere rader, må også sonen være lik, så ulike detektorer aldri overskriver hverandre.
+ */
 export function mergeImport(existing: DetectorRow[], incoming: DetectorRow[]): DetectorRow[] {
   // «1.004» (sløyfe 1) og Autronica-formen «A1 004» er samme detektor, så en ny innlesing oppdaterer i stedet for å lage dobbelt
-  const key = (r: DetectorRow) => {
+  const base = (r: DetectorRow) => {
     const m = /^[A-Z]?(\d+)[ .](\d{1,3})$/i.exec((r.values.adresse ?? '').trim());
     return m ? `${Number(m[1])}|${m[2].padStart(3, '0')}` : `${norm(r.values.sloyfe ?? '')}|${norm(r.values.adresse ?? '')}`;
   };
-  const byKey = new Map(existing.map((r) => [key(r), r]));
+  const repeated = new Set<string>();
+  for (const list of [existing, incoming]) {
+    const seen = new Set<string>();
+    for (const r of list) { const k = base(r); if (seen.has(k)) repeated.add(k); seen.add(k); }
+  }
+  const key = (r: DetectorRow) => (repeated.has(base(r)) ? `${base(r)}|${norm(val(r, 'sone'))}` : base(r));
+  // Hver rad i listen kan bare oppdateres én gang
+  const byKey = new Map<string, DetectorRow[]>();
+  for (const r of existing) byKey.set(key(r), [...(byKey.get(key(r)) ?? []), r]);
   const out = [...existing];
   for (const r of incoming) {
-    const old = byKey.get(key(r));
-    if (old && (r.values.adresse ?? '') !== '') {
+    const old = val(r, 'adresse') ? byKey.get(key(r))?.shift() : undefined;
+    if (old) {
       const i = out.indexOf(old);
       out[i] = { ...old, values: { ...old.values, ...r.values }, last_tested: old.last_tested ?? r.last_tested };
     } else out.push(r);

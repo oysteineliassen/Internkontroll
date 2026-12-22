@@ -40,7 +40,9 @@ const T = {
     ['BR5 Brannvarsling', 'Er detektorer for brannvarslingsanlegget riktig plassert?'], [null, 'Er orienteringsplanen på plass?'],
     [null, 'Er branndetektorene fri for skade?'], [null, 'Er nettspenning på brannalarmsentral normal?'],
   ].map(([section, text], i) => c({ id: `r${i}`, inspection_id: 'k1', sort_order: i, section, item_text: text, measurement_type: 'none', result: i === 4 ? 'avvik' : null })),
-  inspection_measurements: [], inspection_forms: [], work_orders: [c({ id: 'o1', number: 7, title: 'Utbedring Lagerbygget', assignee_id: ME, status: 'apen', building_id: 'b2', due_date: '2026-12-15' })],
+  inspection_measurements: [], inspection_forms: [c({ id: 'fz', inspection_id: 'k1', template_id: null, title: 'Detektorliste', kind: 'detectors', sort_order: 1, include_in_report: false,
+    definition: { fields: [{ key: 'adresse', label: 'Adresse', type: 'text' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'sone', label: 'Sone', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] },
+    data: { rows: [['10', 'Ansattkontor'], ['2', 'Korridor ved nybygg'], ['1', 'Gang ved toalett'], ['11', 'Pauserom'], ['3', 'Vaskerom/bøttekott']].map(([sone, plassering]) => ({ id: 'z' + sone, values: { adresse: '1', type: 'Røyk', sone, plassering }, tested: false, last_tested: null })) } })], work_orders: [c({ id: 'o1', number: 7, title: 'Utbedring Lagerbygget', assignee_id: ME, status: 'apen', building_id: 'b2', due_date: '2026-12-15' })],
   deviations: [c({ id: 'd1', installation_id: 'i2', inspection_id: 'k1', inspection_result_id: 'r4', number: 21, title: 'Detektor skadet', kind: 'avvik', severity: 3, status: 'apen', work_order_id: 'o1' })],
   deviation_actions: [], asset_items: [],
   tenants: [c({ id: 'tn1', building_id: 'b2', name: 'Kiosken', area: '1. etg', active: true, previous_names: [], sort_order: 0 })],
@@ -309,6 +311,17 @@ const server = http.createServer((req, res) => {
     const t = T.tenants.find((x) => x.name === 'Bakeriet');
     if (!t || t.building_id !== 'b2') throw new Error('leietakeren kom ikke fram');
     if (T.deviations.find((d) => d.id === 'd1').tenant_id !== t.id) throw new Error('avviket fikk ikke leietakeren');
+  });
+  await check('detektorliste_sone', async () => {
+    // Hver detektor har egen sone og samme adresse: listen starter sortert på sone, med sonen uthevet
+    await go('/m/vedlegg/fz'); await wait(500);
+    const order = () => page.locator('input[type=checkbox][aria-label^="Testet"]').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label').slice(7)).join(','));
+    if (await order() !== '1,2,3,10,11') throw new Error('feil rekkefølge: ' + await order());
+    await shot('detektorliste_sone_start');
+    await click(page.getByText('Adresse', { exact: true }).first(), 'Adresse');
+    if (await order() !== '1,1,1,1,1') throw new Error('«Adresse» virker ikke: ' + await order());
+    await click(page.getByText('Sone', { exact: true }).first(), 'Sone');
+    if (await order() !== '1,2,3,10,11') throw new Error('«Sone» virker ikke: ' + await order());
   });
   await check('ny_maling', async () => {
     await go('/m/kontroll/k1'); await menu('Ny måling');
