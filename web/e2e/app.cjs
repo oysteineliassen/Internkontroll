@@ -399,6 +399,38 @@ const server = http.createServer((req, res) => {
     await wait(5000); sent();
     if (!T.inspection_measurements.length) throw new Error('målingen kom ikke fram');
   });
+  await check('varsel_ulagret_maling', async () => {
+    const at = () => page.url().split('#')[1];
+    const q = page.getByText('Vil du lagre før du går tilbake?');
+    const felt = page.getByLabel(/^Resultat/);
+    await go('/m'); await go('/m/kontroll/k1');
+    // Uten endringer: ingen spørsmål
+    await menu('Ny måling'); await wait(400); await page.goBack(); await wait(500);
+    if (await q.count() || !at().startsWith('/m/kontroll/k1')) throw new Error('spurte uten endringer: ' + at());
+    // Telefonens tilbakeknapp to ganger: verdien står fortsatt
+    await menu('Ny måling'); await wait(400); await page.getByLabel(/Element/).first().fill('Varseltest'); await felt.fill('13,63');
+    for (let n = 0; n < 2; n++) {
+      await page.goBack().catch(() => null); await wait(500);
+      if (!(await q.count()) || !at().startsWith('/m/maling') || await felt.inputValue() !== '13,63') throw new Error('tilbakeknappen varslet ikke: ' + at());
+      if (n === 0) await shot('varsel_maling');
+      await click(btn(/Fortsett å fylle ut/), 'fortsett');
+    }
+    // Pilen → Forkast
+    await click(btn(/^Tilbake$/), 'pilen'); await click(btn(/Forkast/), 'forkast'); await wait(500);
+    if (!at().startsWith('/m/kontroll/k1')) throw new Error('forkast gikk feil sted: ' + at());
+    // Avbryt → Lagre: målingen kommer fram
+    await menu('Ny måling'); await wait(400); await page.getByLabel(/Element/).first().fill('Varseltest lagret'); await felt.fill('13,62');
+    await click(btn(/AVBRYT/), 'avbryt'); await click(dlg().getByRole('button', { name: 'Lagre' }), 'lagre'); await wait(5000); sent();
+    if (!at().startsWith('/m/kontroll/k1')) throw new Error('lagre gikk feil sted: ' + at());
+    const names = T.inspection_measurements.map((m) => m.element);
+    if (!names.includes('Varseltest lagret') || names.includes('Varseltest')) throw new Error('feil måling lagret');
+    // Tilbake derfra går rett til oversikten
+    await page.goBack(); await wait(600); if (at() !== '/m') throw new Error('historikken er feil: ' + at());
+    // Detaljer
+    await go('/m/kontroll/k1'); await click(btn(/^Detaljer$/).first(), 'detaljer'); await page.getByLabel('Kommentar / oppsummering').fill('Ulagret'); await page.goBack().catch(() => null); await wait(500);
+    if (!(await q.count())) throw new Error('Detaljer varslet ikke');
+    await click(btn(/Forkast/), 'forkast');
+  });
   await check('uten_nett_og_tilbake', async () => {
     await context.setOffline(true); await wait(500);
     await go('/m/punkt/r5'); await click(btn(/^OK$/).first(), 'OK');

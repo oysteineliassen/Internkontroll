@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { controlNumber, disciplineLabel, fmtDate, plannedLabel } from '../lib/labels';
 import { addPhoto, saveInspection } from '../offline/repo';
 import { useCard } from './data';
+import { LeaveDialog, useLeaveGuard } from './LeaveGuard';
 import { C, DarkHeader, Row, Screen, useBlobUrl, useFilePicker } from './ui';
 import { notifyError, notifyOk } from './util';
 
@@ -16,7 +17,10 @@ export function DetailsPage() {
   const cover = useBlobUrl(card?.coverId);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
-  useEffect(() => { if (card) { setTitle(card.inspection.title ?? ''); setSummary(card.inspection.summary ?? ''); } }, [card?.inspection.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [filled, setFilled] = useState(false);
+  useEffect(() => { if (card) { setTitle(card.inspection.title ?? ''); setSummary(card.inspection.summary ?? ''); setFilled(true); } }, [card?.inspection.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guard = useLeaveGuard(filled && !!card && card.inspection.status !== 'fullfort'
+    && (title !== (card.inspection.title ?? '') || summary !== (card.inspection.summary ?? '')));
   const [openCamera, input] = useFilePicker((f) => {
     if (!card?.building) return notifyError(new Error('Kontrollen mangler bygg'));
     addPhoto({ table: 'buildings', id: card.building.id }, f, 'forside').then(() => notifyOk('Forsidebildet er lagret')).catch(notifyError);
@@ -24,7 +28,7 @@ export function DetailsPage() {
   if (!card) return null;
   const i = card.inspection;
   const locked = i.status === 'fullfort';
-  const save = () => saveInspection({ ...i, title: title.trim() || null, summary: summary.trim() || null }).then(() => nav(-1)).catch(notifyError);
+  const save = () => saveInspection({ ...i, title: title.trim() || null, summary: summary.trim() || null }).then(guard.leave).catch(notifyError);
   const b = card.building;
   const info: [string, string | null | undefined][] = [
     ...((b?.contact_name || b?.contact_phone
@@ -34,8 +38,9 @@ export function DetailsPage() {
     ['Beskjed fra planlegging', i.comment], ['Kontrollnummer', `${controlNumber(i)}${i.number != null ? ` (id ${i.number})` : ''}`],
   ];
   return (
-    <Screen top={<DarkHeader title="Detaljer" onBack={() => nav(-1)} right={<Button variant="transparent" c="white" disabled={locked} onClick={save}>Lagre</Button>} />}>
+    <Screen top={<DarkHeader title="Detaljer" onBack={guard.back} right={<Button variant="transparent" c="white" disabled={locked} onClick={save}>Lagre</Button>} />}>
       {input}
+      <LeaveDialog guard={guard} onSave={save} text="Tittel eller kommentar er endret, men ikke lagret." />
       <Box pos="relative" onClick={openCamera} style={{ aspectRatio: '4 / 3', background: '#E9ECEF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
         {cover ? <Image src={cover} h="100%" w="100%" fit="cover" /> : <Stack align="center" gap={4}><IconCamera size={40} /><Text>Ta forsidebilde av bygget</Text></Stack>}
         <Box pos="absolute" right={10} bottom={10} p={8} bg="white" style={{ borderRadius: '50%', display: 'flex' }}><IconCamera size={20} /></Box>

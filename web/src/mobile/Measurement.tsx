@@ -10,6 +10,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Inspection, InspectionMeasurement, InspectionResult } from '../lib/types';
 import { createDeviationFrom, createStandaloneDeviation, deleteMeasurement, type Local, newMeasurement, saveMeasurement } from '../offline/repo';
 import { localDb } from '../offline/localdb';
+import { LeaveDialog, useLeaveGuard } from './LeaveGuard';
 import { C, DarkHeader, Screen } from './ui';
 import { useBatteryCapacity, useInstallationHistory, useRows } from './data';
 import { PreviousValue } from '../components/History';
@@ -22,6 +23,13 @@ export function measurementText(m: Pick<InspectionMeasurement, 'element' | 'type
   const value = withUnit(m.result, m.unit) || '–';
   const limits = [m.min_result && `min ${m.min_result}`, m.max_result && `maks ${m.max_result}`].filter(Boolean).join(', ');
   return `${what ? `${what}: ` : ''}${value}${limits ? ` (${limits})` : ''}`;
+}
+
+/** Det brukeren kan ha ført inn. Tomme batterilinjer teller ikke som endring. */
+function entered(m: InspectionMeasurement | null, mv: MultiValue | null): string {
+  if (!m) return '';
+  const lines = (mv?.lines ?? []).filter((l) => l.value != null && String(l.value).trim() !== '').map((l) => [l.label, String(l.value)]);
+  return JSON.stringify([[m.element, m.type, m.unit, m.result, m.min_result, m.max_result].map((v) => (v ?? '').trim()), lines, mv?.capacity_ah ?? null, mv?.hours ?? 24]);
 }
 
 const TYPES: [string, string][] = [
@@ -48,6 +56,8 @@ export function MeasurementPage() {
   const siblings = useRows<Local<InspectionMeasurement>>('inspection_measurements', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
   const results = useRows<Local<InspectionResult>>('inspection_results', 'inspection_id', inspectionId, (a, b) => a.sort_order - b.sort_order) ?? [];
   const [result, setResult] = useState<Local<InspectionResult> | null>(null);
+  const [loaded, setLoaded] = useState('');
+  const guard = useLeaveGuard(m != null && entered(m, mv) !== loaded);
 
   useEffect(() => {
     (async () => {
@@ -61,6 +71,7 @@ export function MeasurementPage() {
       const mm = existing ?? (insp ? { ...newMeasurement(insp, resultId), ...(r ? measurementPrefill(r) : {}) } : null);
       setM(mm);
       setMv(readMulti(mm?.result_values));
+      setLoaded(entered(mm, readMulti(mm?.result_values)));
       setResult(r ?? null);
       setItemText(r?.item_text ?? null);
     })().catch(notifyError);
@@ -80,7 +91,7 @@ export function MeasurementPage() {
       ...(multi && lines ? { result: linesText(lines.lines, clean(m.unit)).slice(0, 200) || null, result_values: lines } : { result: clean(m.result) }),
     });
   };
-  const save = () => store().then(() => nav(-1)).catch(notifyError);
+  const save = () => store().then(guard.leave).catch(notifyError);
   // «Neste måling»: lagre og gå til neste i listen, eller en ny hvis dette var den siste (erstatter i historikken,
   // så «tilbake» går til Målinger-fanen)
   const saveAndNext = () => store().then(() => {
@@ -114,9 +125,9 @@ export function MeasurementPage() {
 
   return (
     <Screen
-      top={<DarkHeader title="Måling" onBack={() => nav(-1)} right={<Group gap={4}>
+      top={<DarkHeader title="Måling" onBack={guard.back} right={<Group gap={4}>
         {id && <ActionIcon variant="transparent" c="white" onClick={() => setConfirmDelete(true)} aria-label="Slett"><IconTrash /></ActionIcon>}
-        <Button variant="transparent" c="white" onClick={() => nav(-1)}>AVBRYT</Button>
+        <Button variant="transparent" c="white" onClick={guard.back}>AVBRYT</Button>
       </Group>} />}
       bottom={
         <Group h={64} px={12} gap={10} wrap="nowrap" style={{ background: 'white', borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom)', boxSizing: 'content-box' }}>
@@ -163,9 +174,10 @@ export function MeasurementPage() {
         </Group>
         <Box h={20} />
       </Stack>
+      <LeaveDialog guard={guard} onSave={save} text="Målingen har verdier som ikke er lagret." />
       <Modal opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Slette målingen?" centered>
         <Group justify="flex-end"><Button variant="default" onClick={() => setConfirmDelete(false)}>Avbryt</Button>
-          <Button color="red" onClick={() => deleteMeasurement(m).then(() => nav(-1)).catch(notifyError)}>Slett</Button></Group>
+          <Button color="red" onClick={() => deleteMeasurement(m).then(guard.leave).catch(notifyError)}>Slett</Button></Group>
       </Modal>
     </Screen>
   );

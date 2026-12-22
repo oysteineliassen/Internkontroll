@@ -1,3 +1,4 @@
+import './lib/backGuard'; // må stå først, se filen
 import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
