@@ -456,14 +456,14 @@ select public.seed_fg790_templates('aaaaaaaa-0000-4000-8000-000000000000');
 select pg_temp.assert((select count(*) from public.checklist_templates where name like 'FG-790%' and org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 2, 'FG-790-maler opprettes ikke dobbelt');
 
 -- ---------------------------------------------------------------- sjekkpunktbank
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 252, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro + 3 innbrudd + 3 adgang + 3 termografi (41)');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 254, 'sjekkpunktbank: 214 punkter + 5 aspirasjon + 2 selvtest + 17 brannalarm + 3 nødlys + 2 elektro + 3 innbrudd + 3 adgang + 3 termografi (41) + 2 plassering/dekning (50)');
 select public.seed_checkpoint_bank('aaaaaaaa-0000-4000-8000-000000000000');
-select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 252, 'sjekkpunktbank: ikke dobbelt');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where org_id = 'aaaaaaaa-0000-4000-8000-000000000000') = 254, 'sjekkpunktbank: ikke dobbelt');
 select pg_temp.assert(not exists (select 1 from public.checkpoint_bank where status = 'godkjent'), 'sjekkpunktbank: ingenting godkjent automatisk');
 reset role;
 set role authenticated;
 select pg_temp.login('aaaaaaaa-0000-4000-8000-0000000000ee');
-select pg_temp.assert((select count(*) from public.checkpoint_bank) = 252, 'tekniker ser egen orgs sjekkpunktbank');
+select pg_temp.assert((select count(*) from public.checkpoint_bank) = 254, 'tekniker ser egen orgs sjekkpunktbank');
 insert into public.checkpoint_bank (id, org_id, fag, text, status, proposed_by)
 values ('aaaaaaaa-0000-4000-8000-0000000b4001', 'aaaaaaaa-0000-4000-8000-000000000000', 'brannalarm', 'Forslag fra tekniker', 'forslag', 'aaaaaaaa-0000-4000-8000-0000000000ee');
 select pg_temp.assert(true, 'tekniker kan foreslå nytt punkt');
@@ -1077,6 +1077,17 @@ select pg_temp.assert((select original_path from public.attachments where id = '
 select set_config('request.headers', '', false);
 select pg_temp.login(null);
 reset role;
+
+-- 50: plassering og dekning i den periodiske brannalarmlisten
+select public.seed_detektor_plassering_50('00000000-0000-4000-8000-000000000001');
+select public.seed_detektor_plassering_50('00000000-0000-4000-8000-000000000001');
+select pg_temp.assert((select array_agg(b.code order by i.sort_order) from public.checklist_items i join public.checklist_templates t on t.id = i.template_id
+    join public.checkpoint_bank b on b.id = i.bank_item_id
+   where t.name = 'Periodisk kontroll – brannalarmanlegg' and t.org_id = '00000000-0000-4000-8000-000000000001' and t.deleted_at is null and i.deleted_at is null
+     and i.section = 'Detektorer og meldere') = array['BA-17','BA-18','BA-34','BA-35','BA-19','BA-20'], '50: nye punkter står etter BA-18, uten dubletter');
+select pg_temp.assert((select count(*) from public.checklist_items i join public.checkpoint_bank b on b.id = i.bank_item_id
+   where b.code = 'BA-18' and i.deleted_at is null and i.text like '%feil plassering%' and i.org_id = '00000000-0000-4000-8000-000000000001') = 0
+  and (select default_deviation_action from public.checkpoint_bank where code = 'BA-35' and org_id = '00000000-0000-4000-8000-000000000001') = 'Supplere med detektor', '50: BA-18 spør ikke lenger om plassering');
 
 -- 49: batterikjemi på armaturene og i nødlyslister som ikke er fullført
 select pg_temp.assert((select count(*) from public.luminaires where org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and deleted_at is null
