@@ -57,4 +57,4 @@ Hver påstand viser til filen den kommer fra. **Antagelse** betyr at det ikke ka
 
 - Egen backup utenfor Supabase. Se `docs/backlog.md` «Backup fra serveren» og sak 11 i `docs/moete-2027-01-04.md`.
 - Nødkopi fra appen. Se `docs/backlog.md`.
-- **Antagelse:** Supabase-abonnement (gratis eller Pro) er ikke sjekket. Gratis gir ikke daglige kopier og kan settes på pause.
+- Supabase-abonnementet er Free (avklart 22.12.2026). Free gir ikke daglige kopier og kan settes på pause. Pro avgjøres 04.01.2027 (sak 11).
