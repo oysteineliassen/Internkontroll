@@ -1153,3 +1153,11 @@ select pg_temp.assert((select count(*) = 34 and count(*) filter (where i.default
 select pg_temp.assert((select count(*) = 1 and bool_and(f.definition->'with_templates'->>0 = t.id::text) from public.form_templates f, public.checklist_templates t
    where f.org_id = 'aaaaaaaa-0000-4000-8000-000000000000' and f.name = 'Elektrokjele' and t.org_id = f.org_id and t.name = 'Periodisk kontroll – elektrokjele'), '53: vedlegget følger malen');
 
+-- 54: tiltaket på temperaturvisning er rettet i banken og malen, også for nye organisasjoner; egen tekst beholdes
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code = 'EL-24' and default_deviation_action <> 'Kontroller føler og termometer, og bytt ved feil') = 0
+  and (select count(*) from public.checklist_items where default_deviation_action = 'Utbedre overtemperaturvern/sikkerhetsfunksjon' and deleted_at is null) = 0
+  and (select count(*) from public.checklist_items where default_deviation_action = 'Kontroller føler og termometer, og bytt ved feil') = (select count(*) from public.organizations), '54: riktig tiltak i bank og mal');
+update public.checkpoint_bank set default_deviation_action = 'Egen tekst' where code = 'EL-24';
+\ir ../migrations/20270112000054_tiltak_temperaturvisning.sql
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code = 'EL-24' and default_deviation_action <> 'Egen tekst') = 0, '54: egen tekst beholdes');
+
