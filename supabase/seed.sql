@@ -360,3 +360,6 @@ begin
   end if;
 end;
 $$;
+
+-- Standard tiltak på malpunktene over (migrasjon 48)
+do $$ begin perform public.seed_default_actions(id) from public.organizations; end $$;

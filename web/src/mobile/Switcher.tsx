@@ -16,6 +16,15 @@ const KEY = (id: string) => `ik.m.sted.${id}`;
 const getSpot = (id: string) => { try { return localStorage.getItem(KEY(id)); } catch { return null; } };
 const setSpot = (id: string, path: string) => { try { localStorage.setItem(KEY(id), path); } catch { /* privat modus */ } };
 
+/** Huskede steder brukes bare når siden faktisk hører til kontrollen (og ikke er slettet), ellers åpnes sjekklisten. */
+async function validSpot(id: string): Promise<string | null> {
+  const spot = getSpot(id);
+  const m = spot && /^\/m\/(vedlegg|punkt)\/([^/?]+)/.exec(spot);
+  if (!m) return spot?.startsWith(`/m/kontroll/${id}`) ? spot : null;
+  const row = await db().t(m[1] === 'vedlegg' ? 'inspection_forms' : 'inspection_results').get(m[2]);
+  return row && !row.deleted_at && row.inspection_id === id ? spot : null;
+}
+
 export interface SwitchOption { id: string; label: string }
 
 /** Den andre kontrollen i gang på samme bygg (maks én til), i fast rekkefølge. */
@@ -44,25 +53,29 @@ export async function switchPair(inspectionId: string): Promise<SwitchOption[]> 
   return pair.map((i, k) => ({ id: i.id, label: labels[k] }));
 }
 
-/** Bryterlinje under toppfeltet. Vises bare når to kontroller er i gang på samme bygg. */
-export function InspectionSwitch({ inspectionId }: { inspectionId: string | null | undefined }) {
+/**
+ * Bryterlinje under toppfeltet. Vises bare når to kontroller er i gang på samme bygg.
+ * [ready] = raden på siden hører til adressen. Rett etter et bytte står forrige rad et øyeblikk, og da
+ * må ikke den nye adressen huskes som siste sted i den forrige kontrollen.
+ */
+export function InspectionSwitch({ inspectionId, ready = true }: { inspectionId: string | null | undefined; ready?: boolean }) {
   const nav = useNavigate();
   const loc = useLocation();
   const here = loc.pathname + loc.search;
-  useEffect(() => { if (inspectionId) setSpot(inspectionId, here); }, [inspectionId, here]);
+  useEffect(() => { if (inspectionId && ready) setSpot(inspectionId, here); }, [inspectionId, here, ready]);
   const pair = useLiveQuery(() => (inspectionId ? switchPair(inspectionId) : Promise.resolve([])), [inspectionId]) ?? [];
   if (!inspectionId || pair.length < 2) return null;
-  const go = (id: string) => {
+  const go = async (id: string) => {
     if (id === inspectionId) return;
     const list = `/m/kontroll/${id}`;
-    const spot = getSpot(id);
+    const spot = await validSpot(id).catch(() => null);
     // Kontrollsiden legges under, så «tilbake» fra punkt/vedlegg går til riktig kontroll
     nav(list);
     if (spot && spot !== list) nav(spot);
   };
   return (
     <Box px={12} pb={8} pt={2}>
-      <SegmentedControl fullWidth size="sm" radius="xl" className="ik-seg-dark" value={inspectionId} onChange={go}
+      <SegmentedControl fullWidth size="sm" radius="xl" className="ik-seg-dark" value={inspectionId} onChange={(id) => void go(id)}
         data={pair.map((p) => ({ value: p.id, label: p.label }))} aria-label="Bytt kontroll" />
     </Box>
   );

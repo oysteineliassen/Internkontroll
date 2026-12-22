@@ -922,6 +922,8 @@ select pg_temp.assert((select measurement_unit from public.checkpoint_bank where
 select pg_temp.assert((select count(*) from public.checkpoint_bank where text like '%er avlest%' or text like '%er gjennomgått%' and code in ('NL-04','BA-15','SD-04')) = 0, '36: ingen «avlest/gjennomgått»-tekster igjen');
 select pg_temp.assert((select default_deviation_title from public.checkpoint_bank where code = 'UP-01' limit 1) like 'UPS har aktive alarmer%', '36: avvikstekst fylt ut');
 select pg_temp.assert((select count(*) from public.checkpoint_bank where code in ('BA-06', 'BA-08') and status <> 'utgatt') = 0, '36: BA-06 og BA-08 utgått');
+select pg_temp.assert((select count(*) from public.checkpoint_bank where code is not null and code <> 'BA-99' and deleted_at is null and status <> 'utgatt' and default_deviation_action is null) = 0, '48: alle punkter i banken har standard tiltak');
+select pg_temp.assert((select default_deviation_action from public.checkpoint_bank where code = 'NL-27' limit 1) = 'Bytt batteri', '48: tiltak for batterifeil');
 select pg_temp.assert((select text from public.checkpoint_bank where code = 'BA-12' limit 1) like '%innenfor produsentens verdier?', '36/37: ny tekst BA-12');
 select pg_temp.assert((select count(*) from public.checkpoint_bank where status <> 'utgatt' and code <> 'BA-99' and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning')) = 0, '37: alle aktive bankpunkter er spørsmål (unntatt målepunktene)');
 select pg_temp.assert((select count(*) from public.checklist_items where deleted_at is null and text not like '%?%' and text not in ('Batterispenning', 'Strømtrekk', 'Nettspenning', 'Ladespenning')) = 0, '37: alle malpunkter er spørsmål (unntatt målepunktene)');

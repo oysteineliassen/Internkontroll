@@ -110,7 +110,7 @@ export function CheckpointPage() {
     <Screen
       top={<>
         <DarkHeader title={inspection?.title ?? 'Sjekkpunkt'} onBack={toList} />
-        <Box bg={C.header}><InspectionSwitch inspectionId={r.inspection_id} /></Box>
+        <Box bg={C.header}><InspectionSwitch inspectionId={r.inspection_id} ready={r.id === id} /></Box>
         <Box px={14} py={8} bg={C.header}>
           <Group justify="space-between" gap={8}>
             <Text size="sm" fw={700} c="white">Punkt {index + 1} av {siblings.length}</Text>

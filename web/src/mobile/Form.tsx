@@ -114,7 +114,7 @@ export function FormPage() {
   return (
     <Screen scrollKey={`vedlegg-${id}`} top={<><DarkHeader title={form.title} onBack={() => { if (data !== form.data) void saveFormData(id, data); nav(-1); }}
       right={!locked ? <ActionIcon variant="transparent" c="white" onClick={() => setConfirmDelete(true)} aria-label="Slett vedlegg"><IconTrash /></ActionIcon> : undefined} />
-      <Box bg={C.header}><InspectionSwitch inspectionId={form.inspection_id} /></Box></>}>
+      <Box bg={C.header}><InspectionSwitch inspectionId={form.inspection_id} ready={form.id === id} /></Box></>}>
       <Stack p={12} gap="sm">
         <Text size="xs" c="dimmed">{formKindLabel(form.kind)}{locked ? ' · kontrollen er fullført' : ' · lagres automatisk'}</Text>
 

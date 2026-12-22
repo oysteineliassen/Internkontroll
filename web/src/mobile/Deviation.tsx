@@ -78,11 +78,20 @@ export function DeviationPage({ userId }: { userId: string }) {
   const set = (patch: Partial<Deviation>) => setDraft({ ...draft, ...patch });
   const staff = profiles.filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const changed = JSON.stringify(draft) !== JSON.stringify(stored);
+  /** Lagre og tilbake dit man kom fra (nødlyslisten, sjekkpunktet, kontrollen …). */
+  const saveAndBack = async () => {
+    try {
+      if (changed) { await saveDeviation(draft); await saveFieldDraft(stored.id, {}); }
+      notifyOk(`${kindName} lagret`);
+      if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) nav(-1);
+      else nav(stored.inspection_id ? `/m/kontroll/${stored.inspection_id}` : '/m', { replace: true });
+    } catch (e) { notifyError(e); }
+  };
   const kindName = d.kind === 'anbefaling' ? 'Anbefaling' : d.kind === 'observasjon' ? 'Observasjon' : 'Avvik';
 
   return (
     <Screen top={<DarkHeader title={`${kindName} ${d.number != null ? `#${d.number}` : '(ny)'}`} onBack={() => nav(-1)}
-      right={!locked && changed ? <Button variant="transparent" c="white" onClick={() => saveDeviation(draft).then(() => notifyOk('Lagret')).catch(notifyError)}>Lagre</Button> : undefined} />}>
+      right={!locked ? <Button variant="transparent" c="white" onClick={() => void saveAndBack()}>Lagre</Button> : undefined} />}>
       <Stack p={12} gap="sm">
         {actionDraft && acting == null && (
           <Group p={12} justify="space-between" wrap="nowrap" style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
@@ -117,7 +126,7 @@ export function DeviationPage({ userId }: { userId: string }) {
           <TextInput label="Ansvarlig (fritekst, f.eks. kundens driftsleder)" disabled={locked} value={d.responsible_text ?? ''} onChange={(e) => set({ responsible_text: e.currentTarget.value || null })} />
           <TextInput label="Frist" type="date" disabled={locked} value={d.due_date ?? ''} onChange={(e) => set({ due_date: e.currentTarget.value || null })} />
         </>}
-        {!locked && changed && <Button color="dark" onClick={() => saveDeviation(draft).then(() => notifyOk('Lagret')).catch(notifyError)}>Lagre</Button>}
+        {!locked && <Button color="dark" onClick={() => void saveAndBack()}>Lagre</Button>}
 
         <Text fw={600} c={C.header} mt="sm">Bilder (før)</Text>
         <PhotoStrip photos={before} onAdd={locked ? undefined : (f) => addPhoto({ table: 'deviations', id }, f).catch(notifyError)}

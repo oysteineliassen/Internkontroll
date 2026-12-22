@@ -23,7 +23,7 @@ const T = {
   buildings: [c({ id: 'b1', customer_id: 'c1', name: 'Butikksenteret', address: 'Testveien 1', city: 'Testby' }), c({ id: 'b2', customer_id: 'c2', name: 'Lagerbygget' })],
   installations: [c({ id: 'i1', building_id: 'b1', discipline: 'nodlys', name: 'Nødlys sentralt' }), c({ id: 'i2', building_id: 'b2', discipline: 'brannalarm', name: 'Brannalarm' }), c({ id: 'i3', building_id: 'b1', discipline: 'brannalarm', name: 'Brannalarm senter' })],
   checklist_templates: [c({ id: 't1', discipline: 'brannalarm', name: 'Brannalarm', is_active: true, version: 1 })],
-  checklist_items: [],
+  checklist_items: [c({ id: 'ci8', template_id: 't1', sort_order: 1, text: 'Er signaldioden for batterifeil OK?', default_deviation_title: 'Signaldioden viser batterifeil', default_deviation_action: 'Bytt batteri', default_severity: 2, measurement_type: 'none' })],
   form_templates: [c({ id: 'ft1', name: 'Utstyr', kind: 'table', disciplines: ['brannalarm'], auto_add: false, sort_order: 10, is_active: true, definition: { columns: [{ key: 'type', label: 'Type', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }] } })],
   schedule_tasks: [],
   inspections: [
@@ -58,7 +58,10 @@ const T = {
 T.inspection_forms.push(c({ id: 'f8', inspection_id: 'k8', template_id: null, title: 'Nødlysliste', kind: 'table', sort_order: 1, include_in_report: true,
   definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }] },
   data: { rows: [{ id: 'm1', values: { nr: '1', plassering: 'Bod' }, status: null }] } }));
+for (const [id, k] of [['fb', 'k4'], ['fl', 'k2']]) T.inspection_forms.push(c({ id, inspection_id: k, template_id: null, title: 'Liste ' + k, kind: 'table', sort_order: 1, include_in_report: true,
+  definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }] }, data: { rows: [] } }));
 T.inspection_results.push(
+  c({ id: 'p8', inspection_id: 'k8', checklist_item_id: 'ci8', sort_order: 1, item_text: 'Er signaldioden for batterifeil OK?', measurement_type: 'none', result: null }),
   c({ id: 'p9', inspection_id: 'k9', sort_order: 1, item_text: 'Virker sentralen?', measurement_type: 'none', result: null }),
   c({ id: 'p1', inspection_id: 'k0', sort_order: 3, item_text: 'Er orienteringsplanen på plass?', measurement_type: 'none', result: 'ik', comment: 'Rom U-214 (tele) låst, vaktmester hadde ikke nøkkel.' }),
   c({ id: 'p2', inspection_id: 'k0', sort_order: 4, item_text: 'Er branndetektorene fri for skade?', measurement_type: 'none', result: 'ia' }),
@@ -357,6 +360,21 @@ const server = http.createServer((req, res) => {
     await page.getByRole('button', { name: 'OK', exact: true }).first().click(); await wait(900);
     await shot('starter_vedlegg'); await wait(3500);
     if (st('k8') !== 'utkast' || !T.inspections.find((k) => k.id === 'k8').started_at) throw new Error('kontrollen startet ikke av kryss i vedlegget');
+    // Avvik fra raden: standard tiltak er fylt inn, og «Lagre» går tilbake til listen (også uten endringer)
+    await page.getByRole('button', { name: 'Avvik', exact: true }).first().click(); await wait(400);
+    await page.getByRole('button', { name: /Er signaldioden for batterifeil OK/ }).click(); await wait(900);
+    if (await page.getByLabel('Foreslått tiltak').inputValue() !== 'Bytt batteri') throw new Error('standard tiltak mangler');
+    await shot('avvik_fra_rad_tiltak');
+    await page.getByRole('button', { name: 'Lagre', exact: true }).first().click(); await wait(700);
+    if (!page.url().endsWith('/m/vedlegg/f8')) throw new Error('«Lagre» gikk ikke tilbake til listen: ' + page.url());
+    await shot('avvik_lagret_tilbake');
+    // Med endring: lagres, og tilbake til listen
+    await page.getByText('Bod', { exact: true }).click(); await wait(300);
+    await page.getByRole('button', { name: /Signaldioden viser batterifeil/ }).click(); await wait(600);
+    await page.getByLabel('Foreslått tiltak').fill('Bytt batteri og lader'); await wait(200);
+    await page.getByRole('button', { name: 'Lagre', exact: true }).first().click(); await wait(4000);
+    if (!page.url().endsWith('/m/vedlegg/f8')) throw new Error('«Lagre» med endring gikk ikke tilbake: ' + page.url());
+    if (!T.deviations.some((d) => d.inspection_id === 'k8' && d.action_text === 'Bytt batteri og lader')) throw new Error('endringen i avviket ble ikke lagret');
     // Sjekkpunkt: svaret starter kontrollen
     await go('/m/kontroll/k9'); await wait(500); await shot('starter_planlagt');
     await page.getByText('Virker sentralen?', { exact: true }).click(); await wait(400);
@@ -366,7 +384,7 @@ const server = http.createServer((req, res) => {
     // Nytt avvik fra menyen: både avviket og starten lagres
     await go('/m/kontroll/k10'); await wait(500); await menu('Ny observasjon'); await wait(4500);
     if (st('k10') !== 'utkast' || !T.deviations.some((d) => d.inspection_id === 'k10')) throw new Error('avvik på planlagt kontroll ble ikke lagret, eller kontrollen startet ikke');
-    T.deviations = T.deviations.filter((d) => d.inspection_id !== 'k10');
+    T.deviations = T.deviations.filter((d) => !['k8', 'k10'].includes(d.inspection_id));
     sent();
     // Ut av veien for de andre stegene
     for (const id of ['k8', 'k9', 'k10']) { const k = T.inspections.find((x) => x.id === id); k.status = 'fullfort'; k.completed_at = ts(); k.updated_at = ts(); }
@@ -459,6 +477,20 @@ const server = http.createServer((req, res) => {
     if (!/\/m\/kontroll\/k2$/.test(page.url())) throw new Error('kom ikke tilbake til k2: ' + page.url());
     await go('/m/kontroll/k1'); await wait(1000);
     if (await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).count()) throw new Error('bryter vist uten to kontroller på bygget');
+  });
+  await check('bytt_kontroll_vedlegg', async () => {
+    // Begge står i et vedlegg: bryteren skal veksle fram og tilbake, ikke bli stående
+    await go('/m/kontroll/k4'); await wait(400); await go('/m/vedlegg/fb'); await wait(500);
+    await go('/m/kontroll/k2'); await wait(400); await go('/m/vedlegg/fl'); await wait(500);
+    const tap = async (label, to) => {
+      await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).getByText(label).click(); await wait(700);
+      if (!page.url().endsWith('/m/vedlegg/' + to)) throw new Error(`${label}: havnet på ${page.url().split('#')[1]}`);
+    };
+    for (let n = 0; n < 2; n++) { await tap('Brannalarm', 'fb'); await tap('Nødlys', 'fl'); }
+    // Feil sted som alt er lagret på telefonen rettes også
+    await page.evaluate(() => localStorage.setItem('ik.m.sted.k4', '/m/vedlegg/fl'));
+    await page.getByRole('radiogroup', { name: 'Bytt kontroll' }).getByText('Brannalarm').click(); await wait(700);
+    if (!page.url().endsWith('/m/kontroll/k4')) throw new Error('lagret feil sted ble brukt: ' + page.url());
   });
 
   await browser.close(); server.close();
