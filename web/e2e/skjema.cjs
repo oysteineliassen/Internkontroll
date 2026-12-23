@@ -359,6 +359,19 @@ const server = http.createServer((req, res) => {
     /PATCH tenants .*"previous_names":\[.*"name":"Kiwi Storgata"/);
   await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
+  const flyttShot = async (n) => { if (process.env.E2E_OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.E2E_OUT + '/' + n + '.png' }); } };
+  // Avvik-fanen på kontrollen: samme liste som under Avvik (kort/liste, filtre og popup)
+  await flow('avvik_paa_kontroll', '/kontroller/k1?fane=avvik', async () => {
+    const vis = (v) => page.locator('.mantine-SegmentedControl-label', { hasText: v }).last().click();
+    await vis('Kort'); await flyttShot('kontroll_avvik_kort');
+    await vis('Liste'); await page.getByRole('columnheader', { name: 'Kategori' }).waitFor({ timeout: 3000 }); await flyttShot('kontroll_avvik_liste');
+    const n = await page.locator('tbody tr').count(); if (!n) throw new Error('ingen avvik i listen');
+    await vis('Kort'); await page.locator('text=/^#\\d+ /').first().dblclick(); await dlg().getByLabel('Lokasjon').waitFor({ timeout: 4000 });
+    if (!/fane=avvik/.test(page.url())) throw new Error('fanen skal beholdes i adressen');
+    await dlg().getByLabel('Lokasjon').fill('Trapp C'); await dlg().getByRole('button', { name: 'Lagre', exact: true }).click(); await page.waitForTimeout(500);
+    if (await page.locator('[role="dialog"]').count()) { await page.goBack(); await page.waitForTimeout(400); }
+    if (!/kontroller\/k1\?fane=avvik$/.test(page.url())) throw new Error('skal være tilbake på Avvik-fanen: ' + page.url());
+  }, /PATCH deviations .*Trapp C/);
   // Flytt avvik til kontroll på et annet bygg
   await flow('flytt_avvik', '/avvik/d1', async () => {
     await page.getByRole('button', { name: 'Flere valg' }).click(); await page.getByRole('menuitem', { name: 'Flytt avviket' }).click(); await page.waitForTimeout(700);
@@ -373,7 +386,6 @@ const server = http.createServer((req, res) => {
     await dlg().getByRole('button', { name: 'Flytt avviket' }).click();
   }, /PATCH deviations .*"installation_id":"i2","inspection_id":"k3","inspection_result_id":"r1"/, { note: /Avviket er flyttet/ });
   // Flytt bygg og enkeltkontroll til annen kunde (migrasjon 56)
-  const flyttShot = async (n) => { if (process.env.E2E_OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.E2E_OUT + '/' + n + '.png' }); } };
   await flow('flytt_bygg_kunde', '/bygg/b1', async () => {
     if (!(await page.getByText('Tidligere kunde: Sørlandet Forvaltning AS (til 01.05.2024)').count())) throw new Error('mangler tidligere kunde');
     await flyttShot('kunde_bygg');

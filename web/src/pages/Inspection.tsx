@@ -1,4 +1,5 @@
-import { ActionIcon, Alert, Anchor, Badge, Button, Card, Grid, Group, Menu, Progress, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { DeviationsPage } from './Deviations';
+import { ActionIcon, Alert, Badge, Button, Card, Grid, Group, Menu, Progress, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
@@ -15,10 +16,10 @@ import { MoveInspectionDialog } from '../components/MoveCustomer';
 import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { PageHeader, PhotoGrid, StatusBadge, notifyError } from '../components/Ui';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { PageHeader, PhotoGrid, notifyError } from '../components/Ui';
 import { updateRow } from '../lib/db';
-import { devNumber, fmtDateTime } from '../lib/labels';
+import { fmtDateTime } from '../lib/labels';
 import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Attachment, Deviation, Inspection, InspectionResult, InstallationWithPlace } from '../lib/types';
@@ -199,17 +200,8 @@ export function InspectionPage() {
         <Tabs.Panel value="malinger">
           <MeasurementsCard inspectionId={id} results={rs} />
         </Tabs.Panel>
-        <Tabs.Panel value="avvik">
-          <Card>
-            <Stack gap={10}>
-              {(deviations.data ?? []).map((d) => (
-                <Group key={d.id} gap="xs">
-                  <Anchor component={Link} to={`/avvik/${d.id}`}>{devNumber(d)} {d.title}</Anchor> <StatusBadge status={d.status} />
-                </Group>
-              ))}
-              {(deviations.data ?? []).length === 0 && <Text c="dimmed" size="sm">Ingen avvik</Text>}
-            </Stack>
-          </Card>
+        <Tabs.Panel value="avvik" keepMounted={false}>
+          <DeviationsPage inspection={id} />
         </Tabs.Panel>
         <Tabs.Panel value="rapport">
           <Card>

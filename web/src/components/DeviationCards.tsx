@@ -34,14 +34,15 @@ function useFirstPhotos(rows: DeviationWithPlace[]) {
 
 /** Avvik som bildekort (grad, nummer, tittel, sted og frist). */
 /** Ett klikk velger kortet, dobbeltklikk åpner avviket. */
-export function DeviationCards({ rows, selected, onToggle, onOpen }: {
+export function DeviationCards({ rows, selected, onToggle, onOpen, empty = 'Ingen avvik med valgte filtre' }: {
+  empty?: string;
   rows: DeviationWithPlace[]; selected: string[]; onToggle: (id: string) => void; onOpen: (id: string) => void;
 }) {
   const [count, setCount] = useState(PAGE);
   const shown = rows.slice(0, count);
   const photos = useFirstPhotos(shown);
   const urls = useSignedUrls(photos.data ? Object.values(photos.data) : undefined);
-  if (rows.length === 0) return <Text c="dimmed" ta="center" py="xl">Ingen avvik med valgte filtre</Text>;
+  if (rows.length === 0) return <Text c="dimmed" ta="center" py="xl">{empty}</Text>;
   return (
     <>
       <SimpleGrid cols={{ base: 1, xs: 2, md: 3, xl: 4 }} spacing="sm">

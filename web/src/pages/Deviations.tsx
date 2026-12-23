@@ -4,6 +4,7 @@ import { IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react';
 const VIEW_KEY = 'ik.avvik.visning';
 const FILTER_KEY = 'ik.avvik.filtre';
 const DEFAULT_STATUSES = ['apen'];
+const NO_STATUSES: string[] = [];
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 type Filters = { statuses: string[]; category: string[]; discipline: string | null; overdueOnly: boolean; mine: boolean; noOrder: boolean; sort: string };
 function loadFilters(): Filters | null { try { const v = localStorage.getItem(FILTER_KEY); return v ? JSON.parse(v) as Filters : null; } catch { return null; } }
@@ -44,7 +45,10 @@ export function useDeviations() {
   });
 }
 
-export function DeviationsPage() {
+/** Avvikslisten. Med `inspection` vises bare avvikene fra den kontrollen (Avvik-fanen på kontrollen). */
+export function DeviationsPage({ inspection }: { inspection?: string }) {
+  // Inne på en kontroll vises alle statuser, og filtrene derfra huskes ikke til den vanlige listen
+  const base = inspection ? NO_STATUSES : DEFAULT_STATUSES;
   const nav = useNavigate();
   const { data, isLoading, error } = useDeviations();
   const profiles = useProfiles();
@@ -52,19 +56,19 @@ export function DeviationsPage() {
   // Filtre kan komme fra oversikten via URL (?status=apen,utbedret&alvor=3&forfalt=1)
   // Uten URL-filtre brukes brukerens sist valgte filtre (huskes i nettleseren)
   const [params, setParams] = useSearchParams();
-  const fromUrl = params.has('status') || params.has('kat') || params.has('forfalt') || params.has('kontroll') || params.has('saksnr');
+  const fromUrl = !!inspection || params.has('status') || params.has('kat') || params.has('forfalt') || params.has('kontroll') || params.has('saksnr');
   // Fra Kontroller-lista: bare avvikene fra én kontroll (?kontroll=<id>&kt=<navn>)
-  const inspectionId = params.get('kontroll');
+  const inspectionId = inspection ?? params.get('kontroll');
   const clearInspection = () => { const n = new URLSearchParams(params); n.delete('kontroll'); n.delete('kt'); setParams(n, { replace: true }); };
   // Fra søket: alle avvik fra kontrollene med et prosjektnummer (?saksnr=37293)
-  const caseNo = params.get('saksnr')?.trim() || null;
+  const caseNo = (!inspection && params.get('saksnr')?.trim()) || null;
   const clearCase = () => { const n = new URLSearchParams(params); n.delete('saksnr'); setParams(n, { replace: true }); };
   const inspections = useInspections();
   const caseIds = useMemo(() => (caseNo ? new Set((inspections.data ?? [])
     .filter((k) => (k.project_number ?? k.case_number ?? '').trim().toLowerCase() === caseNo.toLowerCase()).map((k) => k.id)) : null), [caseNo, inspections.data]);
   const saved = fromUrl ? null : loadFilters();
   const [search, setSearch] = useState('');
-  const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? saved?.statuses ?? DEFAULT_STATUSES);
+  const [statuses, setStatuses] = useState<string[]>(params.get('status')?.split(',').filter(Boolean) ?? saved?.statuses ?? base);
   const [category, setCategory] = useState<string[]>(params.get('kat')?.split(',').filter(Boolean) ?? saved?.category ?? []);
   const [discipline, setDiscipline] = useState<string | null>(saved?.discipline ?? null);
   const [overdueOnly, setOverdueOnly] = useState(params.get('forfalt') === '1' || (saved?.overdueOnly ?? false));
@@ -82,7 +86,7 @@ export function DeviationsPage() {
   }, [tenants.data, data]);
   const { userId } = useMe();
   const myBuildings = useMyBuildingIds(userId);
-  useEffect(() => { saveFilters({ statuses, category, discipline, overdueOnly, mine, noOrder, sort }); }, [statuses, category, discipline, overdueOnly, mine, noOrder, sort]);
+  useEffect(() => { if (!inspection) saveFilters({ statuses, category, discipline, overdueOnly, mine, noOrder, sort }); }, [statuses, category, discipline, overdueOnly, mine, noOrder, sort]);
   const [selected, setSelected] = useState<string[]>([]);
   const [ordering, setOrdering] = useState(false);
   const orders = useOrders();
@@ -119,16 +123,23 @@ export function DeviationsPage() {
     else { const n = new URLSearchParams(params); n.delete('vis'); setParams(n, { replace: true }); }
   };
   const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const total = inspection ? (data ?? []).filter((d) => d.inspection_id === inspection).length : data?.length ?? 0;
   const selectedRows = rows.filter((d) => selected.includes(d.id));
+
+  const actions = (
+    <>
+      <DeviationBulkMenu selected={selectedRows} all={rows} setSelected={setSelected} onOrder={() => setOrdering(true)} onOpen={openDev} />
+      <SegmentedControl size="xs" value={view} onChange={(v) => { setView(v as 'kort' | 'liste'); try { localStorage.setItem(VIEW_KEY, v); } catch { /* privat modus */ } }}
+        data={[{ value: 'kort', label: <Group gap={4} wrap="nowrap"><IconLayoutGrid size={14} />Kort</Group> }, { value: 'liste', label: <Group gap={4} wrap="nowrap"><IconList size={14} />Liste</Group> }]} />
+    </>
+  );
 
   return (
     <>
       <DeviationModal id={openId} onClose={closeDev} />
-      <PageHeader title="Avvik" subtitle={`${rows.length} av ${data?.length ?? 0} avvik`} actions={<>
-        <DeviationBulkMenu selected={selectedRows} all={rows} setSelected={setSelected} onOrder={() => setOrdering(true)} onOpen={openDev} />
-        <SegmentedControl size="xs" value={view} onChange={(v) => { setView(v as 'kort' | 'liste'); try { localStorage.setItem(VIEW_KEY, v); } catch { /* privat modus */ } }}
-          data={[{ value: 'kort', label: <Group gap={4} wrap="nowrap"><IconLayoutGrid size={14} />Kort</Group> }, { value: 'liste', label: <Group gap={4} wrap="nowrap"><IconList size={14} />Liste</Group> }]} />
-      </>} />
+      {inspection
+        ? <Group justify="space-between" mb="sm"><Text size="sm" c="dimmed">{rows.length} av {total} avvik</Text><Group gap="xs">{actions}</Group></Group>
+        : <PageHeader title="Avvik" subtitle={`${rows.length} av ${total} avvik`} actions={actions} />}
       <CreateOrderModal opened={ordering} onClose={() => setOrdering(false)} onCreated={() => setSelected([])}
         deviations={(data ?? []).filter((d) => selected.includes(d.id))} />
       {/* Ett søkefelt + hurtigfiltre; resten bak «Flere filtre». Aktive filtre vises som brikker. */}
@@ -138,7 +149,7 @@ export function DeviationsPage() {
         <QuickChip on={same(statuses, DEFAULT_STATUSES)} onClick={() => setStatuses(same(statuses, DEFAULT_STATUSES) ? [] : DEFAULT_STATUSES)}>Åpne</QuickChip>
         <QuickChip on={category.length === 1 && category[0] === '3'} onClick={() => setCategory(category.length === 1 && category[0] === '3' ? [] : ['3'])}>Haster</QuickChip>
         <QuickChip on={overdueOnly} onClick={() => setOverdueOnly(!overdueOnly)}>Passert frist</QuickChip>
-        <QuickChip on={same(statuses, ['utbedret'])} onClick={() => setStatuses(same(statuses, ['utbedret']) ? DEFAULT_STATUSES : ['utbedret'])}>Utbedret</QuickChip>
+        <QuickChip on={same(statuses, ['utbedret'])} onClick={() => setStatuses(same(statuses, ['utbedret']) ? base : ['utbedret'])}>Utbedret</QuickChip>
         <QuickChip on={mine} onClick={() => setMine(!mine)}>Mine</QuickChip>
         <QuickChip on={noOrder} onClick={() => setNoOrder(!noOrder)}>Uten ordre</QuickChip>
         <Button variant="subtle" size="xs" onClick={() => setMore(!more)}>{more ? 'Færre filtre' : 'Flere filtre'}</Button>
@@ -155,10 +166,10 @@ export function DeviationsPage() {
       )}
       {(() => {
         const active: [string, () => void][] = [
-          ...(inspectionId ? [[`Kontroll: ${params.get('kt') || 'valgt kontroll'}`, clearInspection] as [string, () => void]] : []),
+          ...(inspectionId && !inspection ? [[`Kontroll: ${params.get('kt') || 'valgt kontroll'}`, clearInspection] as [string, () => void]] : []),
           ...(caseNo ? [[`Prosjektnr. ${caseNo}`, clearCase] as [string, () => void]] : []),
-          ...(statuses.length && !same(statuses, DEFAULT_STATUSES) ? [[`Status: ${statuses.map(statusLabel).join(', ')}`, () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
-          ...(statuses.length === 0 ? [['Alle statuser', () => setStatuses(DEFAULT_STATUSES)] as [string, () => void]] : []),
+          ...(statuses.length && !same(statuses, base) ? [[`Status: ${statuses.map(statusLabel).join(', ')}`, () => setStatuses(base)] as [string, () => void]] : []),
+          ...(statuses.length === 0 && !inspection ? [['Alle statuser', () => setStatuses(base)] as [string, () => void]] : []),
           ...(category.length ? [[`Kategori: ${category.map((c) => CATEGORIES.find((x) => x.value === c)?.label ?? c).join(', ')}`, () => setCategory([])] as [string, () => void]] : []),
           ...(discipline ? [[`Fag: ${disciplineLabel(discipline)}`, () => setDiscipline(null)] as [string, () => void]] : []),
           ...(overdueOnly ? [['Passert frist', () => setOverdueOnly(false)] as [string, () => void]] : []),
@@ -167,18 +178,18 @@ export function DeviationsPage() {
           ...(tenant ? [[`Leietaker: ${tenantOpts.find((o) => o.value === tenant)?.label ?? '–'}`, () => setTenant(null)] as [string, () => void]] : []),
           ...(search.trim() ? [[`Søk: «${search.trim()}»`, () => setSearch('')] as [string, () => void]] : []),
         ];
-        if (!active.length) return <Text size="xs" c="dimmed" mb="md">Viser åpne avvik</Text>;
+        if (!active.length) return <Text size="xs" c="dimmed" mb="md">{inspection ? '' : 'Viser åpne avvik'}</Text>;
         return (
           <Group gap={6} mb="md">
             {active.map(([label, clear]) => (
               <Badge key={label} variant="light" color="gray" size="lg" radius="xl" tt="none" fw={500}
                 rightSection={<CloseButton size="xs" aria-label={`Fjern ${label}`} onClick={clear} />}>{label}</Badge>
             ))}
-            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(DEFAULT_STATUSES); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setTenant(null); setSearch(''); if (inspectionId) clearInspection(); if (caseNo) clearCase(); }}>Nullstill</Button>
+            <Button variant="subtle" size="xs" color="red" onClick={() => { setStatuses(base); setCategory([]); setDiscipline(null); setOverdueOnly(false); setMine(false); setNoOrder(false); setTenant(null); setSearch(''); if (inspectionId && !inspection) clearInspection(); if (caseNo) clearCase(); }}>Nullstill</Button>
           </Group>
         );
       })()}
-      {isLoading ? <Loading what="avvik" /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} selected={selected} onToggle={toggleSel} onOpen={openDev} /> : (
+      {isLoading ? <Loading what="avvik" /> : error ? <Text c="red">{String(error)}</Text> : view === 'kort' ? <DeviationCards rows={rows} selected={selected} onToggle={toggleSel} onOpen={openDev} empty={total ? undefined : 'Ingen avvik'} /> : (
         <Paper withBorder>
           <Table.ScrollContainer minWidth={860}>
             <Table highlightOnHover striped>
@@ -218,7 +229,7 @@ export function DeviationsPage() {
                     <Table.Td ta="right">{fmtMoney(d.cost_estimate)}</Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Ingen avvik med valgte filtre</Text></Table.Td></Table.Tr>}
+                {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">{total ? 'Ingen avvik med valgte filtre' : 'Ingen avvik'}</Text></Table.Td></Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
