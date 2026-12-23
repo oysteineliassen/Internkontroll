@@ -137,6 +137,8 @@ export interface Building extends Common {
   lng?: number | null;
   /** Gjeldende prosjektnummer (migrasjon 44), skrives inn for hånd. */
   project_number?: string | null;
+  /** Tidligere kunder, eldst først (migrasjon 56). */
+  customer_history?: import('./moveCustomer').CustomerHistoryEntry[] | null;
   /** Tidligere prosjektnumre, eldst først. */
   project_history?: ProjectHistoryEntry[] | null;
 }
@@ -216,6 +218,8 @@ export interface Inspection extends Common {
   installation_id: string;
   /** Gammelt saksnr. (migrasjon 34). Erstattet av project_number, vises ikke lenger. */
   case_number?: string | null;
+  /** Kunden rapporten ble laget for, når bygget har byttet kunde etterpå (migrasjon 56). */
+  report_customer?: import('./moveCustomer').ReportCustomer | null;
   /** Prosjektnummer: hentes fra bygget når kontrollen opprettes (migrasjon 44). */
   project_number?: string | null;
   template_id: string | null;

@@ -2,7 +2,7 @@ import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } f
 import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { CardTable } from '../components/CardTable';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconCrop, IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconArrowsRightLeft, IconCrop, IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -26,6 +26,7 @@ import { PLAN_MAX_SIDE } from '../lib/planMarker';
 import { controlNumber, plannedLabel } from '../lib/labels';
 import type { Attachment, DeviationAction, InspectionMeasurement, InspectionResult, WorkOrder } from '../lib/types';
 import { HistoryTimeline, TrendList } from '../components/History';
+import { MoveBuildingDialog } from '../components/MoveCustomer';
 import { BuildingProject, BuildingTenants } from '../components/BuildingTenants';
 import { buildHistory, buildTrends } from '../lib/history';
 
@@ -56,7 +57,7 @@ function useInstallationHistory(id: string, deviations: Deviation[] | undefined,
   }, [extra.data, inspections, deviations]);
 }
 
-const customerFields: Field[] = [
+export const customerFields: Field[] = [
   { key: 'name', label: 'Navn', type: 'lookup', lookup: 'company', required: true, placeholder: 'Skriv firmanavn eller org.nr' },
   { key: 'org_no', label: 'Org.nr', type: 'text' },
   { key: 'contact_name', label: 'Kontaktperson', type: 'text' },
@@ -247,6 +248,7 @@ export function BuildingPage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [cropping, setCropping] = useState(false);
+  const [moving, setMoving] = useState(false);
   const profilesB = useProfiles();
   const b = building.data;
   if (building.isLoading) return <Loading what="bygget" />;
@@ -258,7 +260,7 @@ export function BuildingPage() {
         subtitle={[b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
         actions={<>
           <Button variant="default" leftSection={<IconEdit size={16} />} onClick={() => setEditing(true)}>Rediger</Button>
-          <MoreMenu items={[isAdmin && { label: 'Slett bygget', danger: true, onClick: () => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); }) }]} />
+          <MoreMenu items={[isAdmin && b.customer_history !== undefined && { label: 'Flytt til annen kunde', icon: <IconArrowsRightLeft size={16} />, onClick: () => setMoving(true) }, isAdmin && { label: 'Slett bygget', danger: true, onClick: () => confirmDelete('bygget', async () => { await softDelete('buildings', id); nav(`/kunder/${b.customer_id}`); }) }]} />
         </>} />
       <Grid gutter="xl">
         <Grid.Col span={{ base: 12, lg: 8 }}>
@@ -296,6 +298,7 @@ export function BuildingPage() {
                 {b.gnr_bnr && <Text size="sm" c="dimmed">Gnr/bnr {b.gnr_bnr}</Text>}
                 {(b.contact_name || b.contact_phone || b.contact_email) && <Text size="sm">{[b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(' · ')}</Text>}
                 {b.account_manager_id && <Text size="sm" c="dimmed">Kundeansvarlig: {profileName(profilesB.data, b.account_manager_id)}</Text>}
+                {[...(b.customer_history ?? [])].reverse().map((h, n) => <Text key={n} size="sm" c="dimmed">Tidligere kunde: {h.name} (til {fmtDate(h.to)})</Text>)}
               </Stack>
             </Card>
             <DropFiles accept="image/*" multiple={false} label="Slipp bildet her" onFiles={([f]) => void uploadCover(f)}>
@@ -320,6 +323,7 @@ export function BuildingPage() {
           </Stack>
         </Grid.Col>
       </Grid>
+      {moving && <MoveBuildingDialog b={b} onClose={() => setMoving(false)} />}
       <FormModal opened={editing} onClose={() => setEditing(false)} title="Rediger bygg" fields={buildingFields} initial={pick(b, buildingFields)}
         onSubmit={async (v) => { await updateRow('buildings', id, blanksToNull(v)); qc.invalidateQueries({ queryKey: ['building', id] }); }} />
       <FormModal opened={adding} onClose={() => setAdding(false)} title="Nytt anlegg" fields={installationFields}

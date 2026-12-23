@@ -5,6 +5,7 @@ import { BUCKET, supabase } from '../supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement, Tenant,
 } from '../types';
+import { reportParties } from '../moveCustomer';
 import { deviationTenantText } from '../tenants';
 import { buildCarryover, carriedFor, carryoverSummary, priorInspections } from '../carryover';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
@@ -210,16 +211,14 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
     return p ? { name: p.full_name || p.email || 'Ukjent', certificate: p.certificate_no, phone: p.phone, email: p.email } : null;
   };
 
+  const parties = reportParties(k, customer, building);
   return {
     org: { name: org.name, orgNo: org.org_no, address: org.address, phone: org.phone, email: org.email, logo },
-    customer: customer && {
-      name: customer.name, orgNo: customer.org_no, address: customer.invoice_address, contactName: customer.contact_name,
-      contactPhone: customer.contact_phone, contactEmail: customer.contact_email,
-    },
+    customer: parties.customer,
     building: {
       name: building.name, address: building.address,
       postal: [building.postal_code, building.city].filter(Boolean).join(' ') || null, gnrBnr: building.gnr_bnr,
-      contactName: building.contact_name ?? null, contactPhone: building.contact_phone ?? null, contactEmail: building.contact_email ?? null,
+      ...parties.contact,
     },
     cover,
     installation: {

@@ -1173,3 +1173,90 @@ select pg_temp.assert((select definition->'fields' = '[{"key":"h_kjel","label":"
     and data = '{"values":{"fabrikat":"Test"}}'::jsonb and client_updated_at = '2026-12-01'::timestamptz from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000055f1')
   and (select definition->'fields'->0->>'label' = 'Kjel' from public.inspection_forms where id = 'aaaaaaaa-0000-4000-8000-0000000055f2'), '55: åpne vedlegg får ny overskrift, fullførte røres ikke');
 
+
+-- 56: flytt bygg / kontroll til annen kunde --------------------------------------------------------------
+reset role; select pg_temp.login(null);
+insert into public.customers (id, org_id, name, org_no) select x.id::uuid, x.o::uuid, x.n, x.nr from (values
+  ('56000000-0000-4000-8000-0000000000c1', 'aaaaaaaa-0000-4000-8000-000000000000', 'Gammel Forvaltning', '111'),
+  ('56000000-0000-4000-8000-0000000000c2', 'aaaaaaaa-0000-4000-8000-000000000000', 'Ny Forvaltning', '222'),
+  ('56000000-0000-4000-8000-0000000000c9', 'bbbbbbbb-0000-4000-8000-000000000000', 'Annen org', '999')) x(id, o, n, nr);
+insert into public.buildings (id, org_id, customer_id, name, address, contact_name, contact_email, report_email, report_cc, project_number) values
+  ('56000000-0000-4000-8000-0000000000b1', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000c1', 'Flyttebygget', 'Veien 1', 'Kari', 'kari@x.no', 'r@x.no', 'cc@x.no', 'P-1');
+insert into public.installations (id, org_id, building_id, discipline, name) values
+  ('56000000-0000-4000-8000-0000000000d1', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000b1', 'brannalarm', 'BA');
+insert into public.tenants (id, org_id, building_id, name) values ('56000000-0000-4000-8000-0000000000e1', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000b1', 'Kiosk');
+insert into public.inspections (id, org_id, installation_id, title, status, started_at, completed_at, client_updated_at) values
+  ('56000000-0000-4000-8000-0000000000a1', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', 'Gammel', 'fullfort', '2025-01-01', '2025-01-02', '2025-01-02'),
+  ('56000000-0000-4000-8000-0000000000a2', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', 'Etter byttet', 'fullfort', '2026-06-01', '2026-06-02', '2026-06-02'),
+  ('56000000-0000-4000-8000-0000000000a3', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', 'Pågår', 'utkast', '2026-07-01', null, '2026-07-01');
+insert into public.inspections (id, org_id, installation_id, title, status, previous_inspection_id) values
+  ('56000000-0000-4000-8000-0000000000a4', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', 'Neste', 'planlagt', '56000000-0000-4000-8000-0000000000a2');
+insert into public.work_orders (id, org_id, building_id, title, status) values
+  ('56000000-0000-4000-8000-0000000000f1', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000b1', 'Bare kontrollen', 'apen'),
+  ('56000000-0000-4000-8000-0000000000f2', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000b1', 'Blandet', 'apen');
+insert into public.deviations (id, org_id, installation_id, inspection_id, title, kind, status, tenant_id, work_order_id, client_updated_at) values
+  ('56000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', '56000000-0000-4000-8000-0000000000a2', 'A', 'avvik', 'apen', '56000000-0000-4000-8000-0000000000e1', '56000000-0000-4000-8000-0000000000f1', '2026-06-01'),
+  ('56000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', '56000000-0000-4000-8000-0000000000a2', 'B', 'avvik', 'apen', null, '56000000-0000-4000-8000-0000000000f2', '2026-06-01'),
+  ('56000000-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000d1', '56000000-0000-4000-8000-0000000000a3', 'C', 'avvik', 'apen', null, '56000000-0000-4000-8000-0000000000f2', '2026-06-01');
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('56000000-0000-4000-8000-000000000011', 'gammel-forvalter@x.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"forvalter"}'),
+  ('56000000-0000-4000-8000-000000000012', 'ny-forvalter@x.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"forvalter"}'),
+  ('56000000-0000-4000-8000-000000000013', 'tekniker56@x.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"tekniker"}'),
+  ('56000000-0000-4000-8000-000000000014', 'admin56@x.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"admin"}');
+update public.profiles set all_customers = false where id in ('56000000-0000-4000-8000-000000000011', '56000000-0000-4000-8000-000000000012', '56000000-0000-4000-8000-000000000013');
+insert into public.user_access (org_id, user_id, customer_id, building_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-000000000011', '56000000-0000-4000-8000-0000000000c1', null),
+  ('aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-000000000012', '56000000-0000-4000-8000-0000000000c2', null),
+  ('aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-000000000013', '56000000-0000-4000-8000-0000000000c1', '56000000-0000-4000-8000-0000000000b1');
+insert into public.attachments (org_id, building_id, kind, storage_path) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', '56000000-0000-4000-8000-0000000000b1', 'forside', 'aaaaaaaa-0000-4000-8000-000000000000/buildings/x/cover.jpg');
+
+create or replace function pg_temp.fails(q text) returns boolean language plpgsql as $$ begin execute q; return false; exception when others then return true; end $$;
+set role authenticated;
+select pg_temp.login('56000000-0000-4000-8000-000000000013');
+select pg_temp.assert(pg_temp.fails($q$select public.ik_move_building('56000000-0000-4000-8000-0000000000b1', '56000000-0000-4000-8000-0000000000c2', '2026-01-01')$q$), '56: tekniker kan ikke flytte bygg');
+select pg_temp.assert(pg_temp.fails($q$select public.ik_move_inspection('56000000-0000-4000-8000-0000000000a2', null, null, '56000000-0000-4000-8000-0000000000c2')$q$), '56: tekniker kan ikke flytte kontroll');
+select pg_temp.login('56000000-0000-4000-8000-000000000014');
+select pg_temp.assert(pg_temp.fails($q$select public.ik_move_building('56000000-0000-4000-8000-0000000000b1', '56000000-0000-4000-8000-0000000000c9', '2026-01-01')$q$), '56: ikke til kunde i annen organisasjon');
+select pg_temp.assert(pg_temp.fails($q$select public.ik_move_building('56000000-0000-4000-8000-0000000000b1', '56000000-0000-4000-8000-0000000000c2', '2999-01-01')$q$), '56: ikke dato frem i tid');
+select public.ik_move_building('56000000-0000-4000-8000-0000000000b1', '56000000-0000-4000-8000-0000000000c2', '2026-01-01', false, false, true, false);
+select pg_temp.assert((select customer_id = '56000000-0000-4000-8000-0000000000c2' and contact_name is null and report_email is null and report_cc is null and project_number is null
+    and project_history -> -1 ->> 'number' = 'P-1' and customer_history -> 0 ->> 'name' = 'Gammel Forvaltning' and customer_history -> 0 ->> 'to' = '2026-01-01'
+  from public.buildings where id = '56000000-0000-4000-8000-0000000000b1'), '56: bygget er flyttet, med historikk');
+select pg_temp.assert((select report_customer ->> 'name' = 'Gammel Forvaltning' and report_customer ->> 'building_contact_name' = 'Kari' and client_updated_at = '2025-01-02'::timestamptz from public.inspections where id = '56000000-0000-4000-8000-0000000000a1')
+  and (select count(*) from public.inspections where installation_id = '56000000-0000-4000-8000-0000000000d1' and report_customer is not null) = 1, '56: bare rapporter fra før byttet beholder gammel kunde');
+-- Gammel versjon fra en telefon flytter ikke noe tilbake
+update public.buildings set customer_id = '56000000-0000-4000-8000-0000000000c1', name = 'Nytt navn', client_updated_at = clock_timestamp() where id = '56000000-0000-4000-8000-0000000000b1';
+select pg_temp.assert((select customer_id = '56000000-0000-4000-8000-0000000000c2' and name = 'Nytt navn' from public.buildings where id = '56000000-0000-4000-8000-0000000000b1'), '56: gammel kunde fra telefon overstyrer ikke');
+select pg_temp.login('56000000-0000-4000-8000-000000000011');
+select pg_temp.assert((select count(*) from public.inspections where installation_id = '56000000-0000-4000-8000-0000000000d1') = 0, '56: gammel forvalter mister tilgangen');
+select pg_temp.login('56000000-0000-4000-8000-000000000012');
+select pg_temp.assert((select count(*) from public.inspections where installation_id = '56000000-0000-4000-8000-0000000000d1') = 4 and (select count(*) from public.deviations where installation_id = '56000000-0000-4000-8000-0000000000d1') = 3, '56: ny forvalter ser gamle kontroller og avvik');
+select pg_temp.login('56000000-0000-4000-8000-000000000013');
+select pg_temp.assert((select count(*) from public.buildings where id = '56000000-0000-4000-8000-0000000000b1') = 1, '56: tekniker beholder tilgangen');
+
+-- Én kontroll til en annen kunde, med kopi av bygg og anlegg
+select pg_temp.login('56000000-0000-4000-8000-000000000014');
+select public.ik_move_inspection('56000000-0000-4000-8000-0000000000a2', null, null, '56000000-0000-4000-8000-0000000000c1');
+select pg_temp.assert((select b.customer_id = '56000000-0000-4000-8000-0000000000c1' and b.name = 'Nytt navn' and b.address = 'Veien 1' and i.discipline = 'brannalarm' and b.id <> '56000000-0000-4000-8000-0000000000b1'
+  from public.inspections k join public.installations i on i.id = k.installation_id join public.buildings b on b.id = i.building_id where k.id = '56000000-0000-4000-8000-0000000000a2'), '56: kontrollen ligger på kopi av bygget');
+select pg_temp.assert((select count(distinct installation_id) from public.inspections where id in ('56000000-0000-4000-8000-0000000000a2', '56000000-0000-4000-8000-0000000000a4')) = 1
+  and (select installation_id from public.inspections where id = '56000000-0000-4000-8000-0000000000a3') = '56000000-0000-4000-8000-0000000000d1', '56: neste planlagte blir med, andre kontroller blir igjen');
+select pg_temp.assert((select count(*) from public.deviations d join public.inspections k on k.id = d.inspection_id where d.id in ('56000000-0000-4000-8000-000000000001', '56000000-0000-4000-8000-000000000002') and d.installation_id = k.installation_id and d.client_updated_at = '2026-06-01'::timestamptz) = 2, '56: avvikene følger kontrollen');
+select pg_temp.assert((select n.name = 'Kiosk' and n.building_id = o.building_id and n.building_id <> '56000000-0000-4000-8000-0000000000b1' from public.deviations d join public.tenants n on n.id = d.tenant_id join public.work_orders o on o.id = d.work_order_id
+    where d.id = '56000000-0000-4000-8000-000000000001')
+  and (select work_order_id is null from public.deviations where id = '56000000-0000-4000-8000-000000000002')
+  and (select work_order_id is not null from public.deviations where id = '56000000-0000-4000-8000-000000000003'), '56: leietaker og hel ordre blir med, blandet ordre blir igjen');
+select pg_temp.assert((select count(*) from public.attachments a join public.installations i on i.building_id = a.building_id join public.inspections k on k.installation_id = i.id
+  where k.id = '56000000-0000-4000-8000-0000000000a2' and a.kind = 'forside') = 1, '56: forsidebildet er med på kopien');
+-- Gammel versjon av kontroll og avvik fra telefon
+update public.inspections set installation_id = '56000000-0000-4000-8000-0000000000d1', summary = 'fra telefon', client_updated_at = clock_timestamp() where id = '56000000-0000-4000-8000-0000000000a2';
+update public.deviations set installation_id = '56000000-0000-4000-8000-0000000000d1', location = 'Gang', client_updated_at = clock_timestamp() where id = '56000000-0000-4000-8000-000000000001';
+select pg_temp.assert((select k.installation_id <> '56000000-0000-4000-8000-0000000000d1' and k.summary = 'fra telefon' and d.installation_id = k.installation_id and d.location = 'Gang'
+  from public.inspections k join public.deviations d on d.inspection_id = k.id where d.id = '56000000-0000-4000-8000-000000000001'), '56: gammel plassering fra telefon overstyrer ikke');
+-- Tilbake til det opprinnelige anlegget
+select public.ik_move_inspection('56000000-0000-4000-8000-0000000000a2', '56000000-0000-4000-8000-0000000000d1');
+select pg_temp.assert((select count(*) from public.inspections where installation_id = '56000000-0000-4000-8000-0000000000d1') = 4
+  and (select count(*) from public.tenants where building_id = '56000000-0000-4000-8000-0000000000b1') = 1
+  and (select tenant_id = '56000000-0000-4000-8000-0000000000e1' from public.deviations where id = '56000000-0000-4000-8000-000000000001'), '56: kan flyttes tilbake');
+reset role; select pg_temp.login(null);

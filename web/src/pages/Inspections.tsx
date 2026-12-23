@@ -245,7 +245,7 @@ export function PlanInspectionModal({ opened, onClose, installation }: { opened:
               )}
             </>}
         <Select label="Kontrollmal" required searchable data={tplData} value={v.template_id} onChange={(x) => set('template_id', x)}
-          disabled={!v.installation_id} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)} – velg blant andre maler` : undefined} />
+          allowDeselect={false} placeholder={templates.isLoading ? 'Henter maler …' : undefined} disabled={!v.installation_id || templates.isLoading} description={inst && tplOptions.length === 0 ? `Ingen aktive maler for ${disciplineLabel(inst.discipline)} – velg blant andre maler` : undefined} />
         <Grid>
           <Grid.Col span={{ base: 12, sm: 6 }}>
             <Stack gap="sm">

@@ -6,11 +6,12 @@ import { blanksToNull, softDelete } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
 import { confirmDelete, notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
-import { IconCalendar, IconDots, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
+import { IconArrowsRightLeft, IconCalendar, IconDots, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
 import { TenantReportButton, reportYear } from '../components/TenantReport';
+import { MoveInspectionDialog } from '../components/MoveCustomer';
 import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,6 +29,7 @@ export function InspectionPage() {
   const profiles = useProfiles();
   const [making, setMaking] = useState(false);
   const [editPlan, setEditPlan] = useState(false);
+  const [moving, setMoving] = useState(false);
   // Fanen huskes i adressen (?fane=vedlegg), så tilbakeknappen og lenker treffer riktig fane
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('fane') ?? 'sjekkliste';
@@ -137,6 +139,7 @@ export function InspectionPage() {
             <Menu.Target><ActionIcon variant="default" size={36} aria-label="Flere valg"><IconDots size={18} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item leftSection={<IconCalendar size={16} />} onClick={() => setEditPlan(true)}>Planlegging og prosjektnr.</Menu.Item>
+              {isAdmin && k.report_customer !== undefined && <Menu.Item leftSection={<IconArrowsRightLeft size={16} />} onClick={() => setMoving(true)}>Flytt kontrollen</Menu.Item>}
               {(isAdmin || k.status === 'planlagt') && <>
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />}
@@ -234,6 +237,7 @@ export function InspectionPage() {
           </Card>
         </Tabs.Panel>
       </Tabs>
+      {moving && <MoveInspectionDialog k={k} installation={k.installations} onClose={() => setMoving(false)} />}
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
         initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ?? null }}
         onSubmit={async (raw) => {

@@ -41,7 +41,7 @@ async function norikPdf(utfort = true) {
 }
 const c = (o) => ({ org_id: ORG, created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-20T10:00:00Z', client_updated_at: '2026-11-20T10:00:00Z', updated_by: ME, deleted_at: null, ...o });
 const cust = c({ id: 'c1', name: 'Storgata Borettslag', org_no: '912345678', contact_name: 'Kari Nordmann', contact_phone: '99887766', contact_email: null, invoice_address: null, notes: null, external_ref: null });
-const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null, project_number: 'P-100', project_history: [] });
+const bld = c({ id: 'b1', customer_id: 'c1', name: 'Blokk A', address: 'Storgata 1', postal_code: '0155', city: 'Oslo', gnr_bnr: null, contact_name: 'Forvalter Fredrik', contact_phone: '900 11 222', contact_email: 'fredrik@forvalt.no', customers: { id: 'c1', name: 'Storgata Borettslag' }, notes: null, external_ref: null, project_number: 'P-100', project_history: [], customer_history: [{ customer_id: 'c0', name: 'Sørlandet Forvaltning AS', to: '2024-05-01' }] });
 const inst = c({ id: 'i1', building_id: 'b1', discipline: 'brannalarm', name: 'Brannalarm, AutroSafe', manufacturer: 'Autronica', model: 'AutroSafe 4', serial_no: null, location: 'Kjeller', installed_year: 2015, description: null, external_ref: null });
 const place = { ...inst, buildings: { id: 'b1', name: 'Blokk A', customer_id: 'c1', customers: { id: 'c1', name: 'Storgata Borettslag' } } };
 const devs = [
@@ -53,7 +53,7 @@ const items = [
   c({ id: 'it1', template_id: 't1', sort_order: 10, section: 'Sentral', text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', guidance: null, default_deviation_title: 'Feil på sentral', default_deviation_action: null, default_severity: 3, measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null }),
   c({ id: 'it2', template_id: 't1', sort_order: 20, section: 'Alarmorganer', text: 'Lydnivå', regulation_ref: 'NS 3960', guidance: null, default_deviation_title: null, default_deviation_action: null, default_severity: 3, measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null }),
 ];
-const insp = c({ id: 'k1', number: 2611, installation_id: 'i1', template_id: 't1', schedule_task_id: null, title: 'Periodisk kontroll – brannalarmanlegg', performed_by: ME, started_at: '2026-11-10T08:00:00Z', completed_at: null, status: 'utkast', summary: 'Ett kritisk avvik.', planned_year: 2026, planned_month: 11, planned_date: null, responsible_id: null, observer_id: null, hour_estimate: null, is_self_check: false, comment: null, declaration: null, purpose: 'Årlig kontroll', conclusion: null, condition: 'God', regulation_level: 'NS 3960:2019' });
+const insp = c({ id: 'k1', number: 2611, installation_id: 'i1', report_customer: null, template_id: 't1', schedule_task_id: null, title: 'Periodisk kontroll – brannalarmanlegg', performed_by: ME, started_at: '2026-11-10T08:00:00Z', completed_at: null, status: 'utkast', summary: 'Ett kritisk avvik.', planned_year: 2026, planned_month: 11, planned_date: null, responsible_id: null, observer_id: null, hour_estimate: null, is_self_check: false, comment: null, declaration: null, purpose: 'Årlig kontroll', conclusion: null, condition: 'God', regulation_level: 'NS 3960:2019' });
 const insp2 = c({ ...insp, id: 'k2', number: 2612, status: 'planlagt', started_at: null, completed_at: null, planned_year: 2027, planned_month: 3, comment: 'Ta med testgass' });
 const results = [
   c({ id: 'r1', inspection_id: 'k1', checklist_item_id: 'it1', sort_order: 10, section: 'Sentral', item_text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null, result: 'ok', measured_value: null, measured_text: null, comment: null }),
@@ -372,6 +372,24 @@ const server = http.createServer((req, res) => {
     if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/flytt_web.png' });
     await dlg().getByRole('button', { name: 'Flytt avviket' }).click();
   }, /PATCH deviations .*"installation_id":"i2","inspection_id":"k3","inspection_result_id":"r1"/, { note: /Avviket er flyttet/ });
+  // Flytt bygg og enkeltkontroll til annen kunde (migrasjon 56)
+  const flyttShot = async (n) => { if (process.env.E2E_OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.E2E_OUT + '/' + n + '.png' }); } };
+  await flow('flytt_bygg_kunde', '/bygg/b1', async () => {
+    if (!(await page.getByText('Tidligere kunde: Sørlandet Forvaltning AS (til 01.05.2024)').count())) throw new Error('mangler tidligere kunde');
+    await flyttShot('kunde_bygg');
+    await page.getByRole('button', { name: 'Flere valg' }).first().click(); await page.getByRole('menuitem', { name: 'Flytt til annen kunde' }).click(); await page.waitForTimeout(600);
+    if (!(await dlg().getByRole('button', { name: 'Flytt bygget' }).isDisabled())) throw new Error('kan flytte uten å velge kunde');
+    await dlg().getByRole('textbox', { name: 'Ny kunde' }).click(); await page.getByRole('option', { name: 'Agder Næringspark AS' }).click();
+    await flyttShot('flytt_bygg');
+    await dlg().getByRole('button', { name: 'Flytt bygget' }).click();
+  }, /POST rpc\/ik_move_building .*"p_building":"b1","p_customer":"c2".*"p_keep_contact":false.*"p_keep_project":true/, { note: /Bygget er flyttet til Agder/ });
+  await flow('flytt_kontroll_kunde', '/kontroller/k1', async () => {
+    await page.getByRole('button', { name: 'Flere valg' }).first().click(); await page.getByRole('menuitem', { name: 'Flytt kontrollen' }).click(); await page.waitForTimeout(600);
+    await dlg().getByRole('textbox', { name: 'Ny kunde' }).click(); await page.getByRole('option', { name: 'Agder Næringspark AS' }).click(); await page.waitForTimeout(500);
+    if (!/Nytt bygg: Blokk A/.test(await dlg().getByRole('textbox', { name: 'Bygg' }).inputValue())) throw new Error('kopi av bygget skal være forvalgt');
+    await flyttShot('flytt_kontroll');
+    await dlg().getByRole('button', { name: 'Flytt kontrollen' }).click();
+  }, /POST rpc\/ik_move_inspection .*"p_inspection":"k1","p_installation":null,"p_building":null,"p_customer":"c2"/, { note: /Kontrollen er flyttet/ });
   // Dato skrevet med tastaturet: dag og måned skal ikke byttes om
   await flow('avvik_frist_tastet', '/avvik/d1', async () => { await page.getByLabel('Frist').first().fill('03.02.2027'); await page.keyboard.press('Tab'); await btn('Lagre')(); }, /PATCH deviations .*"due_date":"2027-02-03"/, { note: /lagret/ });
   await flow('marker_bilde_web', '/avvik/d4', async () => {
