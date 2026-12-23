@@ -12,7 +12,7 @@ import { InspectionStatusBadge, ListRow, MoreMenu, PageHeader, SeverityBadge, St
 import { useMe } from '../lib/auth';
 import { blanksToNull, insertRow, softDelete, updateRow } from '../lib/db';
 import { DISCIPLINES, devNumber, disciplineLabel, dueState, fmtDate, fmtDateTime } from '../lib/labels';
-import { PLACE_SELECT, profileName, q, useCustomers, useProfiles } from '../lib/queries';
+import { PLACE_SELECT, profileName, q, qIn, useCustomers, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Building, Customer, Deviation, Inspection, InstallationWithPlace, ScheduleTask } from '../lib/types';
 import { ScheduleTaskModal } from './Schedule';
@@ -40,10 +40,10 @@ function useInstallationHistory(id: string, deviations: Deviation[] | undefined,
     enabled: deviations != null && inspections != null,
     queryFn: async () => {
       const [actions, orders, results, measurements] = await Promise.all([
-        devIds.length ? q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', devIds).is('deleted_at', null)) : Promise.resolve([]),
-        orderIds.length ? q<WorkOrder[]>(supabase.from('work_orders').select('*').in('id', orderIds).is('deleted_at', null)) : Promise.resolve([]),
-        doneIds.length ? q<InspectionResult[]>(supabase.from('inspection_results').select('*').in('inspection_id', doneIds).not('measured_value', 'is', null).is('deleted_at', null)) : Promise.resolve([]),
-        doneIds.length ? q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').in('inspection_id', doneIds).is('deleted_at', null)) : Promise.resolve([]),
+        qIn<DeviationAction>(devIds, (ids) => supabase.from('deviation_actions').select('*').in('deviation_id', ids).is('deleted_at', null)),
+        qIn<WorkOrder>(orderIds, (ids) => supabase.from('work_orders').select('*').in('id', ids).is('deleted_at', null)),
+        qIn<InspectionResult>(doneIds, (ids) => supabase.from('inspection_results').select('*').in('inspection_id', ids).not('measured_value', 'is', null).is('deleted_at', null)),
+        qIn<InspectionMeasurement>(doneIds, (ids) => supabase.from('inspection_measurements').select('*').in('inspection_id', ids).is('deleted_at', null)),
       ]);
       return { actions, orders, results, measurements };
     },

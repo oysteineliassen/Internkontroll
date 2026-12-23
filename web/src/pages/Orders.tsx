@@ -159,7 +159,7 @@ export function OrderDetailPage() {
   const { id = '' } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const { userId } = useMe();
+  const { userId, isForvalter } = useMe();
   const profiles = useProfiles();
   const assignees = useAssignees();
   const [editing, setEditing] = useState(false);
@@ -224,10 +224,10 @@ export function OrderDetailPage() {
           {o.status === 'apen'
             ? <Button size="xs" onClick={() => { setComment(''); setCloseDeviations(true); setClosing(true); }}>Lukk ordre</Button>
             : <Button size="xs" variant="default" onClick={async () => { try { await updateRow('work_orders', id, { status: 'apen', closed_at: null, closed_by: null }); refresh(); } catch (e) { notifyError(e); } }}>Gjenåpne</Button>}
-          <Button size="xs" variant="subtle" color="red" onClick={() => confirmDelete('ordren', async () => {
+          {!isForvalter && <Button size="xs" variant="subtle" color="red" onClick={() => confirmDelete('ordren', async () => {
             for (const d of list) await updateRow('deviations', d.id, { work_order_id: null });
             await softDelete('work_orders', id); refresh(); nav('/ordre');
-          })}>Slett</Button>
+          })}>Slett</Button>}
         </>} />
       <Card withBorder mb="md">
         <Group gap="xl">

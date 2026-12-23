@@ -126,7 +126,7 @@ const LEVELS: [string, string, string[]][] = [
   ['Admin', 'Ledere og kontor', ['Ser og kan endre alt i firmaet.', 'Brukere, roller og tilgang.', 'Sjekklister, skjemamaler og sjekkpunktbank.', 'Firmainnstillinger.']],
   ['Tekniker', 'Utfører kontroller', ['Kontroller, avvik, ordre og rapporter – på nettsiden og i appen.', 'Ser bare kundene og byggene brukeren har fått tilgang til (eller alle kunder om det er krysset av).']],
   ['Utbedrer', 'Retter avvik (montør, underleverandør)', ['Ser alltid egne ordre med avvik og bilder – i appen.', 'Kan i tillegg få innsyn i alt på utvalgte kunder/bygg (f.eks. faste kunder).', 'Registrerer utbedring og lukker avvik, men kan ikke slette.']],
-  ['Forvalter', 'Følger opp kunden (intern prosjektleder eller kunden selv)', ['Ser avvik, ordre og rapporter på kundene/byggene med tilgang.', 'Kan lukke avvik, kommentere og lage ordre.', 'Kan ikke opprette eller endre kontroller.']],
+  ['Forvalter', 'Følger opp kunden (intern prosjektleder eller kunden selv)', ['Ser avvik, ordre og rapporter på kundene/byggene med tilgang.', 'Kan lukke avvik, kommentere og lage ordre.', 'Kan ikke opprette eller endre kontroller, endre teksten i avvik eller slette noe.']],
 ];
 
 /** «?» ved brukernivåene: popup som forklarer roller og tilgang. Lukkes med kryss, klikk utenfor eller Esc. */

@@ -444,6 +444,17 @@ const server = http.createServer((req, res) => {
     await context.setOffline(false); await wait(6000); sent();
     if (result('r5').result !== 'ok') throw new Error('svaret ble ikke sendt da nettet kom tilbake');
   });
+  await check('utlopt_innlogging_uten_nett', async () => {
+    // Innloggingen gikk ut for en time siden, og telefonen har ikke nett: appen skal åpne som vanlig
+    const id = await page.evaluate(() => { const k = 'sb-mock-auth-token', s = JSON.parse(localStorage.getItem(k)); s.expires_at = Math.floor(Date.now() / 1000) - 3600; localStorage.setItem(k, JSON.stringify(s)); return s.user.id; });
+    await go('/m/punkt/r5'); await context.setOffline(true); await page.reload();
+    await btn(/^OK$/).first().waitFor({ timeout: 5000 });
+    await go('/m'); await page.getByText('Lagerbygget').first().waitFor({ timeout: 5000 });
+    await wait(1000); if (process.env.E2E_OUT) await page.screenshot({ path: process.env.E2E_OUT + '/utlopt_uten_nett.png' });
+    await context.setOffline(false); await page.reload(); await wait(2500);
+    const s = await page.evaluate(() => JSON.parse(localStorage.getItem('sb-mock-auth-token')));
+    if (s?.user?.id !== id || s.expires_at < Date.now() / 1000) throw new Error('innloggingen ble ikke fornyet da nettet kom tilbake');
+  });
   await check('marker_bilde', async () => {
     // Ta bilde på et sjekkpunkt → markering åpnes med en gang → pil + nummer → Ferdig
     await go('/m/punkt/r2'); await wait(800); sent();

@@ -830,6 +830,20 @@ do $$ begin
   raise exception 'TEST FEILET: forvalter opprettet kontroll';
 exception when insufficient_privilege then raise notice 'ok: forvalter kan ikke opprette kontroller';
 end $$;
+-- 58: forvalter endrer bare det som hører til rollen
+update public.deviations set title = 'ENDRET', severity = 1, deleted_at = now(), client_updated_at = clock_timestamp() where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28';
+select pg_temp.assert((select title <> 'ENDRET' and deleted_at is null and status = 'utbedret' from public.deviations where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28'), '58: forvalter kan ikke endre tittel eller slette avvik');
+update public.deviations set status = 'apen', work_order_id = (select id from public.work_orders where title = 'Ordre fra forvalter'), client_updated_at = clock_timestamp() where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28';
+select pg_temp.assert((select status = 'apen' and work_order_id is not null from public.deviations where id = 'aaaaaaaa-0000-4000-8000-0000000d0d28'), '58: forvalter kan gjenåpne og legge avviket i ordre');
+update public.work_orders set description = 'Ring først', deleted_at = now(), client_updated_at = clock_timestamp() where title = 'Ordre fra forvalter';
+select pg_temp.assert((select description = 'Ring først' and deleted_at is null from public.work_orders where title = 'Ordre fra forvalter'), '58: forvalter kan endre, men ikke slette ordre');
+reset role;
+insert into public.deviation_actions (id, org_id, deviation_id, comment, performed_by) values
+  ('58000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000d0d28', 'Fra tekniker', 'aaaaaaaa-0000-4000-8000-0000000000ad'),
+  ('58000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-0000000d0d28', 'Min', 'aaaaaaaa-0000-4000-8000-0000000000f1');
+set role authenticated;
+update public.deviation_actions set comment = 'Rettet', deleted_at = now(), client_updated_at = clock_timestamp() where id::text like '58000000%';
+select pg_temp.assert((select string_agg(comment, ',' order by id) = 'Fra tekniker,Rettet' and bool_and(deleted_at is null) from public.deviation_actions where id::text like '58000000%'), '58: forvalter retter bare egne kommentarer');
 reset role;
 
 

@@ -564,6 +564,15 @@ const server = http.createServer((req, res) => {
     for (const t of ['customers', 'buildings', 'installations', 'inspections', 'attachments']) if (!reqs.some((r) => r.startsWith('POST ' + t))) throw new Error('mangler POST ' + t);
   }, /POST deviations \[/, { note: /1 rapport er importert/ });
 
+  // Forvalter: leser avviket, kan lukke og kommentere, men ikke endre eller slette
+  const meg = profiles.find((p) => p.id === ME); meg.role = 'forvalter';
+  await flow('forvalter_leser', '/avvik/d1', async () => {
+    if (!(await page.getByLabel('Lokasjon').isDisabled())) throw new Error('forvalter kan skrive i avviket');
+    for (const n of [/^Lagre$/, /^Last opp$/]) if (await page.getByRole('button', { name: n }).count()) throw new Error('forvalter ser knappen ' + n);
+    await shot('forvalter_avvik'); await btn('Lukk avvik')();
+  }, /PATCH deviations .*"status":"utbedret"/, { note: /Utbedring registrert/ });
+  meg.role = 'admin';
+
   // Sletting (sist, siden den endrer testdataene)
   const trash = () => page.locator('button[aria-label="Slett"]').first().click();
   await del('slett_oppgave', '/arshjul', btn('Slett'), 'schedule_tasks');

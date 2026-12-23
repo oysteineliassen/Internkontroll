@@ -72,7 +72,7 @@ function BigPhoto({ photo, onMarked }: { photo: Attachment | undefined; onMarked
 
 /** Avviket i detalj – som egen side eller i popup over avvikslisten ([onClose]). */
 export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => void }) {
-  const { orgId, userId, isAdmin } = useMe();
+  const { orgId, userId, isAdmin, isForvalter } = useMe();
   const qc = useQueryClient();
   const nav = useNavigate();
   const profiles = useProfiles();
@@ -168,6 +168,8 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
       <Grid gutter="xl">
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Card withBorder>
+            {/* Forvalter leser avviket, men endrer det ikke (databasen avviser det også) */}
+            <fieldset disabled={isForvalter} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <Stack gap="sm">
               <DeviationTextField title={form.title} description={form.description} onChange={(v) => { set('title', v.title); set('description', v.description ?? ''); }} />
               <Textarea label="Foreslått tiltak" autosize minRows={2} value={form.action_text ?? ''} onChange={(e) => set('action_text', e.currentTarget.value)} />
@@ -192,9 +194,10 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
                 onChange={(v) => set('due_date', v ? dayjs(v).format('YYYY-MM-DD') : null)} />
               <Group justify="space-between">
                 <Text size="xs" c="dimmed">Opprettet {fmtDateTime(d.created_at)} · sist endret {fmtDateTime(d.updated_at)}</Text>
-                <Button leftSection={<IconDeviceFloppy size={16} />} disabled={!changed} loading={saving} onClick={save}>Lagre</Button>
+                {!isForvalter && <Button leftSection={<IconDeviceFloppy size={16} />} disabled={!changed} loading={saving} onClick={save}>Lagre</Button>}
               </Group>
             </Stack>
+            </fieldset>
           </Card>
 
         </Grid.Col>
@@ -239,16 +242,16 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
               </Timeline>
             )}
           </Card>
-          <DropFiles accept="image/*" label="Slipp bildene her" onFiles={(f) => void uploadPhotos(f)} style={{ marginTop: 'var(--mantine-spacing-lg)' }}>
+          <DropFiles accept="image/*" label="Slipp bildene her" onFiles={(f) => { if (!isForvalter) void uploadPhotos(f); }} style={{ marginTop: 'var(--mantine-spacing-lg)' }}>
           <Card withBorder>
             <Group justify="space-between" mb="xs">
               <Title order={4}>Bilder</Title>
-              <FileButton multiple accept="image/*" onChange={uploadPhotos}>
+              {!isForvalter && <FileButton multiple accept="image/*" onChange={uploadPhotos}>
                 {(props) => <Button {...props} variant="default" size="xs" leftSection={<IconCamera size={14} />}>Last opp</Button>}
-              </FileButton>
+              </FileButton>}
             </Group>
-            <BigPhoto photo={photos.data?.before[0]} onMarked={refresh} />
-            {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} onMarked={refresh} />}
+            <BigPhoto photo={photos.data?.before[0]} onMarked={isForvalter ? undefined : refresh} />
+            {(photos.data?.before.length ?? 0) > 1 && <PhotoGrid photos={photos.data?.before.slice(1)} onMarked={isForvalter ? undefined : refresh} />}
             {(photos.data?.before.length ?? 0) === 0 && <Text c="dimmed" size="sm">Ingen bilder</Text>}
           </Card>
           </DropFiles>

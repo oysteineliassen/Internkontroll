@@ -23,7 +23,7 @@ Reglene ligger i databasen, ikke i nettsiden. Selv om noen lager sin egen klient
 | **Admin** | Alt i egen organisasjon | Alt, inkludert brukere og maler | `supabase/migrations/` (RLS) |
 | **Tekniker** | Kundene og byggene de har fått tilgang til (eller alle, hvis «Tilgang til alle kunder») | Opprette og endre. Ikke slette kunder, bygg eller anlegg | Migrasjon 28 (`ik_scope_building_ids`) |
 | **Utbedrer** | Egne ordre og avvik på dem | Registrere utbedring. Kan ikke flytte avvik eller ordre | Migrasjon 13, 42 |
-| **Forvalter** | Egne kunder/bygg, bare interne brukere | Lese, lukke avvik, kommentere, lage ordre | Migrasjon 28, 30 |
+| **Forvalter** | Egne kunder/bygg, bare interne brukere | Lese, lukke avvik, kommentere, lage og endre ordre. Ikke endre avvik eller slette | Migrasjon 28, 30, 58 |
 | **Andre organisasjoner** | Ingenting av våre data | Ingenting | Alle regler krever samme `org_id` |
 
 Bilder og dokumenter ligger i privat lagring. Lenker er tidsbegrensede og krever innlogging (`supabase/migrations/20261127000004_storage.sql`).

@@ -1,6 +1,6 @@
 import { controlNumber } from '../labels';
 import { displayValue, fieldsOf, filledRows, isFormEmpty } from '../forms';
-import { PLACE_SELECT, q } from '../queries';
+import { PLACE_SELECT, q, qIn } from '../queries';
 import { BUCKET, supabase } from '../supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement, Tenant,
@@ -76,8 +76,8 @@ export const onlineSource: ReportSource = {
     .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null,
   inspectionsOn: (id) => q<Inspection[]>(supabase.from('inspections').select('*').eq('installation_id', id).is('deleted_at', null)),
   resultsOf: (ids) => (ids.length ? q<InspectionResult[]>(supabase.from('inspection_results').select('*').in('inspection_id', ids).is('deleted_at', null)) : Promise.resolve([])),
-  actions: (ids) => (ids.length ? q<DeviationAction[]>(supabase.from('deviation_actions').select('*').in('deviation_id', ids).is('deleted_at', null).order('performed_at')) : Promise.resolve([])),
-  attachments: (col, ids) => (ids.length ? q<Attachment[]>(supabase.from('attachments').select('*').in(col, ids).is('deleted_at', null).order('created_at')) : Promise.resolve([])),
+  actions: (ids) => qIn<DeviationAction>(ids, (part) => supabase.from('deviation_actions').select('*').in('deviation_id', part).is('deleted_at', null).order('performed_at')),
+  attachments: (col, ids) => qIn<Attachment>(ids, (part) => supabase.from('attachments').select('*').in(col, part).is('deleted_at', null).order('created_at')),
   cover: async (bId) => (await q<Attachment[]>(supabase.from('attachments').select('*').eq('building_id', bId)
     .eq('kind', 'forside').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)))[0] ?? null,
   forms: (id) => q<InspectionForm[]>(supabase.from('inspection_forms').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order').order('created_at')),

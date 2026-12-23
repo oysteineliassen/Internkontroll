@@ -20,7 +20,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, PhotoGrid, notifyError } from '../components/Ui';
 import { updateRow } from '../lib/db';
 import { fmtDateTime } from '../lib/labels';
-import { PLACE_SELECT, placeLabel, profileName, q, useProfiles } from '../lib/queries';
+import { PLACE_SELECT, placeLabel, profileName, q, qIn, useProfiles } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Attachment, Deviation, Inspection, InspectionResult, InstallationWithPlace } from '../lib/types';
 
@@ -55,7 +55,7 @@ export function InspectionPage() {
     enabled: results.isSuccess,
     queryFn: async () => {
       const ids = (results.data ?? []).map((r) => r.id);
-      return ids.length ? q<Attachment[]>(supabase.from('attachments').select('*').in('inspection_result_id', ids).is('deleted_at', null)) : [];
+      return qIn<Attachment>(ids, (part) => supabase.from('attachments').select('*').in('inspection_result_id', part).is('deleted_at', null));
     },
   });
 

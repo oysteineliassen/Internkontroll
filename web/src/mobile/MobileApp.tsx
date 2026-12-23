@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AddCheckpointPage } from './AddCheckpoint';
 import { ConflictsPage } from './Conflicts';
-import { isConfigured, supabase } from '../lib/supabase';
+import { isConfigured, storedUserId, supabase } from '../lib/supabase';
 import { onAutoStart, setCurrentUser } from '../offline/repo';
 import { claimDevice } from '../offline/sync';
 import { C } from './ui';
@@ -30,13 +30,19 @@ import { SyncConfirm } from './useSync';
  * (ingen nettverkskall), og alle data ligger i IndexedDB til brukeren synkroniserer.
  */
 export function MobileApp() {
-  const [userId, setUserId] = useState<string | null | undefined>(undefined);
+  const [userId, setUserId] = useState<string | null | undefined>(() => {
+    // Åpne med en gang som sist innloggede bruker. Innloggingen må fornyes hver time, og uten nett går ikke det.
+    const id = storedUserId();
+    if (id) setCurrentUser(id);
+    return id ?? undefined;
+  });
   useTrail();
 
   useEffect(() => {
-    // getSession leser lokalt lagret sesjon; utløpt token fornyes først når det er nett.
-    supabase.auth.getSession().then(({ data }) => {
-      const id = data.session?.user.id ?? null;
+    // getSession gir ingen sesjon når tokenet er utløpt og ikke kan fornyes (uten nett). Da er brukeren
+    // fortsatt innlogget på telefonen. Er innloggingen avvist av serveren, er den også fjernet fra lagringen.
+    void supabase.auth.getSession().catch(() => null).then((r) => {
+      const id = r?.data.session?.user.id ?? storedUserId();
       setCurrentUser(id);
       setUserId(id);
     });

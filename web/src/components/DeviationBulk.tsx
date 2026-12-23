@@ -59,7 +59,7 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
   selected: DeviationWithPlace[]; all: DeviationWithPlace[]; setSelected: (ids: string[]) => void;
   onOrder: () => void; onOpen: (id: string) => void;
 }) {
-  const { orgId, userId, isAdmin } = useMe();
+  const { orgId, userId, isAdmin, isForvalter } = useMe();
   const qc = useQueryClient();
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -82,9 +82,9 @@ export function DeviationBulkMenu({ selected, all, setSelected, onOrder, onOpen 
         <Menu.Dropdown>
           <Menu.Label>{n ? `${n} avvik valgt` : 'Trykk på avvik for å velge'}</Menu.Label>
           <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!open.length} onClick={() => setClosing(true)}>Lukk avvik{open.length ? ` (${open.length})` : ''}</Menu.Item>
-          <Menu.Item leftSection={<IconEdit size={16} />} disabled={!n} onClick={() => (n === 1 ? onOpen(selected[0].id) : setEditing(true))}>{n > 1 ? 'Endre frist / ansvarlig' : 'Rediger'}</Menu.Item>
+          {!isForvalter && <><Menu.Item leftSection={<IconEdit size={16} />} disabled={!n} onClick={() => (n === 1 ? onOpen(selected[0].id) : setEditing(true))}>{n > 1 ? 'Endre frist / ansvarlig' : 'Rediger'}</Menu.Item>
           <Menu.Item leftSection={<IconUsers size={16} />} disabled={!oneBuilding} onClick={() => setTenanting(true)}
-            title={n && !oneBuilding ? 'Velg avvik fra ett bygg' : undefined}>Sett leietaker{n && !oneBuilding ? ' (ett bygg om gangen)' : ''}</Menu.Item>
+            title={n && !oneBuilding ? 'Velg avvik fra ett bygg' : undefined}>Sett leietaker{n && !oneBuilding ? ' (ett bygg om gangen)' : ''}</Menu.Item></>}
           <Menu.Item leftSection={<IconTool size={16} />} disabled={!n} onClick={onOrder}>Lag ordre</Menu.Item>
           {isAdmin && <Menu.Item leftSection={<IconTrash size={16} />} color="red" disabled={!n}
             onClick={() => confirmDelete(n === 1 ? 'avviket' : `${n} avvik`, async () => { for (const d of selected) await softDelete('deviations', d.id); setSelected([]); refresh(); notifyOk('Slettet'); })}>Slett</Menu.Item>}

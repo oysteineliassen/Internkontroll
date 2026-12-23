@@ -13,4 +13,12 @@ export const supabase = createClient(
   { auth: { persistSession: true, autoRefreshToken: true } },
 );
 
+/** Innlogget bruker slik det er lagret i nettleseren – også når innloggingen må fornyes og det ikke er nett. */
+export function storedUserId(): string | null {
+  try {
+    const key = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as { user?: { id?: string } } | null)?.user?.id ?? null;
+  } catch { return null; }
+}
+
 export const BUCKET = 'attachments';

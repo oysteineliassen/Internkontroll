@@ -68,5 +68,5 @@ export function useAuth(): AuthState {
 export function useMe() {
   const { profile } = useAuth();
   if (!profile?.org_id) throw new Error('Brukeren er ikke knyttet til en organisasjon');
-  return { orgId: profile.org_id, userId: profile.id, isAdmin: profile.role === 'admin' };
+  return { orgId: profile.org_id, userId: profile.id, isAdmin: profile.role === 'admin', isForvalter: profile.role === 'forvalter' };
 }

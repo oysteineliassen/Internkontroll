@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { supabase } from '../lib/supabase';
+import { storedUserId, supabase } from '../lib/supabase';
 import { SyncEngine, type SyncReport } from './engine';
 import { localDb, SYNC_TABLES } from './localdb';
 import { SupabaseFiles, SupabaseRemote } from './remote';
@@ -104,7 +104,19 @@ export async function syncNow(): Promise<SyncReport> {
       return r;
     }
     // Forny innloggingen først (tokenet kan ha gått ut mens telefonen var uten nett).
-    await supabase.auth.getSession();
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      // Aldri synk uten innlogging: serveren ville svart med tomme lister
+      const offline = storedUserId() != null;
+      const now = new Date().toISOString();
+      const r: SyncReport = {
+        startedAt: now, finishedAt: now, outcome: offline ? 'NETWORK_ERROR' : 'AUTH_ERROR',
+        message: offline ? 'Får ikke kontakt med serveren' : 'Du må logge inn på nytt', pushed: 0, pulled: 0, conflicts: 0, uploads: 0, downloads: 0, pushedBy: {}, pulledBy: {}, rowErrors: [], tableErrors: [],
+      };
+      await saveRun(r);
+      set({ last: r, authProblem: !offline });
+      return r;
+    }
     const r = await engine!.sync();
     await saveRun(r);
     if (r.outcome === 'OK' || r.outcome === 'PARTIAL') {

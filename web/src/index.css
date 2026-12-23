@@ -63,3 +63,7 @@
   .ik-cards tbody td[data-label=''] { order: -2; }
   .ik-cards tbody td[data-label=''] ~ td[data-label=''] { order: 99; margin-left: auto; }
 }
+
+/* Skjema som bare kan leses (forvalter på avvik): tydelig tekst, ikke utvasket */
+fieldset:disabled .mantine-Input-input { opacity: 1; color: var(--mantine-color-text); cursor: default; }
+fieldset:disabled .mantine-Input-section { visibility: hidden; }

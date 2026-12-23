@@ -30,6 +30,7 @@ Start med feilene vi allerede har truffet – det er de som kommer tilbake.
 | Endring på et synket avvik i appen «forsvinner» etter synk | Migrasjon 45 er ikke kjørt i produksjon. Før den forkastet serveren alt unntatt status fra appen (feil funnet 16.12) | `supabase/migrations/20270103000045_avvik_kan_endres_fra_appen.sql` |
 | Gammel versjon av appen | Trykk «Ny versjon – Oppdater» | `web/src/mobile/Update.tsx` |
 | Data borte etter innlogging | En annen bruker logget inn på telefonen – da tømmes lokale data | `web/src/offline/sync.ts` (`claimDevice`) |
+| Appen ber om innlogging uten nett | Skal ikke skje: appen åpner som sist innloggede bruker også når innloggingen er utløpt. Vises den likevel, er innloggingen avvist eller lagringen tømt | `web/src/mobile/MobileApp.tsx`, `storedUserId` |
 | Synk feiler etter ny versjon | Ny tabell/kolonne finnes ikke på serveren ennå. Valgfrie tabeller (f.eks. leietakere) hoppes over til migrasjonen er kjørt | `web/src/offline/localdb.ts` (`optional`) |
 
 ## Rapporten (PDF)
