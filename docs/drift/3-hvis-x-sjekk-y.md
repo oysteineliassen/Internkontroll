@@ -37,5 +37,5 @@ Start med feilene vi allerede har truffet – det er de som kommer tilbake.
 | Symptom | Sjekk først |
 |---|---|
 | Mangler logo eller firmaopplysninger | Firma-siden (admin) |
-| Mangler sertifikatnr. | Brukere → Rediger → «Sertifikat / godkjenning» |
+| Mangler sertifikatnr. | ⊞ → Sertifikater: riktig fag under «Brukes på», og gyldig den dagen kontrollen ble utført |
 | Mangler prosjektnr. | Bygget har ikke prosjektnr., eller kontrollen ble opprettet før det ble satt |

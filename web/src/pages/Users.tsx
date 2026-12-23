@@ -155,6 +155,8 @@ const editFields: Field[] = [
   { key: 'user_type', label: 'Intern eller ekstern', type: 'select', options: USER_TYPES, required: true, description: 'Forvaltere ser bare interne brukere' },
   { key: 'active', label: 'Aktiv (kan logge inn og se data)', type: 'checkbox' },
 ];
+/** Før migrasjon 57 ligger sertifikatet på brukeren. Etterpå har det egen side. */
+const fieldsFor = (p: Profile | null) => (p?.certificates ? editFields.filter((f) => f.key !== 'certificate_no') : editFields);
 const passwordFields: Field[] = [{ key: 'password', label: 'Nytt passord', type: 'text', required: true, description: 'Minst 8 tegn' }];
 
 export function UsersPage() {
@@ -257,7 +259,7 @@ export function UsersPage() {
             notifyOk('Brukeren er opprettet');
           }
         }} />
-      <FormModal opened={editing != null} onClose={() => setEditing(null)} title="Rediger bruker" fields={editFields}
+      <FormModal opened={editing != null} onClose={() => setEditing(null)} title="Rediger bruker" fields={fieldsFor(editing)}
         initial={{ full_name: editing?.full_name ?? '', phone: editing?.phone ?? '', certificate_no: editing?.certificate_no ?? '', role: editing?.role, user_type: editing?.user_type ?? 'intern', active: editing?.active }}
         onSubmit={async (v) => {
           if (editing?.id === me?.id && (v.role !== 'admin' || !v.active)) throw new Error('Du kan ikke fjerne din egen admin-tilgang.');

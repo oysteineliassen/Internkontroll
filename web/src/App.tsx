@@ -13,6 +13,7 @@ import { SCOPED_PATHS } from './lib/scope';
 import { supabase } from './lib/supabase';
 import { DashboardPage } from './pages/Dashboard';
 import { DeviationDetailPage } from './pages/DeviationDetail';
+import { CertificatesPage } from './pages/Certificates';
 import { DeviationsPage } from './pages/Deviations';
 import { BuildingPage, CustomerPage, CustomersPage, InstallationPage } from './pages/Customers';
 import { InspectionPage } from './pages/Inspection';
@@ -144,6 +145,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/armaturer" element={<LuminairesPage />} />
           <Route path="/maler/vedlegg/:id" element={<FormTemplateDetailPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
+          <Route path="/sertifikater" element={isAdmin ? <CertificatesPage /> : <Navigate to="/" />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
           <Route path="/import" element={isAdmin ? <ImportPage /> : <Navigate to="/" />} />

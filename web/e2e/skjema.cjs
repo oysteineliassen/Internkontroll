@@ -61,8 +61,8 @@ const results = [
 ];
 const cust2 = c({ id: 'c2', name: 'Agder Næringspark AS', org_no: null, contact_name: null, contact_phone: null, contact_email: null, invoice_address: null, notes: null, external_ref: null });
 const sched = [c({ id: 's2', installation_id: 'i1', template_id: 't1', title: 'Kvartalskontroll', description: null, interval_months: 3, next_due: '2026-12-20', last_done_at: null, last_inspection_id: null, assigned_to: ME, active: true, installations: place }), c({ id: 's1', installation_id: 'i1', template_id: 't1', title: 'Årlig kontroll brannalarm', description: null, interval_months: 12, next_due: '2026-12-10', last_done_at: '2025-12-01T10:00:00Z', last_inspection_id: null, assigned_to: ME, active: true, installations: place })];
-const profiles = [{ ...c({ id: ME, full_name: 'Ola Admin', email: 'admin@firma.no', phone: null, role: 'admin', customer_id: null, active: true }) },
-  { ...c({ id: 'p2', full_name: 'Tekniker Tom', email: 'tom@firma.no', phone: '12345678', role: 'tekniker', customer_id: null, active: true }) }];
+const profiles = [{ ...c({ id: ME, full_name: 'Ola Admin', email: 'admin@firma.no', phone: null, role: 'admin', customer_id: null, active: true, certificates: [{ id: 's1', name: 'NEMKO-sertifikat', number: '123.45-678', valid_from: null, valid_to: null, disciplines: ['elektro', 'termografi'] }, { id: 's2', name: 'Kontrollør brannalarm', number: 'BA-1', valid_from: null, valid_to: '2026-06-30', disciplines: ['brannalarm'] }] }) },
+  { ...c({ id: 'p2', full_name: 'Tekniker Tom', email: 'tom@firma.no', phone: '12345678', role: 'tekniker', customer_id: null, active: true, certificates: [] }) }];
 const actions = [c({ id: 'a1', deviation_id: 'd1', performed_by: ME, performed_at: '2026-11-21T09:00:00Z', comment: 'Bestilt ny detektor', new_status: null })];
 
 
@@ -360,6 +360,17 @@ const server = http.createServer((req, res) => {
   await flow('avvik_leietaker', '/avvik/d1', async () => { await page.getByRole('textbox', { name: 'Leietaker' }).click(); await page.getByRole('option', { name: 'Fellesareal' }).click(); await btn('Lagre')(); }, /PATCH deviations .*"common_area":true/);
   await flow('avvik_lagre', '/avvik/d1', async () => { await page.getByLabel('Lokasjon').fill('Trapp B'); await btn('Lagre')(); }, /PATCH deviations .*Trapp B/, { note: /lagret/ });
   const flyttShot = async (n) => { if (process.env.E2E_OUT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.E2E_OUT + '/' + n + '.png' }); } };
+  // Sertifikater: egen side, med fag de brukes på
+  await flow('sertifikat_nytt', '/sertifikater', async () => {
+    if (!(await page.getByText('Utløpt').count()) || !(await page.getByText('Uten sertifikat: Tekniker Tom').count())) throw new Error('mangler status på siden');
+    await flyttShot('sertifikater'); await btn('Nytt sertifikat')();
+  }, /PATCH profiles .*"certificates":\[\{"name":"FG-sertifikat","number":null,"disciplines":\["brannalarm"\]/, { fill: async (d) => {
+    await d.getByRole('textbox', { name: 'Person' }).click(); await page.getByRole('option', { name: 'Tekniker Tom' }).click();
+    await d.getByLabel('Sertifikat').first().fill('FG-sertifikat');
+    await d.getByRole('textbox', { name: 'Brukes på' }).click(); await page.getByRole('option', { name: 'Brannalarm' }).click(); await d.getByLabel('Nummer').click(); await flyttShot('sertifikat_nytt_dialog');
+  } });
+  await flow('sertifikat_rediger', '/sertifikater', async () => { await page.locator('tbody tr').first().getByRole('button', { name: 'Rediger' }).click(); }, /PATCH profiles .*"name":"NEMKO-sertifikat"/, { note: /Lagret/ });
+  await flow('sertifikat_slett', '/sertifikater', async () => { await page.locator('tbody tr').first().getByRole('button', { name: 'Slett' }).click(); await page.waitForTimeout(400); await dlg().getByRole('button', { name: 'Slett' }).click(); }, /PATCH profiles .*"certificates":\[/, { note: /Slettet/ });
   // Avvik-fanen på kontrollen: samme liste som under Avvik (kort/liste, filtre og popup)
   await flow('avvik_paa_kontroll', '/kontroller/k1?fane=avvik', async () => {
     const vis = (v) => page.locator('.mantine-SegmentedControl-label', { hasText: v }).last().click();

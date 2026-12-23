@@ -68,6 +68,8 @@ export interface Profile extends Omit<Common, 'org_id'> {
   active: boolean;
   /** Sertifikat/godkjenning, vises i kontrollrapporten. */
   certificate_no: string | null;
+  /** Sertifikater med fag og gyldighet (migrasjon 57). Erstatter certificate_no. */
+  certificates?: import('./certificates').Certificate[];
   /** Intern/ekstern – kun til oversikt. */
   user_type?: 'intern' | 'ekstern';
   /** Tilgang til alle kunder (admin ser alltid alt). */

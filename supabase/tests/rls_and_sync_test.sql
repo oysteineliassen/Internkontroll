@@ -1260,3 +1260,16 @@ select pg_temp.assert((select count(*) from public.inspections where installatio
   and (select count(*) from public.tenants where building_id = '56000000-0000-4000-8000-0000000000b1') = 1
   and (select tenant_id = '56000000-0000-4000-8000-0000000000e1' from public.deviations where id = '56000000-0000-4000-8000-000000000001'), '56: kan flyttes tilbake');
 reset role; select pg_temp.login(null);
+
+-- 57: sertifikater per bruker ----------------------------------------------------------------------------
+reset role; select pg_temp.login(null);
+select pg_temp.assert(regexp_match('NEMKO-sertifikat-nr: 80.1-2', '^(.+?)[ -]*\mnr\M[.: ]*(\S.*)$', 'i') = array['NEMKO-sertifikat', '80.1-2']
+  and regexp_match('NEMKO-sertifikat nr 80.1-2', '^(.+?)[ -]*\mnr\M[.: ]*(\S.*)$', 'i') = array['NEMKO-sertifikat', '80.1-2']
+  and regexp_match('Godkjent kontrollør', '^(.+?)[ -]*\mnr\M[.: ]*(\S.*)$', 'i') is null, '57: gammel tekst deles i navn og nummer');
+set role authenticated;
+select pg_temp.login('56000000-0000-4000-8000-000000000013');
+select pg_temp.assert(pg_temp.fails($q$update public.profiles set certificates = '[{"name":"X"}]' where id = '56000000-0000-4000-8000-000000000013'$q$), '57: tekniker kan ikke endre sertifikater');
+select pg_temp.login('56000000-0000-4000-8000-000000000014');
+update public.profiles set certificates = '[{"name":"X"}]' where id = '56000000-0000-4000-8000-000000000013';
+select pg_temp.assert((select certificates -> 0 ->> 'name' = 'X' from public.profiles where id = '56000000-0000-4000-8000-000000000013'), '57: admin kan endre sertifikater');
+reset role; select pg_temp.login(null);

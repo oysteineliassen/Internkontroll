@@ -5,6 +5,7 @@ import { BUCKET, supabase } from '../supabase';
 import type {
   Attachment, Building, Customer, Deviation, DeviationAction, Inspection, InspectionForm, InspectionResult, InstallationWithPlace, Organization, Profile, InspectionMeasurement, Tenant,
 } from '../types';
+import { reportCertificate } from '../certificates';
 import { reportParties } from '../moveCustomer';
 import { deviationTenantText } from '../tenants';
 import { buildCarryover, carriedFor, carryoverSummary, priorInspections } from '../carryover';
@@ -208,7 +209,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
   ]);
   const person = (id: string | null): ReportPerson | null => {
     const p = profiles.find((x) => x.id === id);
-    return p ? { name: p.full_name || p.email || 'Ukjent', certificate: p.certificate_no, phone: p.phone, email: p.email } : null;
+    return p ? { name: p.full_name || p.email || 'Ukjent', certificate: reportCertificate(p, inst.discipline, k.completed_at), phone: p.phone, email: p.email } : null;
   };
 
   const parties = reportParties(k, customer, building);
