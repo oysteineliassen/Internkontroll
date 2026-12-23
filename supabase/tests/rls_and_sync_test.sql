@@ -1268,7 +1268,11 @@ select pg_temp.assert(regexp_match('NEMKO-sertifikat-nr: 80.1-2', '^(.+?)[ -]*\m
   and regexp_match('Godkjent kontrollør', '^(.+?)[ -]*\mnr\M[.: ]*(\S.*)$', 'i') is null, '57: gammel tekst deles i navn og nummer');
 set role authenticated;
 select pg_temp.login('56000000-0000-4000-8000-000000000013');
-select pg_temp.assert(pg_temp.fails($q$update public.profiles set certificates = '[{"name":"X"}]' where id = '56000000-0000-4000-8000-000000000013'$q$), '57: tekniker kan ikke endre sertifikater');
+update public.profiles set certificates = '[{"name":"Mitt"}]' where id in ('56000000-0000-4000-8000-000000000013', '56000000-0000-4000-8000-000000000014');
+reset role;
+select pg_temp.assert((select certificates -> 0 ->> 'name' = 'Mitt' from public.profiles where id = '56000000-0000-4000-8000-000000000013')
+  and (select certificates = '[]'::jsonb from public.profiles where id = '56000000-0000-4000-8000-000000000014'), '57: tekniker endrer bare sine egne sertifikater');
+set role authenticated;
 select pg_temp.login('56000000-0000-4000-8000-000000000014');
 update public.profiles set certificates = '[{"name":"X"}]' where id = '56000000-0000-4000-8000-000000000013';
 select pg_temp.assert((select certificates -> 0 ->> 'name' = 'X' from public.profiles where id = '56000000-0000-4000-8000-000000000013'), '57: admin kan endre sertifikater');

@@ -371,6 +371,16 @@ const server = http.createServer((req, res) => {
   } });
   await flow('sertifikat_rediger', '/sertifikater', async () => { await page.locator('tbody tr').first().getByRole('button', { name: 'Rediger' }).click(); }, /PATCH profiles .*"name":"NEMKO-sertifikat"/, { note: /Lagret/ });
   await flow('sertifikat_slett', '/sertifikater', async () => { await page.locator('tbody tr').first().getByRole('button', { name: 'Slett' }).click(); await page.waitForTimeout(400); await dlg().getByRole('button', { name: 'Slett' }).click(); }, /PATCH profiles .*"certificates":\[/, { note: /Slettet/ });
+  // Tekniker: bare egne sertifikater, uten valg av person
+  profiles[0].role = 'tekniker'; const fraTom = profiles[1].certificates; profiles[1].certificates = [{ id: 's9', name: 'Toms sertifikat', disciplines: [] }];
+  await page.reload();
+  await flow('sertifikat_eget', '/', async () => {
+    await page.locator('header button').last().click(); await page.getByRole('menuitem', { name: 'Mine sertifikater' }).click(); await page.waitForTimeout(700);
+    if (await page.getByText('Toms sertifikat').count()) throw new Error('ser andres sertifikat');
+    await flyttShot('sertifikat_eget'); await btn('Nytt sertifikat')(); await page.waitForTimeout(300);
+    if (await dlg().getByRole('textbox', { name: 'Person' }).count()) throw new Error('tekniker skal ikke velge person');
+  }, /PATCH profiles .*"certificates"/);
+  profiles[0].role = 'admin'; profiles[1].certificates = fraTom; await page.reload(); await page.waitForTimeout(800);
   // Avvik-fanen på kontrollen: samme liste som under Avvik (kort/liste, filtre og popup)
   await flow('avvik_paa_kontroll', '/kontroller/k1?fane=avvik', async () => {
     const vis = (v) => page.locator('.mantine-SegmentedControl-label', { hasText: v }).last().click();

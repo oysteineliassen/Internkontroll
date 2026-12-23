@@ -1,7 +1,7 @@
 -- =============================================================================
 -- 57: Flere sertifikater per bruker, med hvilke fag de gjelder.
 -- profiles.certificates: [{id, name, number, valid_from, valid_to, disciplines}]. Tom disciplines = alle fag.
--- Det som står i «Sertifikat / godkjenning» i dag, blir første sertifikat for alle fag. Bare admin kan endre.
+-- Det som står i «Sertifikat / godkjenning» i dag, blir første sertifikat for alle fag.
 -- Kan kjøres flere ganger.
 -- =============================================================================
 do $$
@@ -17,17 +17,8 @@ begin
   end if;
 end $$;
 
-create or replace function public.ik_guard_certificates()
-returns trigger language plpgsql set search_path = public as $$
-begin
-  if auth.uid() is not null and not public.is_admin() and new.certificates is distinct from old.certificates then
-    raise exception 'Bare admin kan endre sertifikater' using errcode = '42501';
-  end if;
-  return new;
-end;
-$$;
+-- Alle kan endre sine egne sertifikater, admin alles (følger av policyen profiles_update_self_or_admin).
 drop trigger if exists ik_07_guard_certificates on public.profiles;
-create trigger ik_07_guard_certificates before update on public.profiles
-  for each row execute function public.ik_guard_certificates();
+drop function if exists public.ik_guard_certificates();
 
 select 'Klar' as status, count(*) filter (where jsonb_array_length(certificates) > 0) as brukere_med_sertifikat from public.profiles;

@@ -63,6 +63,7 @@ export function App() {
 
 /** Innlogget: toppmeny, kundetre og sider. (Egen komponent så spørringene først kjøres etter innlogging.) */
 function Shell({ isAdmin }: { isAdmin: boolean }) {
+  const forvalter = useAuth().profile?.role === 'forvalter';
   const [opened, { toggle, close }] = useDisclosure();
   // Kundetreet kan skjules på PC for mer plass (huskes i nettleseren)
   const [treeHidden, setTreeHidden] = useState(() => { try { return localStorage.getItem('ik.tree.hidden') === '1'; } catch { return false; } });
@@ -145,7 +146,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/armaturer" element={<LuminairesPage />} />
           <Route path="/maler/vedlegg/:id" element={<FormTemplateDetailPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
-          <Route path="/sertifikater" element={isAdmin ? <CertificatesPage /> : <Navigate to="/" />} />
+          <Route path="/sertifikater" element={forvalter ? <Navigate to="/" /> : <CertificatesPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
           <Route path="/import" element={isAdmin ? <ImportPage /> : <Navigate to="/" />} />
