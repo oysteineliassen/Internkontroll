@@ -671,7 +671,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
       style={{ flexDirection: 'row', marginBottom: 12, borderWidth: 0.75, borderColor: C.line, borderLeftWidth: 5, borderLeftColor: color, padding: 9 }}>
       <View style={{ flex: 1, paddingRight: photos.length ? 12 : 0 }}>
         <Text style={{ fontSize: 8.5, marginBottom: 2 }}>
-          <Text style={{ fontWeight: 'bold', color }}>{cat.label}</Text><Text style={{ color: C.dim }}>{`   ${kind} ${nr(dev.number)}`}</Text>
+          <Text style={{ fontWeight: 'bold', color }}>{cat.label}</Text><Text style={{ color: C.dim }}>{`   ${cat.label === kind ? 'Nr.' : kind} ${nr(dev.number)}`}</Text>
         </Text>
         <Text style={{ fontSize: 11.5, fontWeight: 'bold', marginBottom: 5 }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
         <CardRows rows={facts} strong={dev.location ? 0 : -1} />
@@ -687,9 +687,10 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
       </View>
       {photos.length > 0 && (
         <View style={{ width: PHOTO_W, flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignContent: 'flex-start' }}>
+          {/* Ett bilde: stort. To: like store under hverandre. Flere: ett stort og resten to og to */}
           {photos.map((p, i) => (
-            <View key={i} style={{ width: i ? (PHOTO_W - 4) / 2 : PHOTO_W }}>
-              <Image src={p.src} style={{ width: '100%', height: i ? 72 : 147, objectFit: 'cover', borderRadius: 2 }} />
+            <View key={i} style={{ width: i && photos.length > 2 ? (PHOTO_W - 4) / 2 : PHOTO_W }}>
+              <Image src={p.src} style={{ width: '100%', height: photos.length === 2 ? 112 : i ? 72 : 147, objectFit: 'cover', borderRadius: 2 }} />
               {p.caption ? <Text style={[s.small, { fontSize: 6.5 }]}>{p.caption}</Text> : null}
             </View>
           ))}
