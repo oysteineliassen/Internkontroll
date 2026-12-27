@@ -1,6 +1,7 @@
 import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } from '../components/PlaceMedia';
 import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { CardTable } from '../components/CardTable';
+import { useShowMore } from '../components/ShowMore';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconArrowsRightLeft, IconCrop, IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -113,6 +114,7 @@ export function CustomersPage() {
     const s = search.trim().toLowerCase();
     return (customers.data ?? []).filter((c) => !s || [c.name, c.contact_name, c.org_no].some((x) => x?.toLowerCase().includes(s)));
   }, [customers.data, search]);
+  const { shown: visible, more } = useShowMore(list);
 
   return (
     <>
@@ -124,7 +126,7 @@ export function CustomersPage() {
           <CardTable minWidth={420}><Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>Navn</Table.Th><Table.Th>Org.nr</Table.Th><Table.Th>Kontakt</Table.Th><Table.Th>Telefon</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
-              {list.map((c) => (
+              {visible.map((c) => (
                 <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/kunder/${c.id}`)}>
                   <Table.Td fw={500}>{c.name}</Table.Td><Table.Td>{c.org_no ?? '–'}</Table.Td>
                   <Table.Td>{c.contact_name ?? '–'}</Table.Td><Table.Td>{c.contact_phone ?? '–'}</Table.Td>
@@ -133,6 +135,7 @@ export function CustomersPage() {
               {list.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" py="md">Ingen kunder</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
           </Table></CardTable>
+          {more}
         </Card>
       )}
       <FormModal opened={creating} onClose={() => setCreating(false)} title="Ny kunde" fields={customerFields} initial={pick(null, customerFields)}

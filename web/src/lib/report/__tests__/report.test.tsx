@@ -127,4 +127,26 @@ describe('kontrollrapport (PDF)', () => {
     expect(buf.subarray(0, 4).toString()).toBe('%PDF');
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-utkast.pdf'), buf);
   }, 30_000);
+
+  it('hvert vedlegg begynner øverst på en ny side, og «Overført»-overskriften står sammen med avviket', async () => {
+    // fixture har akkurat så mange avvik at overskriften før ble stående alene nederst på side 4
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const buf = await renderToBuffer(<ReportDocument data={fixture} />);
+    const pdf = await getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise;
+    const pages: string[][] = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const { items: t } = await (await pdf.getPage(p)).getTextContent();
+      pages.push(t.map((x) => ('str' in x ? x.str.trim() : '')).filter(Boolean));
+    }
+    for (const f of fixture.forms) {
+      const page = pages.filter((t) => t.includes(f.title)).pop(); // vedleggene ligger sist, avviksloggen kan nevne samme navn
+      expect(page, f.title).toBeDefined();
+      // Bare topptekst og bunntekst kan komme før vedleggets navn
+      const before = page!.slice(0, page!.indexOf(f.title)).join(' ');
+      expect(before).not.toMatch(/Avvik nr|Kontrollpunkt|Spørsmål/);
+      for (const other of fixture.forms) if (other !== f) expect(page).not.toContain(other.title);
+    }
+    const carried = pages.find((t) => t.some((x) => x.startsWith('Overført fra tidligere kontroller (')))!;
+    expect(carried.join(' ')).toContain('Manglende merking av sløyfer i sentral');
+  }, 60_000);
 });

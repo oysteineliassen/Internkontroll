@@ -1,5 +1,6 @@
 import { Anchor, Button, Card, Checkbox, Chip, Grid, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { CardTable } from '../components/CardTable';
+import { useShowMore } from '../components/ShowMore';
 import { DateInput } from '@mantine/dates';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -85,10 +86,17 @@ export function InspectionsPage() {
   }, [inspections.data, scope, shown, sort, devCount, profiles.data]);
   // Flervalg: avkrysning per rad + handlingsmeny
   const [selIds, setSelIds] = useState<string[]>([]);
-  const selected = rows.filter((k) => selIds.includes(k.id));
+  const selSet = useMemo(() => new Set(selIds), [selIds]);
+  const selected = useMemo(() => rows.filter((k) => selSet.has(k.id)), [rows, selSet]);
+  const { shown: visible, more } = useShowMore(rows);
   const toggleSel = (id: string) => setSelIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const allSel = rows.length > 0 && selected.length === rows.length;
-  const countOf = (st: string) => (inspections.data ?? []).filter((k) => inScope(scope, k.installations) && k.status === st).length;
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const k of inspections.data ?? []) if (inScope(scope, k.installations)) m[k.status] = (m[k.status] ?? 0) + 1;
+    return m;
+  }, [inspections.data, scope]);
+  const countOf = (st: string) => counts[st] ?? 0;
 
   return (
     <>
@@ -121,10 +129,10 @@ export function InspectionsPage() {
                 {th('planlagt', 'Planlagt')}{th('utfort', 'Utført')}{th('avvik', 'Avvik', { ta: 'right' })}{th('utfores', 'Utføres av')}{th('ansvarlig', 'Ansvarlig')}
               </Table.Tr></Table.Thead>
               <Table.Tbody>
-                {rows.map((k) => (
-                  <Table.Tr key={k.id} style={{ cursor: 'pointer', background: selIds.includes(k.id) ? 'var(--mantine-color-blue-light)' : inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
+                {visible.map((k) => (
+                  <Table.Tr key={k.id} style={{ cursor: 'pointer', background: selSet.has(k.id) ? 'var(--mantine-color-blue-light)' : inspectionRowBg(k.status) }} onClick={() => nav(`/kontroller/${k.id}`)}>
                     <Table.Td style={{ borderLeft: inspectionEdge(k.status), cursor: 'default' }} onClick={(e) => { e.stopPropagation(); toggleSel(k.id); }}>
-                      <Checkbox size="sm" aria-label={`Velg ${controlNumber(k)}`} checked={selIds.includes(k.id)} onChange={() => toggleSel(k.id)} onClick={(e) => e.stopPropagation()} />
+                      <Checkbox size="sm" aria-label={`Velg ${controlNumber(k)}`} checked={selSet.has(k.id)} onChange={() => toggleSel(k.id)} onClick={(e) => e.stopPropagation()} />
                     </Table.Td>
                     <Table.Td style={{ maxWidth: 300 }}>
                       <Text size="sm" fw={600} lineClamp={1}>{controlNumber(k)} {k.title ?? 'Kontroll'}</Text>
@@ -145,6 +153,7 @@ export function InspectionsPage() {
               </Table.Tbody>
             </Table>
           </CardTable>
+          {more}
         </Card>
       )}
       <PlanInspectionModal opened={creating} onClose={() => setCreating(false)} />

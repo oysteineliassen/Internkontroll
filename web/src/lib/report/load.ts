@@ -40,7 +40,6 @@ export interface ReportSource {
   deviationsForInstallation(installationId: string): Promise<Deviation[]>;
   measurements(inspectionId: string): Promise<InspectionMeasurement[]>;
   /** Fullføringstidspunkt for forrige fullførte kontroll på anlegget (ekskl. denne). */
-  lastCompleted(installationId: string, exceptInspectionId: string): Promise<string | null>;
   /** Alle kontroller på anlegget (for videreføring av «Ikke kontrollert»). */
   inspectionsOn(installationId: string): Promise<Inspection[]>;
   resultsOf(inspectionIds: string[]): Promise<InspectionResult[]>;
@@ -71,9 +70,6 @@ export const onlineSource: ReportSource = {
   profiles: () => q<Profile[]>(supabase.from('profiles').select('*')),
   deviationsForInstallation: (id) => q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', id).is('deleted_at', null).order('number')),
   measurements: (id) => q<InspectionMeasurement[]>(supabase.from('inspection_measurements').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order')),
-  lastCompleted: async (instId, except) => (await q<{ completed_at: string | null }[]>(supabase.from('inspections').select('completed_at')
-    .eq('installation_id', instId).eq('status', 'fullfort').neq('id', except).is('deleted_at', null)
-    .order('completed_at', { ascending: false }).limit(1)))[0]?.completed_at ?? null,
   inspectionsOn: (id) => q<Inspection[]>(supabase.from('inspections').select('*').eq('installation_id', id).is('deleted_at', null)),
   resultsOf: (ids) => (ids.length ? q<InspectionResult[]>(supabase.from('inspection_results').select('*').in('inspection_id', ids).is('deleted_at', null)) : Promise.resolve([])),
   actions: (ids) => qIn<DeviationAction>(ids, (part) => supabase.from('deviation_actions').select('*').in('deviation_id', part).is('deleted_at', null).order('performed_at')),
@@ -127,13 +123,13 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
   const previous = devs.filter((x) => !duringThis(x) && x.status === 'apen'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));
   // Utbedret siden forrige kontroll: lukket etter at forrige fullførte kontroll på anlegget ble avsluttet
-  const prevDone = await src.lastCompleted(inst.id, inspectionId);
+  const allOnInst = await src.inspectionsOn(inst.id);
+  const prior = priorInspections(k, allOnInst);
+  const prevDone = prior[0]?.completed_at ?? null;
   const closedSince = devs.filter((x) => x.inspection_id !== inspectionId && x.status !== 'apen' && x.closed_at
     && (!prevDone || x.closed_at >= prevDone) && x.closed_at <= (k.completed_at ?? new Date().toISOString()));
   const reportDevs = [...thisDevs, ...previous, ...closedSince];
   // «Ikke kontrollert» ved forrige kontroll
-  const allOnInst = await src.inspectionsOn(inst.id);
-  const prior = priorInspections(k, allOnInst);
   const carry = buildCarryover(prior, await src.resultsOf(prior.map((p) => p.id)));
   const carryover = carry.previous && carry.items.size ? {
     previousDate: carry.previous.completedAt, ...carryoverSummary(carry, results),

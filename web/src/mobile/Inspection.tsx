@@ -10,6 +10,8 @@ import { useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formKindLabel, isFormEmpty, templatesFor } from '../lib/forms';
 import { carriedFor, type Carryover } from '../lib/carryover';
+import { suggestedDay } from '../lib/completion';
+import { CompletionDate, validDay } from '../components/CompletionDate';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, plannedLabel } from '../lib/labels';
 import type { Attachment, Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
 import {
@@ -66,6 +68,7 @@ export function InspectionPage() {
   const goHome = () => { const n = homeSteps(); if (n) nav(-n); else nav('/m'); };
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
+  const [day, setDay] = useState('');
   const [searching, setSearching] = useState(false);
   const [allOk, setAllOk] = useState<Local<InspectionResult>[] | null>(null);
   const [showKind, setShowKind] = useState<string | null>(null);
@@ -245,7 +248,7 @@ export function InspectionPage() {
       <ActionMenu opened={menu} onClose={() => setMenu(false)} items={[
         planned ? { label: 'Start kontroll', icon: IconPlayerPlay, onClick: () => run(() => startPlanned(i), 'Kontrollen er startet') }
           : completed ? { label: 'Gjenåpne kontrollen', icon: IconRotate, onClick: () => run(() => reopenInspection(i)) }
-            : { label: 'Fullfør kontrollen', icon: IconCircleCheck, onClick: () => { setSummary(i.summary ?? ''); setCompleting(true); } },
+            : { label: 'Fullfør kontrollen', icon: IconCircleCheck, onClick: () => { setSummary(i.summary ?? ''); setDay(suggestedDay(i)); setCompleting(true); } },
         { label: 'Legg til sjekkpunkt', icon: IconListSearch, disabled: noAdd, divider: true, onClick: () => nav(`/m/legg-til/${id}`) },
         { label: 'Nytt avvik', icon: IconAlertCircle, color: C.avvik, disabled: locked, onClick: () => newDeviation('avvik') },
         { label: 'Ny anbefaling', icon: IconThumbUp, color: C.anb, disabled: locked, onClick: () => newDeviation('anbefaling') },
@@ -287,10 +290,11 @@ export function InspectionPage() {
           return n > 0 ? <Text c="orange.8" size="sm" mb="xs">{n === 1 ? '1 avvik mangler' : `${n} avvik mangler`} leietaker eller fellesareal.</Text> : null;
         })()}
         {draftIds.length > 0 && <Text c="red" size="sm" mb="xs">{draftIds.length === 1 ? '1 påbegynt avvik er' : `${draftIds.length} påbegynte avvik er`} ikke lagret og kommer ikke med.</Text>}
+        <Box mb="sm"><CompletionDate native k={i} day={day} onChange={setDay} /></Box>
         <Textarea label="Oppsummering (valgfritt)" autosize minRows={3} value={summary} onChange={(e) => setSummary(e.currentTarget.value)} />
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setCompleting(false)}>Avbryt</Button>
-          <Button color="dark" onClick={() => { setCompleting(false); run(async () => { await completeInspection(i, summary.trim() || null); void sync({ title: 'Kontrollen er fullført' }); }); }}>Fullfør</Button>
+          <Button color="dark" disabled={!validDay(day)} onClick={() => { setCompleting(false); run(async () => { await completeInspection(i, summary.trim() || null, day); void sync({ title: 'Kontrollen er fullført' }); }); }}>Fullfør</Button>
         </Group>
       </Modal>
 

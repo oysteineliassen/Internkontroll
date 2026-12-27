@@ -1,5 +1,6 @@
 import { ActionIcon, Anchor, Badge, Button, Chip, FileButton, Group, Modal, Paper, Radio, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core';
 import { CardTable } from '../components/CardTable';
+import { useShowMore } from '../components/ShowMore';
 import { IconDownload, IconFileText, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -68,6 +69,8 @@ export function DocumentsPage() {
     .sort((a, b) => Number(!!b.customer_id) - Number(!!a.customer_id) || DOC_CATEGORIES.indexOf(categoryOf(a)) - DOC_CATEGORIES.indexOf(categoryOf(b))
       || (a.caption ?? '').localeCompare(b.caption ?? '', 'nb'));
 
+  const { shown: visible, more } = useShowMore(rows);
+
   const where = (a: Attachment) => {
     if (a.customer_id) return <Group gap={6} wrap="nowrap"><Text size="sm">{cName.get(a.customer_id) ?? 'Kunde'}</Text><Badge size="xs" variant="light">Alle bygg</Badge></Group>;
     const b = a.building_id ? bById.get(a.building_id) : undefined;
@@ -118,7 +121,7 @@ export function DocumentsPage() {
                 <Table.Th>Dokument</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Gjelder</Table.Th><Table.Th>Lastet opp</Table.Th><Table.Th w={80} />
               </Table.Tr></Table.Thead>
               <Table.Tbody>
-                {rows.map((a) => (
+                {visible.map((a) => (
                   <Table.Tr key={a.id} style={a.customer_id ? { background: 'var(--mantine-color-blue-0)' } : undefined}>
                     <Table.Td>
                       <Group gap={8} wrap="nowrap">
@@ -145,6 +148,7 @@ export function DocumentsPage() {
               </Table.Tbody>
             </Table>
           </CardTable>
+          {more}
         </Paper>
       )}
       <UploadModal opened={upload} onClose={() => { setUpload(false); setDropped([]); }} buildings={buildings.data ?? []} customers={customers.data ?? []}

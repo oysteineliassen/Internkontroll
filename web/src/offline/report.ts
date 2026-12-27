@@ -61,9 +61,6 @@ export const localSource: ReportSource = {
   profiles: () => rows<Profile>('profiles'),
   deviationsForInstallation: async (id) => alive(await rows<Deviation>('deviations', 'installation_id', id)).sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)),
   measurements: async (id) => alive(await rows<InspectionMeasurement>('inspection_measurements', 'inspection_id', id)).sort((a, b) => a.sort_order - b.sort_order),
-  lastCompleted: async (instId, except) => alive(await rows<Inspection>('inspections', 'installation_id', instId))
-    .filter((i) => i.id !== except && i.status === 'fullfort' && i.completed_at)
-    .map((i) => i.completed_at!).sort().pop() ?? null,
   inspectionsOn: async (id) => alive(await rows<Inspection>('inspections', 'installation_id', id)),
   resultsOf: async (ids) => (ids.length ? alive((await db().t('inspection_results').where('inspection_id').anyOf(ids).toArray()).map((x) => strip<InspectionResult>(x))) : []),
   actions: async (ids) => {

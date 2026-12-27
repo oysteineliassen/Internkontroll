@@ -186,9 +186,9 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
     <Modal opened onClose={onClose} fullScreen withCloseButton={false} padding={0} zIndex={400}
       styles={{ body: { height: '100dvh', display: 'flex', flexDirection: 'column', background: '#111' } }}>
       <Group justify="space-between" px="sm" py={8} wrap="nowrap" style={{ background: '#1f2430', paddingTop: 'max(8px, env(safe-area-inset-top))' }}>
-        <Button variant="subtle" color="gray.3" onClick={onClose} disabled={saving}>{skipLabel ?? 'Avbryt'}</Button>
-        <Text c="white" fw={600}>Marker bilde</Text>
-        <Button onClick={() => void save()} loading={saving} disabled={!image} color="red">Ferdig</Button>
+        <Button variant="subtle" color="gray.3" px="xs" style={{ flex: 'none' }} onClick={onClose} disabled={saving}>{skipLabel ?? 'Avbryt'}</Button>
+        <Text c="white" fw={600} truncate>Marker bilde</Text>
+        <Button onClick={() => void save()} loading={saving} disabled={!image} color="red" style={{ flex: 'none' }}>Ferdig</Button>
       </Group>
       <Box ref={setWrap} style={{ flex: 1, position: 'relative', overflow: 'hidden', touchAction: 'none' }}>
         {!image && <Box pos="absolute" inset={0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Loader color="gray" /></Box>}
@@ -205,24 +205,25 @@ export function PhotoMarkup({ image, initial, onSave, onClose, skipLabel }: {
         <Group gap={6} justify="center" wrap="nowrap" style={{ overflowX: 'auto' }}>
           {TOOLS.map((x) => (
             <Tooltip key={x.t} label={x.label}>
-              <ActionIcon size={46} radius="md" variant={tool === x.t ? 'filled' : 'subtle'} color={tool === x.t ? 'gray.0' : 'gray.4'} c={tool === x.t ? '#1f2430' : undefined}
+              <ActionIcon size={46} radius="md" style={{ flex: '0 1 46px', minWidth: 40 }} variant={tool === x.t ? 'filled' : 'subtle'} color={tool === x.t ? 'gray.0' : 'gray.4'} c={tool === x.t ? '#1f2430' : undefined}
                 aria-label={x.label} aria-pressed={tool === x.t} onClick={() => setTool(x.t)}>{x.icon}</ActionIcon>
             </Tooltip>
           ))}
         </Group>
-        <Group gap={10} justify="center" mt={8} wrap="nowrap">
+        {/* Skal få plass også på smale telefoner (320 px): lufta og knappene krymper i stedet for å kuttes */}
+        <Group gap={2} justify="space-between" mt={8} wrap="nowrap" maw={440} mx="auto">
           {MARK_COLORS.map((c) => (
             <UnstyledButton key={c.value} aria-label={c.label} aria-pressed={color === c.value} onClick={() => { setColor(c.value); if (sel !== null) setShapes((l) => l.map((x, j) => (j === sel ? { ...x, c: c.value } : x))); }}
-              style={{ width: 30, height: 30, borderRadius: 15, background: c.value, border: color === c.value ? '3px solid #4dabf7' : '2px solid #868e96', flex: 'none' }} />
+              style={{ flex: '0 1 30px', minWidth: 22, aspectRatio: '1', borderRadius: '50%', background: c.value, border: color === c.value ? '3px solid #4dabf7' : '2px solid #868e96' }} />
           ))}
-          <Box w={1} h={26} bg="gray.7" mx={2} />
+          <Box w={1} h={26} bg="gray.7" style={{ flex: 'none' }} />
           {[1, 2, 3].map((w) => (
             <UnstyledButton key={w} aria-label={['Tynn', 'Middels', 'Tykk'][w - 1]} aria-pressed={width === w} onClick={() => { setWidth(w); if (sel !== null) setShapes((l) => l.map((x, j) => (j === sel ? { ...x, w } : x))); }}
-              style={{ width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: width === w ? '#495057' : 'transparent', flex: 'none' }}>
+              style={{ flex: '0 1 34px', minWidth: 26, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: width === w ? '#495057' : 'transparent' }}>
               <Box w={20} h={w * 2 + 1} bg="gray.2" style={{ borderRadius: 3 }} />
             </UnstyledButton>
           ))}
-          <Box w={1} h={26} bg="gray.7" mx={2} />
+          <Box w={1} h={26} bg="gray.7" style={{ flex: 'none' }} />
           <ActionIcon size={36} variant="subtle" color="gray.3" aria-label="Angre" disabled={!canUndo}
             onClick={() => { const prev = history.current.pop(); if (prev) { setShapesRaw(prev); setSel(null); } setCanUndo(history.current.length > 0); }}><IconArrowBackUp size={20} /></ActionIcon>
           {sel !== null ? (

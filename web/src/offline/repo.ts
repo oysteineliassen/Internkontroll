@@ -1,4 +1,5 @@
 import { measurementLinesFor } from '../lib/measurements';
+import { completionTimes } from '../lib/completion';
 import { compressImage } from '../lib/images';
 import { markedPath, type Markup } from '../lib/markup';
 import { usesAg } from '../lib/labels';
@@ -151,9 +152,10 @@ export async function startInspection(installationId: string, templateId: string
 export const saveInspection = (i: Local<Inspection>) => write((now) => save('inspections', i, now));
 export const startPlanned = (i: Local<Inspection>) =>
   saveInspection({ ...i, status: 'utkast', started_at: nowIso(), performed_by: i.performed_by ?? requireUserId() });
-export const completeInspection = (i: Local<Inspection>, summary: string | null) =>
-  saveInspection({ ...i, status: 'fullfort', completed_at: nowIso(), summary, started_at: i.started_at ?? nowIso() });
-export const reopenInspection = (i: Local<Inspection>) => saveInspection({ ...i, status: 'utkast', completed_at: null });
+export const completeInspection = (i: Local<Inspection>, summary: string | null, day: string | null = null) =>
+  saveInspection({ ...i, status: 'fullfort', summary, ...completionTimes(i, day) });
+/** Gjenåpning beholder completed_at: rapporten skal ha samme kontrolldato når kontrollen fullføres igjen. */
+export const reopenInspection = (i: Local<Inspection>) => saveInspection({ ...i, status: 'utkast' });
 
 let started: (() => void) | null = null;
 /** Kalles når en planlagt kontroll er startet av seg selv (viser beskjed i appen). */

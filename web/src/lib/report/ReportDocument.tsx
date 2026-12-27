@@ -729,8 +729,13 @@ function DeviationLogPage({ data, codeOf }: { data: ReportData; codeOf: (id: str
       {byPriority(data.deviations).map((dev) => <DeviationCard key={dev.id} dev={dev} codeOf={codeOf} />)}
       {data.previousOpen.length > 0 && (
         <>
-          <Text style={s.h2} minPresenceAhead={80}>Overført fra tidligere kontroller (fortsatt åpne)</Text>
-          {byPriority(data.previousOpen).map((dev) => <DeviationCard key={dev.id} dev={dev} codeOf={() => null} />)}
+          {/* Overskriften holdes sammen med det første avviket, så den ikke blir stående alene nederst på siden */}
+          {byPriority(data.previousOpen).map((dev, i) => (i > 0 ? <DeviationCard key={dev.id} dev={dev} codeOf={() => null} /> : (
+            <View key={dev.id} wrap={false}>
+              <Text style={s.h2}>Overført fra tidligere kontroller (fortsatt åpne)</Text>
+              <DeviationCard dev={dev} codeOf={() => null} />
+            </View>
+          )))}
         </>
       )}
     </ContentPage>

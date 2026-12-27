@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useMe } from '../lib/auth';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useShowMore } from '../components/ShowMore';
 import { DeviationCards } from '../components/DeviationCards';
 import { DeviationBulkMenu } from '../components/DeviationBulk';
 import { DeviationModal } from '../components/DeviationModal';
@@ -124,7 +125,10 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
   };
   const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const total = inspection ? (data ?? []).filter((d) => d.inspection_id === inspection).length : data?.length ?? 0;
-  const selectedRows = rows.filter((d) => selected.includes(d.id));
+  const selSet = useMemo(() => new Set(selected), [selected]);
+  const selectedRows = useMemo(() => rows.filter((d) => selSet.has(d.id)), [rows, selSet]);
+  const allSel = rows.length > 0 && selectedRows.length === rows.length;
+  const { shown: visible, more: moreRows } = useShowMore(rows);
 
   const actions = (
     <>
@@ -196,8 +200,8 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={36}>
-                    <Checkbox aria-label="Merk alle" checked={rows.length > 0 && rows.every((d) => selected.includes(d.id))}
-                      indeterminate={selected.length > 0 && !rows.every((d) => selected.includes(d.id))}
+                    <Checkbox aria-label="Merk alle" checked={allSel}
+                      indeterminate={selected.length > 0 && !allSel}
                       onChange={(e) => setSelected(e.currentTarget.checked ? rows.map((d) => d.id) : [])} />
                   </Table.Th>
                   <Table.Th w={60}>Nr</Table.Th><Table.Th>Avvik</Table.Th>
@@ -206,11 +210,11 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {rows.map((d) => (
-                  <Table.Tr key={d.id} style={{ cursor: 'pointer', userSelect: 'none' }} bg={selected.includes(d.id) ? 'var(--mantine-color-blue-0)' : undefined}
+                {visible.map((d) => (
+                  <Table.Tr key={d.id} style={{ cursor: 'pointer', userSelect: 'none' }} bg={selSet.has(d.id) ? 'var(--mantine-color-blue-0)' : undefined}
                     title="Klikk for å velge · dobbeltklikk for å åpne" onClick={() => toggleSel(d.id)} onDoubleClick={() => openDev(d.id)}>
                     <Table.Td onClick={(e) => e.stopPropagation()}>
-                      <Checkbox aria-label="Merk" checked={selected.includes(d.id)}
+                      <Checkbox aria-label="Merk" checked={selSet.has(d.id)}
                         onChange={(e) => { const on = e.currentTarget.checked; setSelected((s) => on ? [...s, d.id] : s.filter((x) => x !== d.id)); }} />
                     </Table.Td>
                     <Table.Td>{devNumber(d)}</Table.Td>
@@ -233,6 +237,7 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          {moreRows}
         </Paper>
       )}
     </>

@@ -13,6 +13,8 @@ import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
 import { TenantReportButton, reportYear } from '../components/TenantReport';
 import { MoveInspectionDialog } from '../components/MoveCustomer';
+import { CompleteInspectionModal } from '../components/CompleteInspection';
+import { useTenants } from '../components/BuildingTenants';
 import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,6 +33,7 @@ export function InspectionPage() {
   const [making, setMaking] = useState(false);
   const [editPlan, setEditPlan] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [completing, setCompleting] = useState(false);
   // Fanen huskes i adressen (?fane=vedlegg), så tilbakeknappen og lenker treffer riktig fane
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('fane') ?? 'sjekkliste';
@@ -46,6 +49,7 @@ export function InspectionPage() {
     queryFn: () => q<InspectionResult[]>(supabase.from('inspection_results').select('*').eq('inspection_id', id).is('deleted_at', null).order('sort_order')),
   });
   const measurements = useMeasurements(id);
+  const tenants = useTenants(insp.data?.installations?.buildings?.id);
   const deviations = useQuery({
     queryKey: ['deviations', 'inspection', id],
     queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('inspection_id', id).is('deleted_at', null)),
@@ -103,14 +107,11 @@ export function InspectionPage() {
     { key: 'comment', label: 'Kommentar (til tekniker)', type: 'textarea' },
   ];
 
-  async function toggleStatus() {
-    try {
-      await updateRow('inspections', id, k!.status === 'fullfort'
-        ? { status: 'utkast', completed_at: null }
-        : { status: 'fullfort', completed_at: new Date().toISOString(), started_at: k!.started_at ?? new Date().toISOString() });
-      qc.invalidateQueries({ queryKey: ['inspection', id] });
-      qc.invalidateQueries({ queryKey: ['inspections'] });
-    } catch (e) { notifyError(e); }
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['inspection', id] }); qc.invalidateQueries({ queryKey: ['inspections'] }); };
+  // completed_at beholdes, så rapporten får samme kontrolldato når kontrollen fullføres igjen
+  async function reopen() {
+    try { await updateRow('inspections', id, { status: 'utkast' }); refresh(); notifyOk('Kontrollen er gjenåpnet. Kontrolldatoen beholdes.'); }
+    catch (e) { notifyError(e); }
   }
 
   return (
@@ -119,7 +120,7 @@ export function InspectionPage() {
         crumbs={[{ label: 'Kunder', to: '/kunder' }, { label: placeLabel(k.installations), to: `/anlegg/${k.installation_id}` }]}
         subtitle={(k.status === 'planlagt'
           ? `Planlagt ${plannedLabel(k)} · utføres av ${profileName(profiles.data, k.performed_by)}`
-          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · fullført ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '') + ((k.project_number ?? k.case_number) ? ` · prosjektnr. ${k.project_number ?? k.case_number}` : '')}
+          : `Utført av ${profileName(profiles.data, k.performed_by)} · startet ${fmtDateTime(k.started_at)}${k.completed_at ? ` · ${k.status === 'fullfort' ? 'fullført' : 'sist fullført'} ${fmtDateTime(k.completed_at)}` : ''}`) + (k.interval_months ? ` · gjentas ${intervalLabel(k.interval_months)}` : '') + ((k.project_number ?? k.case_number) ? ` · prosjektnr. ${k.project_number ?? k.case_number}` : '')}
         actions={<>
           <Badge size="lg" variant="light" color={INSPECTION_STATUS[k.status]?.color}>{INSPECTION_STATUS[k.status]?.label}</Badge>
           {k.status === 'planlagt' && <Button variant="default" onClick={async () => {
@@ -129,7 +130,7 @@ export function InspectionPage() {
               notifyOk('Kontrollen er startet – sjekkpunktene kan fylles ut');
             } catch (e) { notifyError(e); }
           }}>Start kontroll</Button>}
-          {k.status !== 'planlagt' && <Button variant="default" onClick={toggleStatus}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
+          {k.status !== 'planlagt' && <Button variant="default" onClick={() => (k.status === 'fullfort' ? void reopen() : setCompleting(true))}>{k.status === 'fullfort' ? 'Gjenåpne' : 'Marker fullført'}</Button>}
           <TenantReportButton inspectionId={id} buildingId={k.installations?.buildings?.id} buildingName={k.installations?.buildings?.name ?? ''}
             discipline={k.installations?.discipline ?? ''} deviations={deviations.data ?? []} year={reportYear(k)} />
           <Button leftSection={<IconFileTypePdf size={16} />} loading={making}
@@ -229,6 +230,8 @@ export function InspectionPage() {
           </Card>
         </Tabs.Panel>
       </Tabs>
+      <CompleteInspectionModal k={k} opened={completing} onClose={() => setCompleting(false)} onDone={refresh} unanswered={counts.none}
+        missingTenant={tenants.data?.length ? (deviations.data ?? []).filter((d) => !d.tenant_id && !d.common_area).length : 0} />
       {moving && <MoveInspectionDialog k={k} installation={k.installations} onClose={() => setMoving(false)} />}
       <FormModal opened={editPlan} onClose={() => setEditPlan(false)} title="Planlegging" fields={planFields}
         initial={{ ...k, planned_month: k.planned_month ? String(k.planned_month) : null, interval_months: k.interval_months ?? null }}

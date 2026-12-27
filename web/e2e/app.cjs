@@ -485,6 +485,17 @@ const server = http.createServer((req, res) => {
     await click(page.getByRole('button', { name: 'Nummer', exact: true }), 'Nummer');
     await page.mouse.click(...P(0.86, 0.2));
     await shot('marker_bilde_app');
+    // Alle farger og knapper skal synes også på smale telefoner
+    const size = page.viewportSize();
+    for (const width of [320, 360, 393]) {
+      await page.setViewportSize({ width, height: 700 }); await wait(250);
+      for (const name of ['Hopp over', 'Ferdig', 'Pil', 'Nummer', 'Rød', 'Tynn', 'Tykk', 'Angre', 'Slett valgt figur']) {
+        const q = await page.getByRole('button', { name, exact: true }).first().boundingBox();
+        if (!q || q.x < 0 || q.x + q.width > width) throw new Error(name + ' kuttes på ' + width + ' px: ' + JSON.stringify(q));
+      }
+      await shot('marker_' + width);
+    }
+    await page.setViewportSize(size); await wait(250);
     await click(page.getByRole('button', { name: 'Ferdig' }), 'Ferdig');
     await page.getByText('Markeringen er lagret').waitFor({ timeout: 8000 });
     await wait(6000); const s = sent();
@@ -615,6 +626,18 @@ const server = http.createServer((req, res) => {
     await click(dlg().getByRole('button', { name: 'Flytt avviket' }), 'Flytt avviket'); await wait(5000); sent();
     const x = T.deviations.find((y) => y.id === 'dfl');
     if (T.inspection_results.find((r) => r.id === other.id).result !== null) throw new Error('det gamle sjekkpunktet ble ikke ubesvart'); if (x.inspection_id !== 'kfb' || x.installation_id !== 'i3' || x.inspection_result_id !== null || x.tenant_id !== null || x.work_order_id !== null || x.location !== 'Kjeller' || x.grade_code !== 'AG2') throw new Error('feil flytting: ' + JSON.stringify(x));
+  });
+
+  await check('gjenapne_beholder_dato', async () => {
+    const k = () => T.inspections.find((x) => x.id === 'k0');
+    const before = k().completed_at;
+    await go('/m/kontroll/k0'); await click(btn('Gjenåpne for å endre'), 'Gjenåpne'); await wait(5000); sent();
+    if (k().status !== 'utkast' || k().completed_at !== before) throw new Error('gjenåpning endret datoen: ' + k().status + ' ' + k().completed_at);
+    await menu('Fullfør kontrollen');
+    if (await dlg().getByLabel('Kontrolldato').inputValue() !== '2026-03-12') throw new Error('foreslår ikke datoen fra sist');
+    await shot('fullfor_igjen_app');
+    await click(dlg().getByRole('button', { name: /Fullfør/ }).last(), 'Fullfør'); await click(btn('Senere'), 'Senere'); await wait(5000); sent();
+    if (k().status !== 'fullfort' || new Date(k().completed_at).getTime() !== new Date(before).getTime()) throw new Error('kontrolldatoen ble endret til ' + k().completed_at);
   });
 
   await browser.close(); server.close();

@@ -14,6 +14,7 @@ import { supabase } from '../lib/supabase';
 import type { Building, Customer, Organization } from '../lib/types';
 import { downloadFile, toXlsx } from '../lib/sheet';
 import type { InspectionWithPlace } from '../pages/Inspections';
+import { CompleteManyModal } from './CompleteInspection';
 import { IntervalInput } from './IntervalInput';
 import { notifyError, notifyOk } from './Ui';
 
@@ -39,6 +40,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   const { orgId } = useMe();
   const profiles = useProfiles();
   const [editing, setEditing] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const [printing, setPrinting] = useState<{ done: number; total: number } | null>(null);
   const n = selected.length;
   const ongoing = selected.filter((k) => k.status === 'utkast');
@@ -47,16 +49,12 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
   const allMarked = all.length > 0 && n === all.length;
   const refresh = () => qc.invalidateQueries({ queryKey: ['inspections'] });
 
-  async function setStatus(list: InspectionWithPlace[], done: boolean) {
+  // completed_at beholdes, så rapportene får samme kontrolldato når kontrollene fullføres igjen
+  async function reopen(list: InspectionWithPlace[]) {
     try {
-      const now = new Date().toISOString();
-      for (const k of list) {
-        await updateRow('inspections', k.id, done
-          ? { status: 'fullfort', completed_at: now, started_at: k.started_at ?? now }
-          : { status: 'utkast', completed_at: null });
-      }
+      for (const k of list) await updateRow('inspections', k.id, { status: 'utkast' });
       refresh();
-      notifyOk(done ? `${list.length} kontroller satt som fullført` : `${list.length} kontroller låst opp`);
+      notifyOk(`${list.length} kontroller låst opp. Kontrolldatoen beholdes.`);
     } catch (e) { notifyError(e); refresh(); }
   }
 
@@ -135,6 +133,7 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
 
   return (
     <>
+      <CompleteManyModal list={ongoing} opened={completing} onClose={() => setCompleting(false)} onDone={refresh} />
       <Menu position="bottom-end" withinPortal width={270}>
         <Menu.Target>
           <Button size="xs" color={n ? 'dark' : 'gray'} variant={n ? 'filled' : 'default'} rightSection={<IconChevronDown size={14} />}>
@@ -150,10 +149,10 @@ export function InspectionBulkMenu({ selected, all, setSelected }: {
           <Menu.Item leftSection={<IconMail size={16} />} disabled={!printable.length} onClick={() => sendMail()}>
             Send rapport på e-post{printable.length ? ` (${printable.length})` : ''}
           </Menu.Item>
-          <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!ongoing.length} onClick={() => setStatus(ongoing, true)}>
+          <Menu.Item leftSection={<IconCircleCheck size={16} />} disabled={!ongoing.length} onClick={() => setCompleting(true)}>
             Sett som fullført{ongoing.length ? ` (${ongoing.length})` : ''}
           </Menu.Item>
-          <Menu.Item leftSection={<IconLockOpen size={16} />} disabled={!completed.length} onClick={() => setStatus(completed, false)}>
+          <Menu.Item leftSection={<IconLockOpen size={16} />} disabled={!completed.length} onClick={() => reopen(completed)}>
             Lås opp{completed.length ? ` (${completed.length})` : ''}
           </Menu.Item>
           <Menu.Item leftSection={<IconFileSpreadsheet size={16} />} disabled={!n} onClick={exportExcel}>Eksporter til Excel</Menu.Item>

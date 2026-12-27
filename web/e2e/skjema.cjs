@@ -55,6 +55,9 @@ const items = [
 ];
 const insp = c({ id: 'k1', number: 2611, installation_id: 'i1', report_customer: null, template_id: 't1', schedule_task_id: null, title: 'Periodisk kontroll – brannalarmanlegg', performed_by: ME, started_at: '2026-11-10T08:00:00Z', completed_at: null, status: 'utkast', summary: 'Ett kritisk avvik.', planned_year: 2026, planned_month: 11, planned_date: null, responsible_id: null, observer_id: null, hour_estimate: null, is_self_check: false, comment: null, declaration: null, purpose: 'Årlig kontroll', conclusion: null, condition: 'God', regulation_level: 'NS 3960:2019' });
 const insp2 = c({ ...insp, id: 'k2', number: 2612, status: 'planlagt', started_at: null, completed_at: null, planned_year: 2027, planned_month: 3, comment: 'Ta med testgass' });
+// Kontrollen fra i fjor, og mange kontroller på én gang (slås på i testene)
+const K0 = { status: 'fullfort', completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z' };
+let many = 0;
 const results = [
   c({ id: 'r1', inspection_id: 'k1', checklist_item_id: 'it1', sort_order: 10, section: 'Sentral', item_text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null, result: 'ok', measured_value: null, measured_text: null, comment: null }),
   c({ id: 'r2', inspection_id: 'k1', checklist_item_id: 'it2', sort_order: 20, section: 'Alarmorganer', item_text: 'Lydnivå', regulation_ref: 'NS 3960', measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null, result: null, measured_value: null, measured_text: null, comment: 'For lavt i kjeller' }),
@@ -117,6 +120,8 @@ function data(table, params) {
     case 'checklist_items': return params.get('select') === 'template_id' ? items.map((i) => ({ template_id: i.template_id })) : items;
     case 'inspections': {
       if (params.get('title')) return []; // import: ingen duplikat
+      if (eq('id') === 'k0') return [{ ...insp, id: 'k0', number: 2500, ...K0, installations: place }]; // fullført i fjor
+      if (many) return Array.from({ length: many }, (_, n) => ({ ...insp, id: 'm' + n, number: 5000 + n, installations: place }));
       if (eq('id') === 'k2') return [{ ...insp2, installations: place }]; // planlagt kontroll
       if (params.get('select')?.startsWith('id,')) {
         const out = [];
@@ -254,7 +259,7 @@ const server = http.createServer((req, res) => {
   const dlg = () => page.locator('[role="dialog"]').last();
   const btn = (n) => () => page.getByRole('button', { name: n }).first().click();
   const notes = async () => (await page.locator('.mantine-Notification-root').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ');
-  const SAVE = /^(Koble til|Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
+  const SAVE = /^(Fullfør|Koble til|Lagre|Opprett|Legg til|Lagre endringer|Registrer|Planlegg|Lukk avvik|Opprett ordre|Start nytt prosjekt|Legg til \d+.*)$/;
   async function fillRequired() {
     // Felt som venter på data er sperret; vent til de er klare
     await dlg().getByPlaceholder(/^Henter/).first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
@@ -331,6 +336,37 @@ const server = http.createServer((req, res) => {
   }, /PATCH inspections .*"status":"utkast"/);
   await flow('planlegging', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Planlegging/ }).click(); }, /PATCH inspections/);
   await flow('opplysninger', '/kontroller/k1?fane=rapport', async () => { await page.getByLabel('Konklusjon').fill('Anlegget fungerer.'); await page.getByRole('tabpanel').getByRole('button', { name: 'Lagre' }).click(); }, /PATCH inspections .*Anlegget fungerer/, { note: /lagret/ });
+  // Fullføre på nettsiden: spør først, sier fra om ubesvarte punkter og foreslår dagens dato
+  await flow('fullfor_kontroll', '/kontroller/k1', async () => {
+    await btn('Marker fullført')(); await dlg().getByText(/ikke besvart/).waitFor({ timeout: 3000 });
+    if (reqs.some((r) => /PATCH inspections/.test(r))) throw new Error('ble fullført uten å spørre');
+    if (await dlg().getByLabel('Kontrolldato').inputValue() !== new Date().toLocaleDateString('sv').split('-').reverse().join('.')) throw new Error('foreslår ikke dagens dato');
+    await page.waitForTimeout(400); await shot('fullfor_dialog');
+  }, /PATCH inspections .*"status":"fullfort".*"completed_at":"20/, { note: /Kontrollen er fullført/ });
+  // Gjenåpning beholder datoen, og den foreslås når kontrollen fullføres igjen
+  await flow('gjenapne_kontroll', '/kontroller/k0', async () => {
+    await btn('Gjenåpne')(); await page.waitForTimeout(600);
+    if (reqs.some((r) => /PATCH inspections .*completed_at/.test(r))) throw new Error('gjenåpning rører kontrolldatoen');
+    K0.status = 'utkast'; await go('/kontroller/k0'); await btn('Marker fullført')();
+    if (await dlg().getByLabel('Kontrolldato').inputValue() !== '08.11.2025') throw new Error('foreslår ikke datoen fra sist');
+    await page.waitForTimeout(400); await shot('fullfor_igjen');
+  }, /PATCH inspections .*"status":"fullfort".*"completed_at":"2025-11-08T11:00:00/);
+  K0.status = 'fullfort';
+  await flow('fullfor_flere', '/kontroller', async () => {
+    await page.getByRole('checkbox', { name: 'Velg 2611' }).first().check(); await btn(/^Valgte/)(); await page.getByRole('menuitem', { name: /Sett som fullført/ }).click();
+    await dlg().getByText(/1 kontroll har ubesvarte punkter/).waitFor({ timeout: 3000 }); await page.waitForTimeout(400); await shot('fullfor_flere_dialog');
+  }, /PATCH inspections .*"status":"fullfort"/, { note: /Kontrollen er fullført/ });
+  // Lange lister: 100 rader om gangen, men «Velg alle» gjelder alle
+  many = 250;
+  await flow('kontroller_vis_flere', '/kontroller', async () => {
+    const n = () => page.locator('tbody tr').count();
+    if (await n() !== 100) throw new Error('viser ' + await n() + ' rader, ikke 100');
+    await page.getByRole('button', { name: 'Vis flere (150 til)' }).click(); if (await n() !== 200) throw new Error('viser ikke 100 flere');
+    await page.getByRole('checkbox', { name: 'Velg alle' }).check(); await page.getByRole('button', { name: 'Valgte (250)' }).waitFor({ timeout: 3000 });
+    reqs.push('ok');
+  }, /^ok$/);
+  many = 0;
+
   // Rette prosjektnummeret: spør om hvilke kontroller som skal få det. Fullførte er ikke valgt på forhånd
   await flow('rett_prosjekt_kontroller', '/bygg/b1', async () => {
     await btn('Rett nummeret')();
