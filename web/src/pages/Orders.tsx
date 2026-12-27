@@ -1,5 +1,6 @@
 import { IconSearch } from '@tabler/icons-react';
 import { CardTable } from '../components/CardTable';
+import { useDeviationHover } from '../components/DeviationHover';
 import { useOrderInScope } from '../components/Nav';
 import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
@@ -170,6 +171,7 @@ export function OrderDetailPage() {
     queryKey: ['work_order', id],
     queryFn: () => q<WorkOrder>(supabase.from('work_orders').select('*').eq('id', id).single()),
   });
+  const hover = useDeviationHover();
   const devs = useQuery({
     queryKey: ['deviations', 'order', id],
     queryFn: () => q<DeviationWithPlace[]>(supabase.from('deviations').select(DEVIATION_SELECT).eq('work_order_id', id).is('deleted_at', null).order('number')),
@@ -240,6 +242,7 @@ export function OrderDetailPage() {
       </Card>
       <Card withBorder p={0}>
         <Title order={4} p="sm">Avvik i ordren</Title>
+        {hover.layer}
         <CardTable minWidth={700}>
           <Table>
             <Table.Thead><Table.Tr><Table.Th w={60}>Nr</Table.Th><Table.Th>Avvik</Table.Th><Table.Th>Kategori</Table.Th><Table.Th>Status</Table.Th><Table.Th>Siste utbedring</Table.Th><Table.Th w={90} /></Table.Tr></Table.Thead>
@@ -247,7 +250,7 @@ export function OrderDetailPage() {
               {list.map((d) => {
                 const last = (actions.data ?? []).filter((a) => a.deviation_id === d.id).at(-1);
                 return (
-                  <Table.Tr key={d.id}>
+                  <Table.Tr key={d.id} {...hover.bind(d)}>
                     <Table.Td>{devNumber(d)}</Table.Td>
                     <Table.Td style={{ maxWidth: 360 }}><Anchor component={Link} to={`/avvik/${d.id}`}><TitleWithPlace title={d.title} place={d.installations} /></Anchor></Table.Td>
                     <Table.Td><SeverityBadge d={d} /></Table.Td>

@@ -21,6 +21,7 @@ import { useShowMore } from '../components/ShowMore';
 import { DeviationCards } from '../components/DeviationCards';
 import { DeviationBulkMenu } from '../components/DeviationBulk';
 import { DeviationModal } from '../components/DeviationModal';
+import { useDeviationHover } from '../components/DeviationHover';
 import { inScope, useScope } from '../lib/scope';
 import { PageHeader, SeverityBadge, StatusBadge, TitleWithPlace, Loading } from '../components/Ui';
 import { CATEGORIES, DISCIPLINES, STATUSES, categoryOf, categoryRank, devNumber, disciplineLabel, fmtDate, fmtMoney, isOverdue, statusLabel } from '../lib/labels';
@@ -129,6 +130,7 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
   const selectedRows = useMemo(() => rows.filter((d) => selSet.has(d.id)), [rows, selSet]);
   const allSel = rows.length > 0 && selectedRows.length === rows.length;
   const { shown: visible, more: moreRows } = useShowMore(rows);
+  const hover = useDeviationHover('Klikk for å velge · dobbeltklikk for å åpne');
 
   const actions = (
     <>
@@ -141,6 +143,7 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
   return (
     <>
       <DeviationModal id={openId} onClose={closeDev} />
+      {hover.layer}
       {inspection
         ? <Group justify="space-between" mb="sm"><Text size="sm" c="dimmed">{rows.length} av {total} avvik</Text><Group gap="xs">{actions}</Group></Group>
         : <PageHeader title="Avvik" subtitle={`${rows.length} av ${total} avvik`} actions={actions} />}
@@ -212,7 +215,7 @@ export function DeviationsPage({ inspection }: { inspection?: string }) {
               <Table.Tbody>
                 {visible.map((d) => (
                   <Table.Tr key={d.id} style={{ cursor: 'pointer', userSelect: 'none' }} bg={selSet.has(d.id) ? 'var(--mantine-color-blue-0)' : undefined}
-                    title="Klikk for å velge · dobbeltklikk for å åpne" onClick={() => toggleSel(d.id)} onDoubleClick={() => openDev(d.id)}>
+                    {...hover.bind(d)} onClick={() => toggleSel(d.id)} onDoubleClick={() => openDev(d.id)}>
                     <Table.Td onClick={(e) => e.stopPropagation()}>
                       <Checkbox aria-label="Merk" checked={selSet.has(d.id)}
                         onChange={(e) => { const on = e.currentTarget.checked; setSelected((s) => on ? [...s, d.id] : s.filter((x) => x !== d.id)); }} />

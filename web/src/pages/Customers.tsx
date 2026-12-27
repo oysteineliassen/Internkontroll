@@ -1,6 +1,7 @@
 import { CustomerLogo, LogoActions, MediaOrMap, fetchLogo, useBuildingPoints } from '../components/PlaceMedia';
 import { CoverEditor, coverOriginal } from '../components/CoverEditor';
 import { CardTable } from '../components/CardTable';
+import { useDeviationHover } from '../components/DeviationHover';
 import { useShowMore } from '../components/ShowMore';
 import { Anchor, Badge, Button, Card, Grid, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconArrowsRightLeft, IconCrop, IconEdit, IconPlus, IconSearch } from '@tabler/icons-react';
@@ -351,6 +352,7 @@ export function InstallationPage() {
     queryKey: ['installation', id],
     queryFn: () => q<InstallationWithPlace>(supabase.from('installations').select(PLACE_SELECT).eq('id', id).single()),
   });
+  const hover = useDeviationHover();
   const deviations = useQuery({
     queryKey: ['deviations', 'installation', id],
     queryFn: () => q<Deviation[]>(supabase.from('deviations').select('*').eq('installation_id', id).is('deleted_at', null).order('created_at', { ascending: false })),
@@ -394,12 +396,13 @@ export function InstallationPage() {
               <Button size="xs" variant="subtle" onClick={() => setShowClosed((s) => !s)}>{showClosed ? 'Skjul lukkede' : 'Vis lukkede'}</Button>
             </Group>
             <Stack gap={4}>
+              {hover.layer}
               {devs.map((d) => (
-                <ListRow key={d.id} onClick={() => nav(`/avvik/${d.id}`)}
+                <div key={d.id} {...hover.bind(d)}><ListRow onClick={() => nav(`/avvik/${d.id}`)}
                   left={<Text size="sm" c="dimmed" w={44}>{devNumber(d)}</Text>}
                   title={d.title}
                   sub={d.due_date ? `Frist ${fmtDate(d.due_date)}` : undefined}
-                  right={<><SeverityBadge d={d} /><StatusBadge status={d.status} /></>} />
+                  right={<><SeverityBadge d={d} /><StatusBadge status={d.status} /></>} /></div>
               ))}
               {devs.length === 0 && <Text c="dimmed" size="sm">Ingen {showClosed ? '' : 'åpne '}avvik</Text>}
             </Stack>

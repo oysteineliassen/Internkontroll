@@ -100,7 +100,7 @@ function data(table, params) {
       if (eq('id')) l = l.filter((d) => d.id === eq('id'));
       return l;
     }
-    case 'deviation_actions': return actions;
+    case 'deviation_actions': return eq('deviation_id') ? actions.filter((a) => a.deviation_id === eq('deviation_id')) : actions;
     case 'attachments': {
       if (params.get('or')) return [
         c({ id: 'dc1', customer_id: 'c1', building_id: null, kind: 'dokument', category: 'FDV/datablad', caption: 'Serviceavtale og FDV', file_name: 'FDV_Storgata.pdf', storage_path: 'fdv.pdf', mime_type: 'application/pdf', size_bytes: 2400000 }),
@@ -135,7 +135,7 @@ function data(table, params) {
       }
       return [{ ...insp, installations: place }, { ...insp, id: 'k0', number: 2500, status: 'fullfort', completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z', installations: place }, { ...insp2, installations: place }, { ...insp2, id: 'k3', number: 2613, title: 'Årlig kontroll nødlys', installation_id: 'i2', status: 'utkast', started_at: '2026-11-28T08:00:00Z', installations: place2 }];
     }
-    case 'inspection_results': return results.map((r) => r.id === 'r2' ? r : r).concat([
+    case 'inspection_results': if (eq('id')) return results.filter((r) => r.id === eq('id')); return results.map((r) => r.id === 'r2' ? r : r).concat([
       c({ id: 'rb', inspection_id: 'k1', sort_order: 90, section: 'Målinger', item_text: 'Batterispenning', measurement_type: 'number', measurement_unit: 'V', limit_min: null, limit_max: null, result: 'ok', measured_value: 13.82, measured_values: { lines: [{ label: 'Batteri 1', value: 13.82 }, { label: 'Batteri 2', value: 13.84 }] }, measured_text: null, comment: null }),
       c({ id: 'rs', inspection_id: 'k1', sort_order: 91, section: 'Målinger', item_text: 'Strømtrekk', measurement_type: 'number', measurement_unit: 'mA', limit_min: null, limit_max: null, result: null, measured_value: null, measured_text: null, comment: null }),c({ id: 'rx', inspection_id: 'k0', checklist_item_id: 'it2', sort_order: 20, section: 'Alarmorganer', item_text: 'Lydnivå', measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null, result: 'ok', measured_value: 68, measured_text: null, comment: null })]);
     case 'schedule_tasks': return sched;
@@ -344,6 +344,34 @@ const server = http.createServer((req, res) => {
     await page.waitForTimeout(400); await shot('fullfor_dialog');
   }, /PATCH inspections .*"status":"fullfort".*"completed_at":"20/, { note: /Kontrollen er fullført/ });
   // Gjenåpning beholder datoen, og den foreslås når kontrollen fullføres igjen
+  // Infovindu når pekeren hviler på et avvik: alt om avviket, uten å stjele klikkene
+  const orig = { ...devs[1] };
+  Object.assign(devs[1], { title: 'Signaldioden viser batterifeil', status: 'apen', severity: 2, form_id: 'f1', form_row_id: 'r', inspection_id: 'k1', location: '1.etg · Gang ved kjøkken', due_date: null, created_by: ME,
+    description: 'Nødlysliste nr 150A – 1.etg · Gang ved kjøkken\nLystype: Markeringslys\nArmatur: LED-X\nSpenning: 230V\nKommentar: 4,8V / 1,2Ah NiMh', action_text: 'Batteriskift.' });
+  const popup = page.locator('[data-avvik-info]');
+  await flow('avvik_infovindu', '/avvik', async () => {
+    const card = page.locator('button[aria-pressed]').filter({ hasText: 'Signaldioden viser batterifeil' });
+    await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); // rulling lukker vinduet
+    await card.hover(); await page.waitForTimeout(150); if (await popup.count()) throw new Error('vises før pekeren har hvilt');
+    await popup.waitFor({ timeout: 3000 });
+    const t = (await popup.innerText()).replace(/\s+/g, ' ');
+    for (const x of ['2 – Må utbedres', '#13', 'Nr. i nødlysliste 150A', 'Armatur LED-X', 'Tiltak Batteriskift.', 'Ansvarlig Driftsleder', 'Kontroll 2611', 'Registrert']) if (!t.includes(x)) throw new Error('mangler «' + x + '» i: ' + t);
+    if (t.split('Gang ved kjøkken').length !== 2) throw new Error('plasseringen gjentas: ' + t);
+    await shot('avvik_infovindu_kort');
+    await card.click(); if (await popup.count()) throw new Error('blir stående etter klikk'); if (await card.getAttribute('aria-pressed') !== 'true') throw new Error('klikket valgte ikke kortet');
+    await card.click(); await page.mouse.move(5, 5);
+    // Listen, nederst til høyre: vinduet holder seg inne på skjermen
+    await page.locator('label').filter({ hasText: /^Liste$/ }).click(); const cell = page.locator('tbody tr').filter({ hasText: 'Detektor feilet' }).locator('td').last();
+    await cell.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await cell.hover(); await popup.waitFor({ timeout: 3000 });
+    const b = await popup.boundingBox(), v = page.viewportSize(); if (b.x < 0 || b.y < 0 || b.x + b.width > v.width || b.y + b.height > v.height) throw new Error('stikker utenfor: ' + JSON.stringify(b));
+    if (!/Siste utbedring\s+21\.11\.2026/.test(await popup.innerText())) throw new Error('mangler siste utbedring');
+    await shot('avvik_infovindu_liste'); await page.mouse.move(5, 5); await popup.waitFor({ state: 'detached', timeout: 2000 });
+    await page.locator('label').filter({ hasText: /^Kort$/ }).click(); await page.mouse.move(5, 5);
+    await go('/anlegg/i1'); await page.getByText('Detektor feilet ved funksjonstest').first().hover(); await popup.waitFor({ timeout: 3000 }); await shot('avvik_infovindu_anlegg'); await page.mouse.move(5, 5);
+    reqs.push('ok');
+  }, /^ok$/);
+  for (const k of Object.keys(devs[1])) if (!(k in orig)) delete devs[1][k];
+  Object.assign(devs[1], orig);
   await flow('last_ned_rapport', '/kontroller/k1', async () => {
     const dl = page.waitForEvent('download', { timeout: 40000 }); await btn('Last ned rapport')(); const f = await dl;
     if (!/\.pdf$/.test(f.suggestedFilename())) throw new Error('fikk ' + f.suggestedFilename());

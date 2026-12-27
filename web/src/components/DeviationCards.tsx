@@ -6,6 +6,7 @@ import { categoryInfo, devNumber, fmtDate, isOverdue } from '../lib/labels';
 import { useSignedUrls } from '../lib/photos';
 import { q } from '../lib/queries';
 import { supabase } from '../lib/supabase';
+import { useDeviationHover } from './DeviationHover';
 import type { Attachment, DeviationWithPlace } from '../lib/types';
 
 const PAGE = 48;
@@ -40,11 +41,13 @@ export function DeviationCards({ rows, selected, onToggle, onOpen, empty = 'Inge
 }) {
   const [count, setCount] = useState(PAGE);
   const shown = rows.slice(0, count);
+  const hover = useDeviationHover('Klikk for å velge · dobbeltklikk for å åpne');
   const photos = useFirstPhotos(shown);
   const urls = useSignedUrls(photos.data ? Object.values(photos.data) : undefined);
   if (rows.length === 0) return <Text c="dimmed" ta="center" py="xl">{empty}</Text>;
   return (
     <>
+      {hover.layer}
       <SimpleGrid cols={{ base: 1, xs: 2, md: 3, xl: 4 }} spacing="sm">
         {shown.map((d) => {
           const c = categoryInfo(d);
@@ -53,7 +56,7 @@ export function DeviationCards({ rows, selected, onToggle, onOpen, empty = 'Inge
           const overdue = isOverdue(d);
           const place = [d.installations?.buildings?.name, d.location].filter(Boolean).join(' · ') || d.installations?.name;
           return (
-            <UnstyledButton key={d.id} onClick={() => onToggle(d.id)} onDoubleClick={() => onOpen(d.id)} title="Klikk for å velge · dobbeltklikk for å åpne"
+            <UnstyledButton key={d.id} onClick={() => onToggle(d.id)} onDoubleClick={() => onOpen(d.id)} {...hover.bind(d)}
               aria-pressed={selected.includes(d.id)} style={{ userSelect: 'none' }}>
               <Paper withBorder radius="md" style={{ overflow: 'hidden', height: '100%', position: 'relative',
                 outline: selected.includes(d.id) ? '3px solid var(--mantine-color-blue-6)' : undefined, outlineOffset: -1,

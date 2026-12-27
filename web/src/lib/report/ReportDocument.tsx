@@ -8,7 +8,7 @@ import { asDetectors, columnOrder, displayValue, fieldsOf, statusLabels } from '
 import { coverage, detectorIdentity, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
 import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti, withUnit } from '../multiValue';
-import { deviationDetails } from './deviationDetails';
+import { deviationDetails } from '../deviationDetails';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
