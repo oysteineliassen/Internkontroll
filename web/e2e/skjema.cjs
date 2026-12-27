@@ -344,6 +344,13 @@ const server = http.createServer((req, res) => {
     await page.waitForTimeout(400); await shot('fullfor_dialog');
   }, /PATCH inspections .*"status":"fullfort".*"completed_at":"20/, { note: /Kontrollen er fullført/ });
   // Gjenåpning beholder datoen, og den foreslås når kontrollen fullføres igjen
+  await flow('last_ned_rapport', '/kontroller/k1', async () => {
+    const dl = page.waitForEvent('download', { timeout: 40000 }); await btn('Last ned rapport')(); const f = await dl;
+    if (!/\.pdf$/.test(f.suggestedFilename())) throw new Error('fikk ' + f.suggestedFilename());
+    const buf = require('fs').readFileSync(await f.path()); if (buf.subarray(0, 4).toString() !== '%PDF' || buf.length < 20000) throw new Error('ikke en gyldig PDF: ' + buf.length);
+    if (process.env.E2E_OUT) await f.saveAs(process.env.E2E_OUT + '/rapport.pdf');
+    reqs.push('ok');
+  }, /^ok$/);
   await flow('gjenapne_kontroll', '/kontroller/k0', async () => {
     await btn('Gjenåpne')(); await page.waitForTimeout(600);
     if (reqs.some((r) => /PATCH inspections .*completed_at/.test(r))) throw new Error('gjenåpning rører kontrolldatoen');
