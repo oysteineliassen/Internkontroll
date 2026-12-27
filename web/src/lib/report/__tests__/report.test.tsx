@@ -128,25 +128,50 @@ describe('kontrollrapport (PDF)', () => {
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT.replace('.pdf', '-utkast.pdf'), buf);
   }, 30_000);
 
-  it('hvert vedlegg begynner øverst på en ny side, og «Overført»-overskriften står sammen med avviket', async () => {
-    // fixture har akkurat så mange avvik at overskriften før ble stående alene nederst på side 4
+  /** Teksten i PDF-en, side for side. */
+  async function pagesOf(data: ReportData): Promise<string[][]> {
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const buf = await renderToBuffer(<ReportDocument data={fixture} />);
-    const pdf = await getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise;
+    const pdf = await getDocument({ data: new Uint8Array(await renderToBuffer(<ReportDocument data={data} />)), verbosity: 0 }).promise;
     const pages: string[][] = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const { items: t } = await (await pdf.getPage(p)).getTextContent();
       pages.push(t.map((x) => ('str' in x ? x.str.trim() : '')).filter(Boolean));
     }
+    return pages;
+  }
+
+  it('hvert vedlegg begynner øverst på en ny side', async () => {
+    const pages = await pagesOf(fixture);
     for (const f of fixture.forms) {
       const page = pages.filter((t) => t.includes(f.title)).pop(); // vedleggene ligger sist, avviksloggen kan nevne samme navn
       expect(page, f.title).toBeDefined();
       // Bare topptekst og bunntekst kan komme før vedleggets navn
       const before = page!.slice(0, page!.indexOf(f.title)).join(' ');
-      expect(before).not.toMatch(/Avvik nr|Kontrollpunkt|Spørsmål/);
+      expect(before).not.toMatch(/Registrert|Kontrollpunkt|Spørsmål/);
       for (const other of fixture.forms) if (other !== f) expect(page).not.toContain(other.title);
     }
-    const carried = pages.find((t) => t.some((x) => x.startsWith('Overført fra tidligere kontroller (')))!;
-    expect(carried.join(' ')).toContain('Manglende merking av sløyfer i sentral');
+  }, 60_000);
+
+  it('«Overført»-overskriften står sammen med det første avviket, uansett hvor på siden den havner', async () => {
+    const small = { ...fixture, results: [], measurements: [], forms: [], documents: [], recentlyClosed: [], cover: null };
+    for (let n = 6; n <= 10; n++) {
+      const list = Array.from({ length: n }, (_, i) => dev({ id: `s${i}`, number: 20 + i, title: 'Kort avvik', action_text: i % 2 ? 'Rettes.' : null }));
+      const carried = (await pagesOf({ ...small, deviations: list })).find((t) => t.some((x) => x.startsWith('Overført fra tidligere kontroller (')))!;
+      expect(carried.join(' '), `${n} avvik foran`).toContain('Manglende merking av sløyfer i sentral');
+    }
+  }, 60_000);
+
+  it('avvikskort: hver opplysning én gang, ingen «Ikke satt», og svært lang tekst kommer med i sin helhet', async () => {
+    const long = Array.from({ length: 160 }, (_, i) => `Linje ${i + 1} beskriver funnet nærmere.`).join('\n');
+    const text = (await pagesOf({ ...fixture, results: [], measurements: [], forms: [], documents: [], recentlyClosed: [], previousOpen: [], cover: null, deviations: [
+      dev({ id: 'a', number: 99, title: 'Signaldioden viser batterifeil', location: '1.etg · Gang', action_text: 'Batteriskift.', description: 'Nødlysliste nr 150A – 1.etg · Gang\nArmatur: LED-X',
+        formRow: { formTitle: 'Nødlysliste', values: [['Nr', '150A'], ['Etg', '1.etg'], ['Plassering', 'Gang'], ['Armatur', 'LED-X']] }, photos: [{ src: images.red }] }),
+      dev({ id: 'b', number: 100, title: 'Lang beskrivelse', description: long, photos: [{ src: images.blue }] }),
+    ] })).flat();
+    // Uten mellomrom: PDF-en deler noen ord i flere biter
+    const card = text.join('').replace(/\s+/g, '').split('Avviksloggogtiltaksplan').pop()!;
+    for (const t of ['Gang', '150A', 'LED-X', 'Batteriskift.']) expect(card.split(t).length - 1, t).toBe(1);
+    expect(text.join(' ')).not.toContain('Ikke satt');
+    expect(card.match(/Linje\d+beskriverfunnet/g)).toHaveLength(160);
   }, 60_000);
 });

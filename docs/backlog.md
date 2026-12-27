@@ -53,3 +53,12 @@ Notert 21.12.2026. FG-kontroller har svært mange punkter. Appen husker nå valg
 Nettsiden bruker siste versjon 6 (6.30.6). `npm audit` melder fortsatt om feil der som bare er rettet i versjon 7. De gjelder lenker
 som er laget av utenforstående, og sider som bygges på en server. Nettsiden har ingen av delene, så det haster ikke. Versjon 7 kan endre
 hvordan tilbakeknappen oppfører seg, så den må prøves på en ekte telefon før publisering.
+
+## Sendte rapporter (avventer, 27.12.2026)
+
+Var ferdig bygget, men gikk tapt før publisering da arbeidsmaskinen ble byttet ut. Må skrives på nytt når det er bestemt. Migrasjon 60 skal ikke kjøres før det.
+
+- PDF-en lagres når e-postutkastet lages, også til leietakere. Brukeren merker den selv som sendt, med dato (valgt 27.12.2026).
+- Kontroller viser «Sendt», «E-post laget, ikke merket» eller «Ikke sendt», med eget filter. Gjelder kontroller fullført etter at løsningen er tatt i bruk, og ikke importerte Norik-rapporter.
+- Kontrollen viser når, av hvem og til hvem. «Last ned rapport» gir valget mellom den kunden fikk, og en ny med dagens opplysninger.
+- En rapport som er merket som sendt, kan ikke byttes ut eller slettes. Merkingen kan angres. Forvaltere kan åpne sendte rapporter for egne bygg.

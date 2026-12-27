@@ -19,6 +19,8 @@ Nye beslutninger legges nederst.
 | 16.12.2026 | **Leietakere** per bygg. Hvert avvik gjelder én leietaker eller fellesareal. Egen rapport per leietaker med bare deres avvik | Fritekst | Leietakere skal få sin del av rapporten (`docs/forslag-prosjektnummer-leietakere.md`) |
 | 16.12.2026 | Nettsiden: **faner og «⋯»-meny**, to kolonner | Alt på én lang side | Mindre rotete |
 | 16.12.2026 | Databehandleravtale med Supabase: **ingen egen signering**, den er del av vilkårene | Signere egen DPA | Supabase har endret ordningen. Last ned og arkiver PDF |
+| 27.12.2026 | **Avvikskortet i rapporten:** farget kant, hver opplysning én gang i faste kolonner, stort bilde til høyre. Felt som ikke er fylt ut, utelates | Farget topp som i Norik, eller tiltaket i egen boks | Lettere å finne det viktige |
+| 27.12.2026 | **Upublisert arbeid lagres på grenen `utkast`**, som ikke publiserer nettsiden | Bare lokalt til det er godkjent | Upublisert arbeid gikk tapt da arbeidsmaskinen ble byttet ut |
 | Avventer 04.01.2027 | **Sky eller lokal server** for drift og backup | Se sak 11 i `docs/moete-2027-01-04.md` | Anbefaling: drift i skyen, backup lokalt og i Microsoft 365 |
 | Avventer 04.01.2027 | **Nødkopi fra appen** | Halvautomatisk eller helautomatisk til SharePoint | Se sak 10 og `docs/backlog.md` |
 

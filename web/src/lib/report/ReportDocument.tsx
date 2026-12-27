@@ -8,6 +8,7 @@ import { asDetectors, columnOrder, displayValue, fieldsOf, statusLabels } from '
 import { coverage, detectorIdentity, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
 import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti, withUnit } from '../multiValue';
+import { deviationDetails } from './deviationDetails';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
@@ -73,7 +74,6 @@ const s = StyleSheet.create({
   tr: { flexDirection: 'row', paddingVertical: 3.5, borderBottomWidth: 0.5, borderBottomColor: C.line },
   sectionRow: { flexDirection: 'row', paddingVertical: 5, backgroundColor: C.soft, borderBottomWidth: 0.5, borderBottomColor: C.line, fontWeight: 'bold' },
   num: { width: 44, textAlign: 'center' },
-  badge: { fontSize: 7, fontWeight: 'bold', color: '#fff', paddingVertical: 1.5, paddingHorizontal: 4, borderRadius: 2, alignSelf: 'flex-start' },
   small: { fontSize: 7.5, color: C.dim },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   thumb: { width: 120, height: 90, objectFit: 'cover', borderRadius: 2 },
@@ -636,85 +636,81 @@ const priorityRank = (x: ReportDeviation) =>
 export const byPriority = (list: ReportDeviation[]) =>
   [...list].sort((a, b) => priorityRank(a) - priorityRank(b) || (a.number ?? 1e9) - (b.number ?? 1e9));
 
-/** Fjern sjekkpunktteksten fra starten av beskrivelsen (appen legger den inn automatisk). */
-function findingText(dev: ReportDeviation): string | null {
-  let text = (dev.description ?? '').trim();
-  const cp = dev.fromCheckpoint?.trim();
-  if (cp && text.toLowerCase().startsWith(cp.toLowerCase())) text = text.slice(cp.length).trim();
-  if (text.toLowerCase() === dev.title.trim().toLowerCase()) text = '';
-  return text || null;
-}
+const PHOTO_W = 196;
 
-/** Avvik som arbeidsordre i miniatyr: ID og grad → funn og plassering → tiltak → ansvarlig/frist/status → kontrollpunkt. */
+/**
+ * Avvik: grad og nummer → tittel → plassering og opplysninger → tiltak → frist og ansvarlig, med bildet til høyre.
+ * Hver opplysning står én gang, og felt som ikke er fylt ut, utelates. Status vises bare når avviket ikke lenger er åpent.
+ */
 function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultId: string | null) => string | null }) {
   const cat = categoryInfo(dev);
   const color = CAT_COLOR[cat.value] ?? C.dim;
   const kind = dev.kind === 'observasjon' ? 'Observasjon' : dev.kind === 'anbefaling' ? 'Anbefaling' : 'Avvik';
   const code = codeOf(dev.inspection_result_id);
-  const finding = findingText(dev);
+  const { rows, text } = deviationDetails(dev);
   const lastAction = dev.actions[dev.actions.length - 1];
-  const notSet = 'Ikke satt';
-  const photos: ReportPhoto[] = [
-    ...dev.photos.map((p, i) => ({ ...p, caption: p.caption || `Bilde ${i + 1}: ${kind.toLowerCase()} ved kontroll` })),
-    ...dev.actions.flatMap((a) => a.photos.map((p) => ({ ...p, caption: p.caption || `Etter utbedring ${d(a.performedAt) ?? ''}`.trim() }))),
-  ].slice(0, 6);
-  const Field = ({ k, v, warn }: { k: string; v: string | null | undefined; warn?: boolean }) => (
-    <View style={{ width: '33%', marginBottom: 3 }}>
-      <Text style={s.small}>{k}</Text>
-      <Text style={v ? {} : { color: warn ? C.avvik : C.dim }}>{v || notSet}</Text>
-    </View>
-  );
+  const after = dev.actions.flatMap((a) => a.photos.map((p) => ({ ...p, caption: p.caption || `Etter utbedring ${d(a.performedAt) ?? ''}`.trim() })));
+  // «Ved kontroll» trengs bare når det også er bilder tatt etter utbedring
+  const photos: ReportPhoto[] = [...dev.photos.map((p) => ({ ...p, caption: p.caption || (after.length ? 'Ved kontroll' : '') })), ...after].slice(0, 6);
+  const facts: Row[] = [...(dev.location ? [['Plassering', dev.location] as Row] : []), ...(dev.tenantText ? [['Leietaker', dev.tenantText] as Row] : []), ...rows];
+  const plan = ([
+    ['Frist', d(dev.due_date)],
+    ['Ansvarlig', dev.responsibleName ?? dev.responsible_text],
+    ['Prisoverslag', dev.cost_estimate != null ? fmtMoney(dev.cost_estimate) : null],
+    ['Status', dev.status !== 'apen' ? statusLabel(dev.status) + (dev.closed_at ? ` ${d(dev.closed_at)}` : '') : null],
+    ['Siste utbedring', lastAction ? `${d(lastAction.performedAt)} (${lastAction.by})${lastAction.comment ? `: ${lastAction.comment.replace(/\n/g, ' ')}` : ''}` : null],
+  ] as [string, string | null][]).filter((r): r is Row => !!r[1]);
+  const reference = [
+    code || dev.fromCheckpoint ? `Kontrollpunkt ${[code, dev.fromCheckpoint].filter(Boolean).join(' ')}` : null,
+    `Registrert ${d(dev.created_at)}`,
+  ].filter(Boolean).join('  ·  ');
+  // Kortet deles ikke over to sider, med mindre teksten er så lang at det ikke får plass på én
+  const long = (text?.length ?? 0) + (dev.action_text?.length ?? 0) > 1500;
   return (
-    <View id={`avvik-${dev.id}`} style={[s.card, { borderLeftWidth: 4, borderLeftColor: color, marginBottom: 8 }]} wrap={false}>
-      {/* 1. ID og grad */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-        <Text style={{ fontWeight: 'bold', color: C.dim }}>{kind} nr. {nr(dev.number)}</Text>
-        <Text style={[s.badge, { backgroundColor: color }]}>{cat.label}</Text>
+    <View id={`avvik-${dev.id}`} wrap={long}
+      style={{ flexDirection: 'row', marginBottom: 12, borderWidth: 0.75, borderColor: C.line, borderLeftWidth: 5, borderLeftColor: color, padding: 9 }}>
+      <View style={{ flex: 1, paddingRight: photos.length ? 12 : 0 }}>
+        <Text style={{ fontSize: 8.5, marginBottom: 2 }}>
+          <Text style={{ fontWeight: 'bold', color }}>{cat.label}</Text><Text style={{ color: C.dim }}>{`   ${kind} ${nr(dev.number)}`}</Text>
+        </Text>
+        <Text style={{ fontSize: 11.5, fontWeight: 'bold', marginBottom: 5 }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
+        <CardRows rows={facts} strong={dev.location ? 0 : -1} />
+        {text && <View style={{ marginTop: facts.length ? 3 : 0 }}><Lines text={text} /></View>}
+        {dev.action_text && (
+          <View style={{ marginTop: 7 }}>
+            <Text style={{ fontWeight: 'bold', marginBottom: 1 }}>Tiltak</Text>
+            <Lines text={dev.action_text} />
+          </View>
+        )}
+        {plan.length > 0 && <View style={{ marginTop: 7 }}><CardRows rows={plan} /></View>}
+        <Text style={{ fontSize: 7, color: C.dim, marginTop: 7 }}>{reference}</Text>
       </View>
-      {/* 2. Funn og plassering, med egen etikett på samme måte som «Tiltak» */}
-      <View style={{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: 2, padding: 5, marginTop: 2 }}>
-        <Text style={{ fontWeight: 'bold', width: 64, paddingTop: 1.5 }}>{kind}</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 10.5, fontWeight: 'bold' }}>{dev.title.replace(/\s*\n\s*/g, ' ')}</Text>
-          {dev.location && <Text style={{ color: C.dim }}>Plassering: {dev.location}</Text>}
-          {dev.tenantText && <Text style={{ color: C.dim }}>Leietaker: {dev.tenantText}</Text>}
-          {finding && <View style={{ marginTop: 3 }}><Lines text={finding} /></View>}
-          {dev.formRow && dev.formRow.values.length > 0 && (
-            <Text style={[s.small, { marginTop: 2 }]}>{dev.formRow.formTitle}: {dev.formRow.values.map(([k, v]) => `${k}: ${v}`).join(' · ')}</Text>
-          )}
-        </View>
-      </View>
-      {/* 3. Tiltak */}
-      <View style={{ marginTop: 6, flexDirection: 'row', backgroundColor: C.soft, borderRadius: 2, padding: 5 }}>
-        <Text style={{ fontWeight: 'bold', width: 64 }}>Tiltak</Text>
-        <View style={{ flex: 1 }}>{dev.action_text ? <Lines text={dev.action_text} /> : <Text style={{ color: C.dim }}>{notSet}</Text>}</View>
-      </View>
-      {/* 4. Ansvarlig, frist og status */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6, paddingTop: 5, borderTopWidth: 0.5, borderTopColor: C.line }}>
-        <Field k="Ansvarlig" v={dev.responsibleName ?? dev.responsible_text} />
-        <Field k="Utbedres innen" v={d(dev.due_date)} warn={dev.kind === 'avvik' && dev.status === 'apen'} />
-        <Field k="Status" v={statusLabel(dev.status) + (dev.closed_at ? ` ${d(dev.closed_at)}` : '')} />
-        <Field k="Registrert" v={d(dev.created_at)} />
-        {dev.cost_estimate != null && <Field k="Prisoverslag" v={fmtMoney(dev.cost_estimate)} />}
-      </View>
-      {lastAction && (
-        <Text style={[s.small, { marginTop: 2 }]}>Siste utbedring {d(lastAction.performedAt)} ({lastAction.by}){lastAction.comment ? `: ${lastAction.comment.replace(/\n/g, ' ')}` : ''}</Text>
-      )}
-      {/* 5. Referanse til kontrollpunkt */}
-      {(code || dev.fromCheckpoint) && (
-        <Text style={[s.small, { marginTop: 3 }]}>Gjelder kontrollpunkt{code ? ` ${code}` : ''}{dev.fromCheckpoint ? `: «${dev.fromCheckpoint}»` : ''}</Text>
-      )}
       {photos.length > 0 && (
-        <View style={s.photos}>
+        <View style={{ width: PHOTO_W, flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignContent: 'flex-start' }}>
           {photos.map((p, i) => (
-            <View key={i} style={{ width: 120 }}>
-              <Image src={p.src} style={s.thumb} />
-              <Text style={[s.small, { fontSize: 6.5 }]}>{p.caption}</Text>
+            <View key={i} style={{ width: i ? (PHOTO_W - 4) / 2 : PHOTO_W }}>
+              <Image src={p.src} style={{ width: '100%', height: i ? 72 : 147, objectFit: 'cover', borderRadius: 2 }} />
+              {p.caption ? <Text style={[s.small, { fontSize: 6.5 }]}>{p.caption}</Text> : null}
             </View>
           ))}
         </View>
       )}
     </View>
+  );
+}
+
+type Row = [string, string];
+/** Etikett og verdi i faste kolonner på avvikskortet. */
+function CardRows({ rows, strong = -1 }: { rows: Row[]; strong?: number }) {
+  return (
+    <>
+      {rows.map(([k, v], i) => (
+        <View key={i} style={{ flexDirection: 'row', marginBottom: 1.5 }} wrap={false}>
+          <Text style={{ width: 92, paddingRight: 6, color: C.dim, fontSize: 8.5 }}>{k.replace(/\//g, '/\u200B')}</Text>
+          <Text style={[{ flex: 1 }, i === strong ? { fontWeight: 'bold' } : {}]}>{v.replace(/\//g, '/\u200B')}</Text>
+        </View>
+      ))}
+    </>
   );
 }
 
