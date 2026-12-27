@@ -1291,3 +1291,71 @@ select pg_temp.login('56000000-0000-4000-8000-000000000014');
 update public.profiles set certificates = '[{"name":"X"}]' where id = '56000000-0000-4000-8000-000000000013';
 select pg_temp.assert((select certificates -> 0 ->> 'name' = 'X' from public.profiles where id = '56000000-0000-4000-8000-000000000013'), '57: admin kan endre sertifikater');
 reset role; select pg_temp.login(null);
+
+-- 59: funksjoner er lukket, og tilgang til vedlegg er den samme som før --------------------------------------
+reset role; select pg_temp.login(null);
+select pg_temp.assert(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')),
+  '59: ingen funksjoner kan kalles uten innlogging (nye funksjoner må ha «revoke execute … from public, anon»)');
+select pg_temp.assert(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute'))
+  and not has_function_privilege('authenticated', 'public.ik_touch_order_rows(uuid)', 'execute'), '59: interne funksjoner kan ikke kalles av innloggede');
+select pg_temp.assert(not exists (select 1 from pg_policies where schemaname = 'public'
+  and coalesce(qual, '') || coalesce(with_check, '') ~ '(?<!SELECT |[\w.])(auth\.uid|auth_org_id|auth_role|is_staff|is_admin|is_forvalter|is_utbedrer|ik_unscoped)\(\)'),
+  '59: tilgangsreglene slår opp brukeren én gang per spørring – bruk (select …) rundt funksjonen');
+-- Innloggingstjenesten har ingen rettigheter til funksjonene, men nye brukere får profil likevel
+create role ik_test_auth nologin; grant usage on schema auth to ik_test_auth; grant insert on auth.users to ik_test_auth;
+set role ik_test_auth;
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('59000000-0000-4000-8000-000000000001', 'forv59@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"forvalter"}'),
+  ('59000000-0000-4000-8000-000000000002', 'tek59@a.no', '{"org_id":"aaaaaaaa-0000-4000-8000-000000000000","role":"tekniker"}');
+reset role;
+select pg_temp.assert((select count(*) from public.profiles where id::text like '59000000%' and org_id is not null) = 2, '59: nye brukere får profil');
+update public.profiles set all_customers = false where id::text like '59000000%';
+
+-- To bygg hos to kunder, med ett vedlegg på hver type kobling
+insert into public.customers (id, org_id, name) select ('59000000-0000-4000-8000-0000000000c' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', 'Kunde 59-' || n from generate_series(1, 2) n;
+insert into public.buildings (id, org_id, customer_id, name) select ('59000000-0000-4000-8000-0000000000b' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000c' || n)::uuid, 'Bygg' from generate_series(1, 2) n;
+insert into public.installations (id, org_id, building_id, discipline, name) select ('59000000-0000-4000-8000-0000000000a' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000b' || n)::uuid, 'brannalarm', 'Anlegg' from generate_series(1, 2) n;
+insert into public.inspections (id, org_id, installation_id, title) select ('59000000-0000-4000-8000-0000000000d' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000a' || n)::uuid, 'Kontroll' from generate_series(1, 2) n;
+insert into public.inspection_results (id, org_id, inspection_id, item_text) select ('59000000-0000-4000-8000-0000000000e' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000d' || n)::uuid, 'Punkt' from generate_series(1, 2) n;
+insert into public.inspection_forms (id, org_id, inspection_id, title, kind) select ('59000000-0000-4000-8000-0000000000f' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000d' || n)::uuid, 'Vedlegg', 'table' from generate_series(1, 2) n;
+insert into public.deviations (id, org_id, installation_id, title) select ('59000000-0000-4000-8000-00000000001' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-0000000000a' || n)::uuid, 'Avvik' from generate_series(1, 2) n;
+insert into public.deviation_actions (id, org_id, deviation_id, comment) select ('59000000-0000-4000-8000-00000000002' || n)::uuid, 'aaaaaaaa-0000-4000-8000-000000000000', ('59000000-0000-4000-8000-00000000001' || n)::uuid, 'x' from generate_series(1, 2) n;
+create temp table att59 as
+  select n, t, ('59000000-0000-4000-8000-0000000' || n || '0' || t || '00')::uuid as id, l.* from generate_series(1, 2) n, generate_series(1, 8) t,
+  lateral (select case t when 1 then ('59000000-0000-4000-8000-0000000000b' || n)::uuid end building_id, case t when 2 then ('59000000-0000-4000-8000-0000000000a' || n)::uuid end installation_id,
+    case t when 3 then ('59000000-0000-4000-8000-0000000000d' || n)::uuid end inspection_id, case t when 4 then ('59000000-0000-4000-8000-0000000000e' || n)::uuid end inspection_result_id,
+    case t when 5 then ('59000000-0000-4000-8000-00000000001' || n)::uuid end deviation_id, case t when 6 then ('59000000-0000-4000-8000-00000000002' || n)::uuid end deviation_action_id,
+    case t when 7 then ('59000000-0000-4000-8000-0000000000f' || n)::uuid end inspection_form_id, case t when 8 then ('59000000-0000-4000-8000-0000000000c' || n)::uuid end customer_id) l;
+grant select on att59 to authenticated;
+insert into public.user_access (org_id, user_id, customer_id, building_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000000', '59000000-0000-4000-8000-000000000001', '59000000-0000-4000-8000-0000000000c1', '59000000-0000-4000-8000-0000000000b1'),
+  ('aaaaaaaa-0000-4000-8000-000000000000', '59000000-0000-4000-8000-000000000002', '59000000-0000-4000-8000-0000000000c1', null);
+-- Tekniker med én kunde kan legge inn bilde på alle koblinger hos kunden (med raden i svaret), ikke hos andre
+set role authenticated;
+select pg_temp.login('59000000-0000-4000-8000-000000000002');
+with ny as (insert into public.attachments (id, org_id, storage_path, file_name, mime_type, building_id, installation_id, inspection_id, inspection_result_id, deviation_id, deviation_action_id, inspection_form_id, customer_id)
+  select id, 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000000/59/' || id, 'x.jpg', 'image/jpeg', building_id, installation_id, inspection_id, inspection_result_id, deviation_id, deviation_action_id, inspection_form_id, customer_id
+    from att59 where n = 1 returning id)
+select pg_temp.assert(count(*) = 8, '59: tekniker legger inn vedlegg på alle koblinger hos egen kunde') from ny;
+do $$ declare r att59; begin
+  for r in select * from att59 where n = 2 loop
+    begin
+      insert into public.attachments (id, org_id, storage_path, file_name, mime_type, building_id, installation_id, inspection_id, inspection_result_id, deviation_id, deviation_action_id, inspection_form_id, customer_id)
+        values (r.id, 'aaaaaaaa-0000-4000-8000-000000000000', 'x', 'x.jpg', 'image/jpeg', r.building_id, r.installation_id, r.inspection_id, r.inspection_result_id, r.deviation_id, r.deviation_action_id, r.inspection_form_id, r.customer_id);
+    exception when insufficient_privilege then continue; end;
+    raise exception '59: vedlegg hos annen kunde slapp gjennom (type %)', r.t;
+  end loop;
+end $$;
+reset role; select pg_temp.login(null);
+insert into public.attachments (id, org_id, storage_path, file_name, mime_type, building_id, installation_id, inspection_id, inspection_result_id, deviation_id, deviation_action_id, inspection_form_id, customer_id)
+  select id, 'aaaaaaaa-0000-4000-8000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000000/59/' || id, 'x.jpg', 'image/jpeg', building_id, installation_id, inspection_id, inspection_result_id, deviation_id, deviation_action_id, inspection_form_id, customer_id from att59 where n = 2;
+insert into storage.objects (bucket_id, name) select 'attachments', storage_path from public.attachments where id in (select id from att59);
+set role authenticated;
+select pg_temp.login('59000000-0000-4000-8000-000000000002');
+select pg_temp.assert((select count(*) filter (where n = 1) = 8 and count(*) filter (where n = 2) = 0 from public.attachments a join att59 using (id))
+  and (select count(*) from storage.objects where name like '%/59/%') = 8, '59: tekniker ser bare egne kunders vedlegg og filer');
+select pg_temp.login('59000000-0000-4000-8000-000000000001');
+select pg_temp.assert((select count(*) filter (where n = 1) = 8 and count(*) filter (where n = 2) = 0 from public.attachments a join att59 using (id))
+  and (select count(*) from storage.objects where name like '%/59/%') = 8, '59: forvalter ser bare vedlegg og filer på eget bygg');
+select pg_temp.assert(pg_temp.fails($q$select public.ik_touch_order_rows('59000000-0000-4000-8000-0000000000d1')$q$), '59: intern funksjon er lukket');
+reset role; select pg_temp.login(null);

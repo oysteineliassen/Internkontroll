@@ -32,6 +32,7 @@ Start med feilene vi allerede har truffet – det er de som kommer tilbake.
 | Data borte etter innlogging | En annen bruker logget inn på telefonen. Da tømmes lokale data som er sendt. Er noe ikke sendt, spør appen før noe slettes | `web/src/offline/sync.ts` (`claimDevice`) |
 | Appen viser «Ikke sendt fra …» | Forrige bruker har endringer på telefonen som ikke er sendt. Logg inn som den brukeren, vent til alt er sendt, og logg inn som deg selv igjen | `web/src/mobile/MobileApp.tsx` (`OtherUser`) |
 | Appen ber om innlogging uten nett | Skal ikke skje: appen åpner som sist innloggede bruker også når innloggingen er utløpt. Vises den likevel, er innloggingen avvist eller lagringen tømt | `web/src/mobile/MobileApp.tsx`, `storedUserId` |
+| Bilder, dokumenter eller synk stopper for brukere som bare har noen kunder | Migrasjon 59 er ikke kjørt. Uten den blir oppslagene for trege når det er noen tusen bilder | `supabase/migrations/20270117000059_…sql` |
 | Synk feiler etter ny versjon | Ny tabell/kolonne finnes ikke på serveren ennå. Valgfrie tabeller (f.eks. leietakere) hoppes over til migrasjonen er kjørt | `web/src/offline/localdb.ts` (`optional`) |
 
 ## Rapporten (PDF)

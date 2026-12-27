@@ -48,6 +48,7 @@ Dette er testet, ikke bare antatt:
 | Ny bruker på samme telefon fikk forrige brukers data når innloggingen skjedde på nettsiden | – | Rettet 27.12 (`claimDevice` kjøres hver gang appen åpnes) |
 | Logo-henting kunne følges til interne adresser | – | Rettet 13.12 (`fetch-logo` sjekker hver omdirigering), publisert 16.12 |
 | CSV-eksport kunne inneholde formler | – | Rettet (`web/src/lib/csv.ts`) |
+| Hjelpefunksjoner i databasen kunne kalles uten innlogging | Lav | Rettet i migrasjon 59. Databasetesten stopper hvis en ny funksjon er åpen |
 | Ingen egen backup | Middels (driftsrisiko) | Sak 11, 04.01.2027 |
 | **Antagelse:** «Allow new users to sign up» er slått av i Supabase | – | Sjekk i dashbordet: Authentication → Providers → Email |
 | **Antagelse:** totrinnsinnlogging på GitHub og Supabase | – | Sjekk |
