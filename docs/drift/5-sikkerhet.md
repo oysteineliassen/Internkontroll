@@ -44,7 +44,8 @@ Dette er testet, ikke bare antatt:
 |---|---|---|
 | Låsing av synkede avvik i appen styres av en header. Den er en arbeidsflytregel, ikke en sikkerhetsgrense | Lav – tilgang styres fortsatt av databasen | Akseptert. Etter migrasjon 45 gjelder låsen bare utbedrer og de gamle Android-/iPhone-appene |
 | H2: forvalter kan laste opp filer bredere enn nødvendig | Lav | Åpen (`audit/triage.md`) |
-| H3: oppdatere `react-router-dom` (nå 6.28.1, bør være ≥ 6.30.3) og `supabase-js` | Lav | Åpen |
+| H3: oppdatere `react-router-dom` og `supabase-js` | Lav | Rettet 27.12 (6.30.6 og 2.119.2). Det som gjenstår i ruteren, krever versjon 7 og gjelder ikke måten vi bruker den på (`docs/backlog.md`) |
+| Ny bruker på samme telefon fikk forrige brukers data når innloggingen skjedde på nettsiden | – | Rettet 27.12 (`claimDevice` kjøres hver gang appen åpnes) |
 | Logo-henting kunne følges til interne adresser | – | Rettet 13.12 (`fetch-logo` sjekker hver omdirigering), publisert 16.12 |
 | CSV-eksport kunne inneholde formler | – | Rettet (`web/src/lib/csv.ts`) |
 | Ingen egen backup | Middels (driftsrisiko) | Sak 11, 04.01.2027 |

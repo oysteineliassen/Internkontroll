@@ -31,7 +31,7 @@ Avklart 22.12.2026: vi har både Microsoft 365 og server på kontoret. Foretrukk
 Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestemt.
 
 1. **Påminnelser på e-post** til utførende når en kontroll skal utføres, og når fristen på et avvik er gått ut. I dag vises forfall bare på nettsiden og i appen. Henger sammen med e-posttypene øverst.
-2. **Flytte avvik, kontroll eller bygg** som er registrert på feil sted. I dag må det slettes og legges inn på nytt.
+2. ~~Flytte avvik, kontroll eller bygg~~ – laget 22.–23.12.2026 (migrasjon 56).
 3. **Hente tilbake slettede data.** Det som slettes, ligger fortsatt i databasen, men kan ikke hentes tilbake fra nettsiden.
 4. **Inaktive kunder og bygg:** skjule dem uten å slette. Se også sak 2 i `moete-2027-01-04.md`.
 5. **Melde avvik med QR-kode:** kode på bygget som åpner et enkelt skjema for ansatte eller vaktmester. Krever vern mot misbruk, siden skjemaet er åpent uten innlogging.
@@ -47,3 +47,9 @@ Notert 21.12.2026. Problemet: man må finne riktig spørsmål før man kan skriv
 
 ## Folde sammen ferdige grupper i sjekklisten (vurderes, ikke bestemt)
 Notert 21.12.2026. FG-kontroller har svært mange punkter. Appen husker nå valget «Ubesvart» per kontroll. Mulig tillegg: grupper der alt er besvart, foldes sammen av seg selv under «Alle».
+
+## Oppgradere React Router til versjon 7
+
+Nettsiden bruker siste versjon 6 (6.30.6). `npm audit` melder fortsatt om feil der som bare er rettet i versjon 7. De gjelder lenker
+som er laget av utenforstående, og sider som bygges på en server. Nettsiden har ingen av delene, så det haster ikke. Versjon 7 kan endre
+hvordan tilbakeknappen oppfører seg, så den må prøves på en ekte telefon før publisering.

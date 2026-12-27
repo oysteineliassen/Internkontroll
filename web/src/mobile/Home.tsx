@@ -152,7 +152,7 @@ export function HomePage({ userId }: { userId: string }) {
       ]} />
       <Modal opened={logout} onClose={() => setLogout(false)} title="Logge ut?" centered>
         <Text size="sm">{pendingCount > 0
-          ? `Du har ${pendingCount} endringer/bilder som ikke er synket. De beholdes på telefonen og synkes når du logger inn igjen med samme bruker – men slettes hvis en annen bruker logger inn.`
+          ? `Du har ${pendingCount} endringer/bilder som ikke er synket. De beholdes på telefonen og sendes når du logger inn igjen med samme bruker. Logger en annen inn, får de spørsmål før noe slettes.`
           : 'Lokale data beholdes på telefonen.'}</Text>
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={() => setLogout(false)}>Avbryt</Button>

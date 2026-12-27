@@ -29,7 +29,8 @@ Start med feilene vi allerede har truffet – det er de som kommer tilbake.
 | «Varig lagring er ikke bekreftet» | Legg appen på hjemskjermen. Ikke slett nettleserdata | `web/src/mobile/Sync.tsx` |
 | Endring på et synket avvik i appen «forsvinner» etter synk | Migrasjon 45 er ikke kjørt i produksjon. Før den forkastet serveren alt unntatt status fra appen (feil funnet 16.12) | `supabase/migrations/20270103000045_avvik_kan_endres_fra_appen.sql` |
 | Gammel versjon av appen | Trykk «Ny versjon – Oppdater» | `web/src/mobile/Update.tsx` |
-| Data borte etter innlogging | En annen bruker logget inn på telefonen – da tømmes lokale data | `web/src/offline/sync.ts` (`claimDevice`) |
+| Data borte etter innlogging | En annen bruker logget inn på telefonen. Da tømmes lokale data som er sendt. Er noe ikke sendt, spør appen før noe slettes | `web/src/offline/sync.ts` (`claimDevice`) |
+| Appen viser «Ikke sendt fra …» | Forrige bruker har endringer på telefonen som ikke er sendt. Logg inn som den brukeren, vent til alt er sendt, og logg inn som deg selv igjen | `web/src/mobile/MobileApp.tsx` (`OtherUser`) |
 | Appen ber om innlogging uten nett | Skal ikke skje: appen åpner som sist innloggede bruker også når innloggingen er utløpt. Vises den likevel, er innloggingen avvist eller lagringen tømt | `web/src/mobile/MobileApp.tsx`, `storedUserId` |
 | Synk feiler etter ny versjon | Ny tabell/kolonne finnes ikke på serveren ennå. Valgfrie tabeller (f.eks. leietakere) hoppes over til migrasjonen er kjørt | `web/src/offline/localdb.ts` (`optional`) |
 

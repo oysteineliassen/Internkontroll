@@ -615,7 +615,21 @@ const server = http.createServer((req, res) => {
   await del('slett_armatur', '/armaturer', trash, 'luminaires');
   await del('slett_maling', '/kontroller/k1?fane=malinger', trash, 'inspection_measurements');
   await del('slett_avvik', '/avvik/d1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click(); }, 'deviations');
-  await del('slett_kontroll', '/kontroller/k1', async () => { await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click(); }, 'inspections');
+  // Slette kontroll med avvik: må velge hva som skal skje med avvikene
+  const delInsp = async () => {
+    await page.getByRole('button', { name: 'Flere valg' }).click(); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: /Slett/ }).click();
+    await dlg().getByText(/Kontrollen har \d+ avvik/).waitFor({ timeout: 4000 });
+    if (!(await dlg().getByRole('button', { name: /^Slett$/ }).isDisabled())) throw new Error('kan slettes uten å velge');
+  };
+  await flow('slett_kontroll_behold_avvik', '/kontroller/k1', async () => {
+    await delInsp(); await page.waitForTimeout(300); await shot('slett_kontroll_dialog'); await dlg().getByLabel('Behold avvikene').check(); await dlg().getByRole('button', { name: /^Slett$/ }).click(); await page.waitForTimeout(800);
+    if (reqs.some((r) => /PATCH deviations/.test(r))) throw new Error('avvikene ble slettet');
+  }, /PATCH inspections \{"deleted_at"/, { note: /Avvikene er beholdt/ });
+  await flow('slett_kontroll_og_avvik', '/kontroller/k1', async () => {
+    await delInsp(); await dlg().getByLabel('Slett avvikene også').check(); await dlg().getByRole('button', { name: /^Slett$/ }).click(); await page.waitForTimeout(1500);
+    const d = reqs.findIndex((r) => /PATCH deviations \{"deleted_at"/.test(r)), k = reqs.findIndex((r) => /PATCH inspections \{"deleted_at"/.test(r));
+    if (d < 0 || k < d) throw new Error('avvikene skal slettes før kontrollen: ' + reqs.join(' | '));
+  }, /PATCH deviations \{"deleted_at"/, { note: /Kontrollen og \d+ avvik er slettet/ });
 
   await browser.close(); server.close();
   if (failures.length) { console.error('\n' + failures.length + ' flyt(er) feilet:\n- ' + failures.join('\n- ')); process.exit(1); }

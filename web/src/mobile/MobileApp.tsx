@@ -8,7 +8,7 @@ import { AddCheckpointPage } from './AddCheckpoint';
 import { ConflictsPage } from './Conflicts';
 import { isConfigured, storedUserId, supabase } from '../lib/supabase';
 import { onAutoStart, setCurrentUser } from '../offline/repo';
-import { claimDevice } from '../offline/sync';
+import { claimDevice, clearDevice, type Leftover } from '../offline/sync';
 import { C } from './ui';
 import { HomePage } from './Home';
 import { InspectionPage } from './Inspection';
@@ -54,12 +54,23 @@ export function MobileApp() {
   }, []);
 
   // Send lokale endringer automatisk (etter lagring, ved åpning og når nettet kommer tilbake)
-  useEffect(() => { if (userId) startAutoPush(); }, [userId]);
+  // Dataene på telefonen må tilhøre brukeren før noe vises eller sendes (innlogging kan også skje på nettsiden)
+  const [device, setDevice] = useState<{ user: string; left: Leftover | null } | null>(null);
+  useEffect(() => {
+    if (!userId) { setDevice(null); return; }
+    let on = true;
+    void claimDevice(userId).catch(() => null).then((left) => { if (on) setDevice({ user: userId, left }); });
+    return () => { on = false; };
+  }, [userId]);
+  const ready = !!userId && device?.user === userId && !device.left;
+  useEffect(() => { if (ready) startAutoPush(); }, [ready]);
   useEffect(() => { onAutoStart(() => notifyOk('Kontrollen er startet')); return () => onAutoStart(null); }, []);
 
   if (userId === undefined) return <Center h="100dvh"><Loader /></Center>;
   // Oppdateringsbanneret vises også på innloggingen, så en ny versjon kan tas i bruk før man logger inn
   if (!userId) return <><UpdateBanner /><MobileLogin /></>;
+  if (device?.user !== userId) return <Center h="100dvh"><Loader /></Center>;
+  if (device.left) return <OtherUser left={device.left} onClear={async () => { await clearDevice(userId); setDevice({ user: userId, left: null }); }} />;
 
   return (
     <>
@@ -88,6 +99,37 @@ export function MobileApp() {
   );
 }
 
+const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : null);
+
+/** En annen bruker har data på telefonen som ikke er sendt. Ingenting slettes uten at det er bekreftet. */
+function OtherUser({ left, onClear }: { left: Leftover; onClear: () => Promise<void> }) {
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const who = left.name ?? 'forrige bruker';
+  const what = [count(left.changes, 'endring', 'endringer'), count(left.uploads, 'bilde', 'bilder'), count(left.drafts, 'påbegynt avvik', 'påbegynte avvik')].filter(Boolean).join(', ');
+  return (
+    <Center h="100dvh" p="md" style={{ background: C.header }}>
+      <Paper shadow="md" radius="lg" p={24} w="100%" maw={400}>
+        <Stack>
+          <Title order={3}>Ikke sendt fra {who}</Title>
+          <Text size="sm">Telefonen har data fra {who} som ikke er sendt til serveren: <b>{what}</b>.</Text>
+          {!sure ? <>
+            <Text size="sm">Logg inn som {who} for å sende det. Etterpå kan du logge inn som deg selv igjen.</Text>
+            <Button size="md" color="dark" onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Logg inn som {who}</Button>
+            <Button variant="subtle" color="red" onClick={() => setSure(true)}>Slett det som ikke er sendt</Button>
+          </> : <>
+            <Alert color="red">Dette kan ikke angres. {what} blir borte for alltid.</Alert>
+            <Group grow>
+              <Button variant="default" onClick={() => setSure(false)}>Avbryt</Button>
+              <Button color="red" loading={busy} onClick={async () => { setBusy(true); try { await onClear(); } finally { setBusy(false); } }}>Slett</Button>
+            </Group>
+          </>}
+        </Stack>
+      </Paper>
+    </Center>
+  );
+}
+
 function MobileLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -98,9 +140,8 @@ function MobileLogin() {
     setBusy(true); setError(null);
     try {
       if (!navigator.onLine) throw new Error('Ingen nettforbindelse. Første innlogging krever nett.');
-      const { data, error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (e) throw new Error(e.status === 400 ? 'Feil e-post eller passord' : e.message);
-      await claimDevice(data.user.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setBusy(false); }

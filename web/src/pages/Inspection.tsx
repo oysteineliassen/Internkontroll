@@ -3,9 +3,9 @@ import { ActionIcon, Alert, Badge, Button, Card, Grid, Group, Menu, Progress, St
 import { useEffect } from 'react';
 import { FormModal, type Field } from '../components/FormModal';
 import { useMe } from '../lib/auth';
-import { blanksToNull, softDelete } from '../lib/db';
+import { blanksToNull } from '../lib/db';
 import { INSPECTION_STATUS, MONTHS, inspectionNumber, intervalLabel, plannedLabel } from '../lib/labels';
-import { confirmDelete, notifyOk, Loading } from '../components/Ui';
+import { notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { IconArrowsRightLeft, IconCalendar, IconDots, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ import { InspectionForms } from '../components/Forms';
 import { TenantReportButton, reportYear } from '../components/TenantReport';
 import { MoveInspectionDialog } from '../components/MoveCustomer';
 import { CompleteInspectionModal } from '../components/CompleteInspection';
+import { DeleteInspectionModal } from '../components/DeleteInspection';
 import { useTenants } from '../components/BuildingTenants';
 import { MeasurementsCard, useMeasurements } from '../components/Measurements';
 import { CommentCell, CreateDeviationButton, MeasurementCell, ResultButtons } from '../components/ResultEditor';
@@ -34,6 +35,7 @@ export function InspectionPage() {
   const [editPlan, setEditPlan] = useState(false);
   const [moving, setMoving] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Fanen huskes i adressen (?fane=vedlegg), så tilbakeknappen og lenker treffer riktig fane
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('fane') ?? 'sjekkliste';
@@ -145,7 +147,7 @@ export function InspectionPage() {
               {(isAdmin || k.status === 'planlagt') && <>
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />}
-                  onClick={() => confirmDelete('kontrollen', async () => { await softDelete('inspections', id); qc.invalidateQueries({ queryKey: ['inspections'] }); nav('/kontroller'); })}>Slett kontrollen</Menu.Item>
+                  onClick={() => setDeleting(true)}>Slett kontrollen</Menu.Item>
               </>}
             </Menu.Dropdown>
           </Menu>
@@ -230,6 +232,9 @@ export function InspectionPage() {
           </Card>
         </Tabs.Panel>
       </Tabs>
+      {k.deleted_at && <Alert color="red" mb="md">Kontrollen er slettet. Den vises bare fordi et avvik viser til den.</Alert>}
+      <DeleteInspectionModal id={id} opened={deleting} onClose={() => setDeleting(false)}
+        onDeleted={() => { qc.invalidateQueries({ queryKey: ['inspections'] }); qc.invalidateQueries({ queryKey: ['deviations'] }); nav('/kontroller'); }} />
       <CompleteInspectionModal k={k} opened={completing} onClose={() => setCompleting(false)} onDone={refresh} unanswered={counts.none}
         missingTenant={tenants.data?.length ? (deviations.data ?? []).filter((d) => !d.tenant_id && !d.common_area).length : 0} />
       {moving && <MoveInspectionDialog k={k} installation={k.installations} onClose={() => setMoving(false)} />}

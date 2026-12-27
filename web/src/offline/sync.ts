@@ -35,10 +35,11 @@ function getEngine(): SyncEngine {
 
 /** Husk (utenfor IndexedDB) at telefonen har hatt data, så vi kan oppdage om lagringen er tømt. */
 const MARK = 'ik.local.synced';
+const readMark = () => { try { return localStorage.getItem(MARK); } catch { return null; } };
 export function markSynced(userId: string) { try { localStorage.setItem(MARK, userId); } catch { /* privat modus */ } }
 export async function localDataLost(userId: string): Promise<boolean> {
   try {
-    if (localStorage.getItem(MARK) !== userId) return false;
+    if (readMark() !== userId) return false;
     return (await localDb().getMeta<string>('owner')) == null;
   } catch { return false; }
 }
@@ -54,7 +55,7 @@ export function schedulePush(delayMs = 3_000) {
 async function pushNow() {
   if (!navigator.onLine || state.running) return;
   const { data } = await supabase.auth.getSession();
-  if (!data.session) return;
+  if (!data.session || await foreignData(data.session.user.id)) return;
   const e = getEngine();
   if ((await e.pendingCount()) === 0 && (await localDb().t('attachments').where('_file').anyOf(['LOCAL_PENDING', 'FAILED']).count()) === 0) return;
   set({ running: true });
@@ -117,6 +118,7 @@ export async function syncNow(): Promise<SyncReport> {
       set({ last: r, authProblem: !offline });
       return r;
     }
+    if (await foreignData(data.session.user.id)) throw new Error('Telefonen har data fra en annen bruker. Lukk appen og åpne den på nytt.');
     const r = await engine!.sync();
     await saveRun(r);
     if (r.outcome === 'OK' || r.outcome === 'PARTIAL') {
@@ -148,17 +150,54 @@ async function saveRun(r: SyncReport) {
   if (conflicts.length > 200) await db.conflicts.bulkDelete(conflicts.slice(0, conflicts.length - 200));
 }
 
+/** Det en annen bruker har igjen på telefonen, og som ikke er sendt. */
+export interface Leftover { name: string | null; changes: number; uploads: number; drafts: number }
+
+async function leftover(owner: string): Promise<Leftover> {
+  const db = localDb();
+  let changes = 0;
+  for (const t of SYNC_TABLES) if (t.push) changes += await db.t(t.name).where('_dirty').equals(1).count();
+  const uploads = await db.t('attachments').where('_file').anyOf(['LOCAL_PENDING', 'FAILED']).count();
+  const p = await db.t('profiles').get(owner);
+  return { name: ((p?.full_name || p?.email) as string | undefined) ?? null, changes, uploads, drafts: await db.drafts.count() };
+}
+
 /**
- * Ny bruker på enheten: tøm lokale data fra forrige bruker (som appen).
- * Kalles etter vellykket innlogging.
+ * Hvem eier dataene på telefonen? Kalles når appen åpnes, også når brukeren logget inn på nettsiden.
+ * Ligger det data fra en annen bruker, tømmes de. Er noe av det ikke sendt, slettes ingenting: da får
+ * brukeren velge (returnerer hva som gjenstår). null = klart til bruk.
  */
-export async function claimDevice(userId: string) {
+export async function claimDevice(userId: string): Promise<Leftover | null> {
   const db = localDb();
   const owner = await db.getMeta<string>('owner');
-  if (owner && owner !== userId) await db.clearAll();
+  if (owner === userId) return null;
+  const mark = readMark();
+  if (owner && mark !== userId) {
+    const left = await leftover(owner);
+    if (left.changes || left.uploads || left.drafts) return left;
+    await clearDevice(userId);
+    return null;
+  }
+  // Uten eier: ny telefon, eller lagringen er tømt (da skal advarselen på forsiden vises til dataene er hentet igjen).
+  // Eier en annen, men sist synket som denne brukeren (før denne sjekken fantes): dataene er brukerens egne.
+  if (owner || mark !== userId) await db.setMeta('owner', userId);
+  void navigator.storage?.persist?.(); // be om varig lagring med en gang (ikke først etter første synk)
+  return null;
+}
+
+/** Slett alt på telefonen og gi den til [userId]. */
+export async function clearDevice(userId: string) {
+  const db = localDb();
+  await db.clearAll();
+  try { localStorage.removeItem(MARK); } catch { /* privat modus */ }
   await db.setMeta('owner', userId);
-  // Be om varig lagring med en gang (ikke først etter første synk)
   void navigator.storage?.persist?.();
+}
+
+/** Aldri send eller hent for en annen bruker enn den som eier dataene på telefonen. */
+async function foreignData(userId: string): Promise<boolean> {
+  const owner = await localDb().getMeta<string>('owner');
+  return owner != null && owner !== userId;
 }
 
 /** Last ned originalbildet (umarkert) for å endre en markering. Krever nett. */

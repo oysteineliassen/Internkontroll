@@ -98,12 +98,14 @@ const server = http.createServer((req, res) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push('console: ' + m.text()); });
+  // Bruker nr. 2 på samme telefon logger inn som ny@firma.no
+  const who = (req) => (/ny@firma/.test(req.postData() || '') ? 'u2' : ME);
   await context.route('https://mock.supabase.co/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.pathname.startsWith('/auth/v1/token')) {
       const exp = Math.floor(Date.now() / 1000) + 3600;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id: ME, email: 'tek@firma.no', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id: who(req), email: 'tek@firma.no', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } }) });
     }
     if (url.pathname.startsWith('/auth/v1/')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: ME, email: 'tek@firma.no' }) });
     if (url.pathname.startsWith('/storage/v1/object/attachments/') && req.method() === 'POST') { log.uploads.push(url.pathname); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"Key":"x"}' }); }
@@ -638,6 +640,26 @@ const server = http.createServer((req, res) => {
     await shot('fullfor_igjen_app');
     await click(dlg().getByRole('button', { name: /Fullfør/ }).last(), 'Fullfør'); await click(btn('Senere'), 'Senere'); await wait(5000); sent();
     if (k().status !== 'fullfort' || new Date(k().completed_at).getTime() !== new Date(before).getTime()) throw new Error('kontrolldatoen ble endret til ' + k().completed_at);
+  });
+
+  await check('bytte_bruker', async () => {
+    // En annen logger inn på nettsiden på samme telefon og åpner appen: det første brukeren ikke har sendt, skal ikke slettes eller sendes
+    const as = (id) => page.evaluate((u) => { const k = 'sb-mock-auth-token', s = JSON.parse(localStorage.getItem(k)); s.user.id = u; localStorage.setItem(k, JSON.stringify(s)); }, id);
+    await go('/m/avvik/d1'); await context.setOffline(true);
+    await page.getByLabel('Lokasjon').fill('Loft'); await click(btn('Lagre').first(), 'Lagre'); await wait(500);
+    await as('u2'); sent(); await context.setOffline(false); await page.reload();
+    await page.getByText(/Ikke sendt fra/).waitFor({ timeout: 8000 }); await wait(4500); await shot('bytte_bruker_usendt');
+    if (sent().tables) throw new Error('sendte forrige brukers endringer som en annen bruker');
+    await click(btn('Slett det som ikke er sendt'), 'Slett'); await page.getByText('Dette kan ikke angres').waitFor({ timeout: 3000 }); await shot('bytte_bruker_bekreft');
+    await click(btn('Avbryt'), 'Avbryt'); await click(btn(/^Logg inn som/), 'Logg inn som');
+    const login = async (mail) => { await page.getByLabel('E-post').fill(mail); await page.getByLabel('Passord').fill('hemmelig'); await click(btn('Logg inn'), 'Logg inn'); await wait(6000); };
+    await login('tek@firma.no');
+    if (!/deviations/.test(sent().tables) || T.deviations.find((d) => d.id === 'd1').location !== 'Loft') throw new Error('endringen ble ikke sendt da riktig bruker logget inn');
+    // Alt er sendt: neste bruker får en tom telefon uten spørsmål
+    await as('u2'); await go('/m'); await page.reload(); await wait(2500);
+    const body = await page.textContent('body');
+    if (/Ikke sendt fra/.test(body) || /Lagerbygget/.test(body)) throw new Error('forrige brukers data ligger igjen');
+    await as(ME); await page.reload(); await wait(1500);
   });
 
   await browser.close(); server.close();
