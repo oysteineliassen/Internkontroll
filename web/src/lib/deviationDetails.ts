@@ -12,11 +12,12 @@ const PLACE = /^(etg|etasje|område|plassering)$/i;
 /** «Nødlysliste» → «Nr. i nødlysliste». */
 const numberLabel = (list: string) => `Nr. i ${list.charAt(0).toLowerCase()}${list.slice(1)}`;
 
-/** Fjern sjekkpunktteksten fra starten av beskrivelsen (appen legger den inn automatisk). */
+/** Fjern sjekkpunktteksten fra beskrivelsen. Appen legger den inn først, eller på egen linje etter kommentaren. */
 function findingText(dev: DetailSource): string {
   let text = (dev.description ?? '').trim();
   const cp = dev.fromCheckpoint?.trim();
   if (cp && text.toLowerCase().startsWith(cp.toLowerCase())) text = text.slice(cp.length).trim();
+  if (cp) text = text.split(/\r?\n/).filter((l) => norm(l) !== norm(cp)).join('\n').trim();
   return norm(text) === norm(dev.title) ? '' : text;
 }
 

@@ -34,6 +34,8 @@ describe('opplysninger på et avvik (rapporten og infovinduet)', () => {
   });
   it('sjekkpunktteksten og tittelen gjentas ikke, og tomme linjer mellom avsnitt beholdes', () => {
     expect(deviationDetails(dev({ fromCheckpoint: 'Er dioden OK?', description: 'Er dioden OK?\nBlinker gult.\n\nSkiftes.' })).text).toBe('Blinker gult.\n\nSkiftes.');
+    // Med kommentar legger appen sjekkpunktet etter kommentaren
+    expect(deviationDetails(dev({ fromCheckpoint: 'Er dioden OK?', description: 'Blinker gult.\nEr dioden OK?\nHenvisning: NS 3960' })).text).toBe('Blinker gult.\nHenvisning: NS 3960');
     expect(deviationDetails(dev({ description: 'Signaldioden viser  batterifeil' }))).toEqual({ rows: [], text: null });
   });
 });
