@@ -70,6 +70,30 @@ export function BottomBar({ onMenu, left, right, center }: { onMenu: () => void;
   );
 }
 
+/** Knapp på bunnlinjen: symbol med kort tekst under. */
+export function BarButton({ icon: Ico, label, name, disabled, onClick }: { icon: Icon; label: string; name: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <UnstyledButton onClick={onClick} disabled={disabled} aria-label={name} style={{ width: 56, height: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, opacity: disabled ? 0.35 : 1 }}>
+      <Ico size={24} color={C.header} />
+      <Text size="11px" fw={600} c={C.header} lh={1.3}>{label}</Text>
+    </UnstyledButton>
+  );
+}
+
+/** Rolig linje over bunnlinjen: hva som ble gjort, med «Angre». Forsvinner av seg selv. */
+export function UndoBar({ text, onUndo, onDone }: { text: string; onUndo: () => void; onDone: () => void }) {
+  const done = useRef(onDone); done.current = onDone;
+  useEffect(() => { const t = setTimeout(() => done.current(), 8000); return () => clearTimeout(t); }, []);
+  return (
+    <Box style={{ position: 'relative' }}>
+      <Group role="status" justify="space-between" wrap="nowrap" gap={8} pl={16} pr={6} py={6} style={{ position: 'absolute', left: 12, right: 12, bottom: 10, borderRadius: 10, background: C.header, color: 'white', zIndex: 5 }}>
+        <Text size="sm">{text}</Text>
+        <UnstyledButton onClick={onUndo} px={12} py={8} style={{ flex: 'none', color: 'white' }}><Text size="sm" fw={700} td="underline">Angre</Text></UnstyledButton>
+      </Group>
+    </Box>
+  );
+}
+
 export interface MenuItem { label: string; icon?: Icon; color?: string; disabled?: boolean; divider?: boolean; onClick: () => void }
 
 /** «…»-meny (som i Norik). */

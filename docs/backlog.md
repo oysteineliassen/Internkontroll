@@ -38,7 +38,7 @@ Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestem
 6. **Favoritter blant sjekkpunkter**, så de mest brukte ligger øverst når man legger til punkter.
 
 ## Ideer fra gjennomgangen av iDOC (31.12.2026)
-Sett på nettsiden og i reklamefilmen deres. De to første er laget: avvik fra før inne i kontrollen, og «Ikke aktuelt» på ubesvarte i en gruppe. Resten er ikke bestemt.
+Sett på nettsiden og i reklamefilmen deres. De to første er laget: avvik fra før inne i kontrollen, og «Ikke aktuelt» på resten av sjekklisten. Resten er ikke bestemt.
 
 1. **Flere avviksforslag per sjekkpunkt**, så man velger i stedet for å skrive. I dag har hvert punkt ett forslag. Henger sammen med «+ Avvik» på en kategori (under).
 2. **«Varsle» på et alvorlig avvik:** knapp som åpner SMS eller e-post med ferdig tekst. Brukeren velger mottaker og sender selv.

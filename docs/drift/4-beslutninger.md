@@ -22,7 +22,7 @@ Nye beslutninger legges nederst.
 | 27.12.2026 | **Avvikskortet i rapporten:** farget kant, hver opplysning én gang i faste kolonner, stort bilde til høyre. Felt som ikke er fylt ut, utelates | Farget topp som i Norik, eller tiltaket i egen boks | Lettere å finne det viktige |
 | 27.12.2026 | **Upublisert arbeid lagres på grenen `utkast`**, som ikke publiserer nettsiden | Bare lokalt til det er godkjent | Upublisert arbeid gikk tapt da arbeidsmaskinen ble byttet ut |
 | 31.12.2026 | **Avvik fra før gås gjennom inne i kontrollen** med «Fortsatt åpent» eller «Utbedret». Avviket blir liggende på den gamle kontrollen | Kopiere avviket til den nye kontrollen, som i iDOC | Avviket beholder nummer og historikk, og telles ikke to ganger |
-| 31.12.2026 | **«Ikke aktuelt» på alle ubesvarte gis bare på én gruppe om gangen** | Også på hele sjekklisten | Ett feiltrykk kunne skjult punkter som skulle vært kontrollert |
+| 31.12.2026 | **«Resten» nederst i sjekklisten** setter alle ubesvarte punkter til OK eller Ikke aktuelt, med «Angre» | Ikke aktuelt bare på én gruppe om gangen | Færre trykk på lange lister. Vinduet viser hvor mange punkter det gjelder |
 | Avventer 04.01.2027 | **Sky eller lokal server** for drift og backup | Se sak 11 i `docs/moete-2027-01-04.md` | Anbefaling: drift i skyen, backup lokalt og i Microsoft 365 |
 | Avventer 04.01.2027 | **Nødkopi fra appen** | Halvautomatisk eller helautomatisk til SharePoint | Se sak 10 og `docs/backlog.md` |
 

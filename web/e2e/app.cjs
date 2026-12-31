@@ -669,24 +669,32 @@ const server = http.createServer((req, res) => {
     if (T.deviations.find((d) => d.id === 'd21').status !== 'utbedret' || T.deviations.find((d) => d.id === 'd20').status !== 'apen') throw new Error('feil status på serveren');
     if (T.deviations.some((d) => ['d20', 'd21', 'd22'].includes(d.id) && d.inspection_id !== 'k19')) throw new Error('avviket ble flyttet til ny kontroll');
   });
-  // Ubesvarte i en gruppe settes til Ikke aktuelt samlet, med angre
-  await check('gruppe_ikke_aktuelt', async () => {
+  // Resten av sjekklisten eller av en gruppe settes til OK eller Ikke aktuelt samlet, med angre
+  await check('svar_paa_resten', async () => {
     const svar = async () => (await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('internkontroll'); r.onsuccess = () => { const q = r.result.transaction('inspection_results').objectStore('inspection_results').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })))
       .filter((r) => r.inspection_id === 'k20').sort((a, b) => a.sort_order - b.sort_order).map((r) => r.result ?? '-').join(' ');
     const ring = (g) => page.getByText(g, { exact: true }).locator('xpath=../..').getByRole('button').first();
-    await go('/m'); await go('/m/kontroll/k20'); await page.getByText('Talevarsling', { exact: true }).scrollIntoViewIfNeeded(); await wait(400);
-    await click(ring('Talevarsling'), 'ringen på gruppen'); await dlg().getByText('3 ubesvarte punkter. Punkter som er besvart, endres ikke.').waitFor({ timeout: 4000 }); await shot('gruppe_1_valg');
-    await click(dlg().getByRole('button', { name: 'Sett ubesvarte til Ikke aktuelt' }), 'Ikke aktuelt'); await page.getByText('3 punkter satt til Ikke aktuelt').waitFor({ timeout: 4000 }); await shot('gruppe_2_satt');
+    const resten = btn('Svar på resten av sjekklisten');
+    const satt = (t) => page.getByRole('status').getByText(t).waitFor({ timeout: 4000 });
+    await go('/m'); await go('/m/kontroll/k20'); await shot('resten_1_knapp');
+    // Ringen på en gruppe: bare den gruppen
+    await page.getByText('Talevarsling', { exact: true }).scrollIntoViewIfNeeded(); await wait(400);
+    await click(ring('Talevarsling'), 'ringen på gruppen'); await dlg().getByText('3 ubesvarte punkter. Punkter som er besvart, endres ikke.').waitFor({ timeout: 4000 });
+    await click(dlg().getByRole('button', { name: 'Resten er ikke aktuelt' }), 'Ikke aktuelt'); await satt('3 punkter satt til Ikke aktuelt');
     if (await svar() !== 'ok - ia ia ok ia - -') throw new Error('feil svar: ' + await svar());
-    await click(btn('Angre'), 'Angre'); if (await svar() !== 'ok - - - ok - - -') throw new Error('angre virket ikke: ' + await svar());
+    await click(page.getByRole('button', { name: 'Angre' }), 'Angre'); if (await svar() !== 'ok - - - ok - - -') throw new Error('angre virket ikke: ' + await svar());
+    if (await page.getByRole('status').count()) throw new Error('linjen med «Angre» ble stående');
     // En gruppe med bare «Ikke aktuelt» får grå ring, ikke grønn
-    await click(ring('Aspirasjon'), 'ringen på Aspirasjon'); await click(dlg().getByRole('button', { name: 'Sett ubesvarte til Ikke aktuelt' }), 'Ikke aktuelt'); await wait(500);
+    await click(ring('Aspirasjon'), 'ringen på Aspirasjon'); await click(dlg().getByRole('button', { name: 'Resten er ikke aktuelt' }), 'Ikke aktuelt'); await wait(500);
     if (await ring('Aspirasjon').getAttribute('aria-label') !== 'Ikke aktuelt') throw new Error('gruppen vises ikke som «Ikke aktuelt»');
-    await shot('gruppe_3_graa');
-    // Hele sjekklisten kan ikke settes til Ikke aktuelt på en gang
-    await click(btn('Alle ubesvarte OK'), 'Alle ubesvarte OK'); await dlg().getByText('4 ubesvarte punkter').waitFor({ timeout: 4000 });
-    if (await dlg().getByRole('button', { name: /Ikke aktuelt/ }).count()) throw new Error('«Ikke aktuelt» skal ikke gis på hele sjekklisten');
-    await click(dlg().getByRole('button', { name: 'Avbryt' }), 'Avbryt');
+    // Knappen nederst: resten av hele sjekklisten, OK eller Ikke aktuelt
+    await click(resten, 'Resten'); await dlg().getByText('4 ubesvarte punkter i 2 grupper.').waitFor({ timeout: 4000 }); await wait(400); await shot('resten_2_valg');
+    await click(dlg().getByRole('button', { name: 'Resten er ikke aktuelt' }), 'Ikke aktuelt'); await satt('4 punkter satt til Ikke aktuelt'); await wait(400); await shot('resten_3_satt');
+    if (await svar() !== 'ok ia ia ia ok ia ia ia') throw new Error('feil svar for resten: ' + await svar());
+    await click(page.getByRole('button', { name: 'Angre' }), 'Angre'); if (await svar() !== 'ok - - - ok - ia ia') throw new Error('angre på resten virket ikke: ' + await svar());
+    await click(resten, 'Resten'); await click(dlg().getByRole('button', { name: 'Resten er OK' }), 'OK'); await satt('4 punkter satt til OK');
+    if (await svar() !== 'ok ok ok ok ok ok ia ia') throw new Error('feil svar for OK: ' + await svar());
+    await page.getByRole('status').waitFor({ state: 'detached', timeout: 10000 });
   });
   await check('gjenapne_beholder_dato', async () => {
     const k = () => T.inspections.find((x) => x.id === 'k0');

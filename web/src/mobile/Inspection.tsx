@@ -1,7 +1,7 @@
 import { ActionIcon, Box, Button, FileButton, Group, Modal, Progress, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import {
-  IconAlertCircle, IconCamera, IconChecks, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
-  IconCircleMinus, IconFileTypePdf, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
+  IconAlertCircle, IconCamera, IconChevronRight, IconCircleCheck, IconEye, IconGauge, IconInfoCircle, IconPaperclip,
+  IconCircleMinus, IconFileTypePdf, IconListCheck, IconListSearch, IconPlayerPlay, IconQuestionMark, IconRefresh, IconRotate, IconSearch, IconThumbUp, IconX,
   IconUsers,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
@@ -25,8 +25,8 @@ import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
 import { InspectionSwitch } from './Switcher';
 import { homeSteps } from './trail';
-import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
-import { notifyError, notifyOk, notifyUndo } from './util';
+import { ActionMenu, BarButton, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb, UndoBar } from './ui';
+import { notifyError, notifyOk } from './util';
 import { measurementText } from './Measurement';
 import { isOutside, measurementPlan } from '../lib/measurements';
 
@@ -71,8 +71,9 @@ export function InspectionPage() {
   const [q, setQ] = useState('');
   const [day, setDay] = useState('');
   const [searching, setSearching] = useState(false);
-  // «Sett ubesvarte»: hele sjekklisten (bare OK) eller én gruppe (OK eller Ikke aktuelt)
+  // Resten av sjekklisten, eller resten av én gruppe: OK eller Ikke aktuelt
   const [bulk, setBulk] = useState<{ list: Local<InspectionResult>[]; group: string | null } | null>(null);
+  const [undo, setUndo] = useState<{ ids: string[]; result: 'ok' | 'ia' } | null>(null);
   const [showKind, setShowKind] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
   const [summary, setSummary] = useState('');
@@ -136,9 +137,13 @@ export function InspectionPage() {
         {searching && <Box bg="white" p={8}><TextInput autoFocus placeholder="Søk i sjekkpunkter" leftSection={<IconSearch size={16} />} value={q} onChange={(e) => setQ(e.currentTarget.value)}
           rightSection={<ActionIcon variant="subtle" onClick={() => { setQ(''); setSearching(false); }}><IconX size={16} /></ActionIcon>} /></Box>}
       </>}
-      bottom={<BottomBar onMenu={() => setMenu(true)}
-        left={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} onClick={() => setBulk({ list: results, group: null })} aria-label="Alle ubesvarte OK"><IconChecks /></ActionIcon>}
-        right={<ActionIcon variant="subtle" color="dark" size="xl" onClick={() => { setSearching((v) => !v); setTab('sjekkliste'); }} aria-label="Søk"><IconSearch /></ActionIcon>} />}
+      bottom={<>
+        {undo && <UndoBar key={undo.ids.join()} text={`${undo.ids.length} ${undo.ids.length === 1 ? 'punkt' : 'punkter'} satt til ${undo.result === 'ok' ? 'OK' : 'Ikke aktuelt'}`}
+          onUndo={() => { setUndo(null); run(() => undoUnanswered(undo.ids, undo.result)); }} onDone={() => setUndo(null)} />}
+        <BottomBar onMenu={() => setMenu(true)}
+          left={<BarButton icon={IconListCheck} label="Resten" name="Svar på resten av sjekklisten" disabled={locked || results.length === 0} onClick={() => setBulk({ list: results, group: null })} />}
+          right={<BarButton icon={IconSearch} label="Søk" name="Søk" onClick={() => { setSearching((v) => !v); setTab('sjekkliste'); }} />} />
+      </>}
     >
       {tab === 'sjekkliste' && <>
         {planned && (
@@ -267,7 +272,7 @@ export function InspectionPage() {
 
       <BulkAnswer bulk={bulk} onClose={() => setBulk(null)} onSet={(list, result) => run(async () => {
         const ids = await setUnanswered(list, result);
-        notifyUndo(`${ids.length} ${ids.length === 1 ? 'punkt' : 'punkter'} satt til ${result === 'ok' ? 'OK' : 'Ikke aktuelt'}`, () => undoUnanswered(ids, result));
+        setUndo({ ids, result });
       })} />
 
       <Modal opened={showKind != null} onClose={() => setShowKind(null)} title={kindTitle(showKind ?? '')} centered>
@@ -329,18 +334,21 @@ export function InspectionPage() {
   );
 }
 
-/** Sett ubesvarte punkter samlet. «Ikke aktuelt» gis bare på en gruppe, ikke på hele sjekklisten. */
+/** Svar på alle ubesvarte punkter samlet: i hele sjekklisten (knappen nederst) eller i én gruppe (ringen på gruppen). */
 function BulkAnswer({ bulk, onClose, onSet }: {
   bulk: { list: Local<InspectionResult>[]; group: string | null } | null; onClose: () => void; onSet: (l: Local<InspectionResult>[], result: 'ok' | 'ia') => void;
 }) {
-  const n = (bulk?.list ?? []).filter((r) => r.result == null).length;
+  const open = (bulk?.list ?? []).filter((r) => r.result == null);
+  const n = open.length;
+  const groups = new Set(open.map((r) => r.section?.trim() || NO_GROUP)).size;
   const set = (result: 'ok' | 'ia') => { const l = bulk!.list; onClose(); onSet(l, result); };
   return (
-    <Modal opened={bulk != null} onClose={onClose} title={bulk?.group ?? 'Hele sjekklisten'} centered styles={{ title: { fontWeight: 700 } }}>
-      <Text size="sm">{n === 0 ? 'Alle punktene er allerede besvart.' : `${n} ${n === 1 ? 'ubesvart punkt' : 'ubesvarte punkter'}. Punkter som er besvart, endres ikke.`}</Text>
+    <Modal opened={bulk != null} onClose={onClose} title={bulk?.group ?? 'Resten av sjekklisten'} centered styles={{ title: { fontWeight: 700 } }}>
+      <Text size="sm">{n === 0 ? 'Alle punktene er allerede besvart.'
+        : `${n} ${n === 1 ? 'ubesvart punkt' : 'ubesvarte punkter'}${groups > 1 ? ` i ${groups} grupper` : ''}. Punkter som er besvart, endres ikke.`}</Text>
       <Stack gap={8} mt="md">
-        {n > 0 && <Button size="md" variant="default" leftSection={<IconCircleCheck size={20} color={C.ok} />} onClick={() => set('ok')}>Sett ubesvarte til OK</Button>}
-        {n > 0 && bulk?.group != null && <Button size="md" variant="default" leftSection={<IconCircleMinus size={20} color={C.ia} />} onClick={() => set('ia')}>Sett ubesvarte til Ikke aktuelt</Button>}
+        {n > 0 && <Button size="md" variant="default" leftSection={<IconCircleCheck size={20} color={C.ok} />} onClick={() => set('ok')}>Resten er OK</Button>}
+        {n > 0 && <Button size="md" variant="default" leftSection={<IconCircleMinus size={20} color={C.ia} />} onClick={() => set('ia')}>Resten er ikke aktuelt</Button>}
         <Button size="md" variant="subtle" color="gray" onClick={onClose}>{n > 0 ? 'Avbryt' : 'Lukk'}</Button>
       </Stack>
     </Modal>
