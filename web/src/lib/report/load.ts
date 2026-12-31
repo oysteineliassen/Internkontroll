@@ -8,6 +8,7 @@ import type {
 import { reportCertificate } from '../certificates';
 import { reportParties } from '../moveCustomer';
 import { deviationTenantText } from '../tenants';
+import { belongsTo } from '../previousDeviations';
 import { buildCarryover, carriedFor, carryoverSummary, priorInspections } from '../carryover';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 
@@ -115,10 +116,7 @@ export async function loadReportData(inspectionId: string, src: ReportSource = o
 
   // Avvik fra denne kontrollen: knyttet til kontrollen, eller registrert på anlegget mens kontrollen pågikk
   // (frittstående avvik uten kontroll-id), så de ikke feilaktig vises som «overført fra tidligere».
-  const begin = k.started_at ?? k.created_at ?? '';
-  const end = k.completed_at ?? new Date().toISOString();
-  const duringThis = (x: Deviation) => x.inspection_id === inspectionId
-    || (x.inspection_id == null && begin !== '' && (x.created_at ?? '') >= begin && (x.created_at ?? '') <= end);
+  const duringThis = (x: Deviation) => belongsTo(x, k);
   const thisDevs = devs.filter(duringThis);
   const previous = devs.filter((x) => !duringThis(x) && x.status === 'apen'
     && (x.created_at ?? '') <= (k.completed_at ?? new Date().toISOString()));

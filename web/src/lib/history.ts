@@ -1,3 +1,4 @@
+import { isStillOpen } from './previousDeviations';
 import { itemKey } from './carryover';
 import { readMulti, toNum } from './multiValue';
 import { categoryOf, devNumber, orderNumber } from './labels';
@@ -44,7 +45,7 @@ export function buildHistory({ inspections, deviations, actions, orders }: {
     const d = devById.get(a.deviation_id);
     if (!d) continue;
     if (a.new_status === 'lukket' || a.new_status === 'utbedret') closedByAction.add(d.id);
-    const what = a.new_status === 'lukket' || a.new_status === 'utbedret' ? 'lukket' : a.new_status === 'apen' ? 'gjenåpnet' : 'utbedring registrert';
+    const what = a.new_status === 'lukket' || a.new_status === 'utbedret' ? 'lukket' : isStillOpen(a) ? 'fortsatt åpent' : a.new_status === 'apen' ? 'gjenåpnet' : 'utbedring registrert';
     ev.push({
       at: a.performed_at, tone: a.new_status === 'lukket' || a.new_status === 'utbedret' ? 'lukket' : 'merknad',
       title: `Avvik ${devNumber(d)} ${what}`, sub: a.comment || d.title, link: { kind: 'deviation', id: d.id },

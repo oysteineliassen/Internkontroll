@@ -161,6 +161,14 @@ describe('kontrollrapport (PDF)', () => {
     }
   }, 60_000);
 
+  it('«Fortsatt åpent» ved en ny kontroll står på egen linje, ikke som en utbedring', async () => {
+    const seen = { performedAt: '2026-11-20T10:00:00Z', by: 'Kari', comment: 'Fortsatt åpent ved kontroll 2026-11-7', newStatus: 'apen', photos: [] };
+    const text = (await pagesOf({ ...fixture, results: [], measurements: [], forms: [], documents: [], recentlyClosed: [], deviations: [], cover: null, previousOpen: [dev({ id: 's', status: 'apen', actions: [seen] })] })).flat().join('').replace(/\s+/g, '');
+    expect(text).toContain('Kontrollertigjen');
+    expect(text).toContain('(Kari):fortsattåpent');
+    expect(text).not.toContain('Sisteutbedring');
+  }, 60_000);
+
   it('avvikskort: hver opplysning én gang, ingen «Ikke satt», og svært lang tekst kommer med i sin helhet', async () => {
     const long = Array.from({ length: 160 }, (_, i) => `Linje ${i + 1} beskriver funnet nærmere.`).join('\n');
     const text = (await pagesOf({ ...fixture, results: [], measurements: [], forms: [], documents: [], recentlyClosed: [], previousOpen: [], cover: null, deviations: [

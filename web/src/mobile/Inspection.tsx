@@ -15,17 +15,18 @@ import { CompletionDate, validDay } from '../components/CompletionDate';
 import { categoryOf, CATEGORIES, controlNumber, disciplineLabel, fmtDate, fmtDateTime, plannedLabel } from '../lib/labels';
 import type { Attachment, Deviation, FormTemplate, InspectionForm, InspectionMeasurement, InspectionResult } from '../lib/types';
 import {
-  addDocument, addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnansweredOk, startPlanned,
+  addDocument, addForm, completeInspection, copyPreviousForms, createStandaloneDeviation, type Local, reopenInspection, saveResult, setUnanswered, startPlanned, undoUnanswered,
 } from '../offline/repo';
 import { useSyncAction } from './useSync';
-import { useCard, useCarryover, usePlace, useRows, useTable, useQuickDrafts } from './data';
+import { useCard, useCarryover, usePlace, usePreviousDeviations, useRows, useTable, useQuickDrafts } from './data';
+import { PreviousBanner } from './PreviousDeviations';
 import { useBuildingTenants, useTenantsEnabled } from './Tenants';
 import { tenantsFor } from '../lib/tenants';
 import { QuickDeviationSheet } from './QuickAnswer';
 import { InspectionSwitch } from './Switcher';
 import { homeSteps } from './trail';
 import { ActionMenu, BottomBar, C, CarryTag, Chip, CounterTile, DarkHeader, Empty, GroupHeader, ResultCircle, Row, Screen, Thumb } from './ui';
-import { notifyError, notifyOk } from './util';
+import { notifyError, notifyOk, notifyUndo } from './util';
 import { measurementText } from './Measurement';
 import { isOutside, measurementPlan } from '../lib/measurements';
 
@@ -70,7 +71,8 @@ export function InspectionPage() {
   const [q, setQ] = useState('');
   const [day, setDay] = useState('');
   const [searching, setSearching] = useState(false);
-  const [allOk, setAllOk] = useState<Local<InspectionResult>[] | null>(null);
+  // «Sett ubesvarte»: hele sjekklisten (bare OK) eller én gruppe (OK eller Ikke aktuelt)
+  const [bulk, setBulk] = useState<{ list: Local<InspectionResult>[]; group: string | null } | null>(null);
   const [showKind, setShowKind] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
   const [summary, setSummary] = useState('');
@@ -81,6 +83,7 @@ export function InspectionPage() {
   const sync = useSyncAction();
   const draftIds = useQuickDrafts(id);
   const carry = useCarryover(id);
+  const previous = usePreviousDeviations(id) ?? [];
   const tplace = usePlace(card?.inspection?.installation_id);
   const tenants = tenantsFor(useBuildingTenants(tplace?.building?.id), tplace?.building?.id);
   const tenantsOn = useTenantsEnabled();
@@ -134,7 +137,7 @@ export function InspectionPage() {
           rightSection={<ActionIcon variant="subtle" onClick={() => { setQ(''); setSearching(false); }}><IconX size={16} /></ActionIcon>} /></Box>}
       </>}
       bottom={<BottomBar onMenu={() => setMenu(true)}
-        left={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} onClick={() => setAllOk(results)} aria-label="Alle ubesvarte OK"><IconChecks /></ActionIcon>}
+        left={<ActionIcon variant="subtle" color="dark" size="xl" disabled={locked} onClick={() => setBulk({ list: results, group: null })} aria-label="Alle ubesvarte OK"><IconChecks /></ActionIcon>}
         right={<ActionIcon variant="subtle" color="dark" size="xl" onClick={() => { setSearching((v) => !v); setTab('sjekkliste'); }} aria-label="Søk"><IconSearch /></ActionIcon>} />}
     >
       {tab === 'sjekkliste' && <>
@@ -173,6 +176,7 @@ export function InspectionPage() {
             <Button size="xs" color="dark" style={{ flex: 'none' }} onClick={() => setQuickDev(r)}>Fortsett</Button>
           </Group>
         ))}
+        {!completed && <PreviousBanner list={previous} onOpen={() => nav(`/m/fra-for/${id}`)} />}
         {fromLast.length > 0 && !completed && (
           <Box m={12} mb={0} p={12} style={{ borderRadius: 10, background: '#FFF6E5', border: '1px solid #F0C36D' }}>
             <Text size="sm" fw={700} c="#5a3d00">{fromLast.length} {fromLast.length === 1 ? 'punkt' : 'punkter'} ble ikke kontrollert sist ({fmtDate(carry?.previous?.completedAt)})</Text>
@@ -190,7 +194,7 @@ export function InspectionPage() {
         {results.length > 0 && shown.length === 0 && <Empty>{filter === 'ubesvart' && answered === results.length ? 'Alle punktene er besvart. Trykk «Alle» for å se dem.' : 'Ingen punkter i dette utvalget.'}</Empty>}
         <Checklist groups={groups} locked={locked} devByResult={devByResult} measByResult={measByResult} carry={carry}
           onToggle={(r) => (r.result == null ? run(() => saveResult({ ...r, result: 'ok' })) : setAnswering(r))}
-          onGroupOk={setAllOk} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
+          onGroup={(group, list) => setBulk({ list, group })} onOpen={(r) => nav(`/m/punkt/${r.id}`)} />
         {!noAdd && results.length > 0 && (
           <Box p="md"><Button fullWidth variant="default" leftSection={<IconListSearch size={16} />} onClick={() => nav(`/m/legg-til/${id}`)}>Legg til sjekkpunkt</Button></Box>
         )}
@@ -261,13 +265,10 @@ export function InspectionPage() {
         { label: 'Synkroniser', icon: IconRefresh, onClick: () => void sync() },
       ]} />
 
-      <Modal opened={allOk != null} onClose={() => setAllOk(null)} title="Sette ubesvarte til OK?" centered>
-        {(() => { const n = (allOk ?? []).filter((r) => r.result == null).length; return <Text size="sm">{n === 0 ? 'Alle punktene er allerede besvart.' : `${n} ubesvarte punkt(er) settes til OK. Punkter som er besvart endres ikke.`}</Text>; })()}
-        <Group justify="flex-end" mt="md">
-          <Button variant="default" onClick={() => setAllOk(null)}>Avbryt</Button>
-          <Button color="dark" onClick={() => { const l = allOk ?? []; setAllOk(null); run(async () => { const n = await setUnansweredOk(l); notifyOk(n ? `${n} punkt(er) satt til OK` : 'Ingen ubesvarte punkter'); }); }}>Sett OK</Button>
-        </Group>
-      </Modal>
+      <BulkAnswer bulk={bulk} onClose={() => setBulk(null)} onSet={(list, result) => run(async () => {
+        const ids = await setUnanswered(list, result);
+        notifyUndo(`${ids.length} ${ids.length === 1 ? 'punkt' : 'punkter'} satt til ${result === 'ok' ? 'OK' : 'Ikke aktuelt'}`, () => undoUnanswered(ids, result));
+      })} />
 
       <Modal opened={showKind != null} onClose={() => setShowKind(null)} title={kindTitle(showKind ?? '')} centered>
         <Stack gap={0}>
@@ -288,6 +289,10 @@ export function InspectionPage() {
           // Påminnelse (kan fullføre likevel): bygget har leietakere, men noen avvik mangler leietaker/fellesareal
           const n = tenants.length ? deviations.filter((d) => !d.tenant_id && !d.common_area).length : 0;
           return n > 0 ? <Text c="orange.8" size="sm" mb="xs">{n === 1 ? '1 avvik mangler' : `${n} avvik mangler`} leietaker eller fellesareal.</Text> : null;
+        })()}
+        {(() => {
+          const n = previous.filter((x) => !x.answer).length;
+          return n > 0 ? <Text c="orange.8" size="sm" mb="xs">{n === 1 ? '1 avvik fra før er ikke gått gjennom.' : `${n} avvik fra før er ikke gått gjennom.`}</Text> : null;
         })()}
         {draftIds.length > 0 && <Text c="red" size="sm" mb="xs">{draftIds.length === 1 ? '1 påbegynt avvik er' : `${draftIds.length} påbegynte avvik er`} ikke lagret og kommer ikke med.</Text>}
         <Box mb="sm"><CompletionDate native k={i} day={day} onChange={setDay} /></Box>
@@ -324,6 +329,24 @@ export function InspectionPage() {
   );
 }
 
+/** Sett ubesvarte punkter samlet. «Ikke aktuelt» gis bare på en gruppe, ikke på hele sjekklisten. */
+function BulkAnswer({ bulk, onClose, onSet }: {
+  bulk: { list: Local<InspectionResult>[]; group: string | null } | null; onClose: () => void; onSet: (l: Local<InspectionResult>[], result: 'ok' | 'ia') => void;
+}) {
+  const n = (bulk?.list ?? []).filter((r) => r.result == null).length;
+  const set = (result: 'ok' | 'ia') => { const l = bulk!.list; onClose(); onSet(l, result); };
+  return (
+    <Modal opened={bulk != null} onClose={onClose} title={bulk?.group ?? 'Hele sjekklisten'} centered styles={{ title: { fontWeight: 700 } }}>
+      <Text size="sm">{n === 0 ? 'Alle punktene er allerede besvart.' : `${n} ${n === 1 ? 'ubesvart punkt' : 'ubesvarte punkter'}. Punkter som er besvart, endres ikke.`}</Text>
+      <Stack gap={8} mt="md">
+        {n > 0 && <Button size="md" variant="default" leftSection={<IconCircleCheck size={20} color={C.ok} />} onClick={() => set('ok')}>Sett ubesvarte til OK</Button>}
+        {n > 0 && bulk?.group != null && <Button size="md" variant="default" leftSection={<IconCircleMinus size={20} color={C.ia} />} onClick={() => set('ia')}>Sett ubesvarte til Ikke aktuelt</Button>}
+        <Button size="md" variant="subtle" color="gray" onClick={onClose}>{n > 0 ? 'Avbryt' : 'Lukk'}</Button>
+      </Stack>
+    </Modal>
+  );
+}
+
 /** Mørk stripe: forsidebilde, «Kunde / Bygg» og «Fag / Anlegg». */
 export function PlaceStrip({ card, onClick }: { card: NonNullable<ReturnType<typeof useCard>>; onClick: () => void }) {
   return (
@@ -338,9 +361,9 @@ export function PlaceStrip({ card, onClick }: { card: NonNullable<ReturnType<typ
   );
 }
 
-function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle, onGroupOk, onOpen }: {
+function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle, onGroup, onOpen }: {
   groups: Map<string, Local<InspectionResult>[]>; locked: boolean; devByResult: Map<string, number>; measByResult: Map<string, number>; carry: Carryover | null | undefined;
-  onToggle: (r: Local<InspectionResult>) => void; onGroupOk: (l: Local<InspectionResult>[]) => void; onOpen: (r: Local<InspectionResult>) => void;
+  onToggle: (r: Local<InspectionResult>) => void; onGroup: (group: string, l: Local<InspectionResult>[]) => void; onOpen: (r: Local<InspectionResult>) => void;
 }) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   return <>{[...groups].map(([section, list]) => {
@@ -353,7 +376,7 @@ function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle,
           onToggle={() => setCollapsed((c) => (c.includes(section) ? c.filter((x) => x !== section) : [...c, section]))}
           sub={<Group gap={8}><Text size="xs" c="dimmed">{groupAnswered} / {list.length} besvart</Text>
             {groupDevs > 0 && <Group gap={2}><IconAlertCircle size={12} color={C.avvik} /><Text size="xs" c={C.avvik}>{groupDevs}</Text></Group>}</Group>}
-          right={<ResultCircle result={groupResult} onClick={locked ? undefined : () => onGroupOk(list)} />} />
+          right={<ResultCircle result={groupResult} onClick={locked ? undefined : () => onGroup(section, list)} />} />
         {!collapsed.includes(section) && list.map((r) => {
           const d = devByResult.get(r.id) ?? 0;
           const m = measByResult.get(r.id) ?? 0;

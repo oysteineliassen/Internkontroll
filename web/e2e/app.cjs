@@ -62,6 +62,20 @@ const T = {
 T.inspection_forms.push(c({ id: 'f8', inspection_id: 'k8', template_id: null, title: 'Nødlysliste', kind: 'table', sort_order: 1, include_in_report: true,
   definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }, { key: 'plassering', label: 'Plassering', type: 'text' }, { key: 'armatur', label: 'Armatur', type: 'text' }, { key: 'batteri', label: 'Batteri', type: 'text' }, { key: 'kommentar', label: 'Kommentar', type: 'text' }] },
   data: { rows: [{ id: 'm1', values: { nr: '1', plassering: 'Bod' }, status: null }] } }));
+// Bygg med avvik fra forrige kontroll
+T.buildings.push(c({ id: 'b3', customer_id: 'c2', name: 'Testskolen' }));
+T.installations.push(c({ id: 'i4', building_id: 'b3', discipline: 'brannalarm', name: 'Brannalarmanlegg' }));
+T.inspections.push(c({ id: 'k19', installation_id: 'i4', title: 'Årskontroll', performed_by: ME, status: 'fullfort', started_at: '2025-11-12T08:00:00Z', completed_at: '2025-11-12T12:00:00Z', number: 30 }),
+  c({ id: 'k20', installation_id: 'i4', title: 'Årskontroll brannalarm', performed_by: ME, status: 'utkast', started_at: '2026-11-11T08:00:00Z', number: 31, planned_year: 2026, planned_month: 11 }));
+T.deviations.push(...[
+  ['d20', 101, 'Detektor er dekket til med plast', 'Lager 1. etasje', 'Fjern tildekkingen og funksjonstest detektoren.', 2],
+  ['d21', 102, 'Batteriene i brannsentralen er for gamle', 'Teknisk rom', 'Bytt batteriene og merk dem med dato.', 3],
+  ['d22', 103, 'Orienteringsplanen mangler ved sentralen', 'Hovedinngang', 'Heng opp oppdatert orienteringsplan.', 1],
+].map(([id, number, title, location, action_text, severity]) => c({ id, installation_id: 'i4', inspection_id: 'k19', number, title, location, action_text, severity, kind: 'avvik', status: 'apen', closed_at: null, created_at: '2025-11-12T09:00:00Z' })));
+T.attachments.push(c({ id: 'a20', deviation_id: 'd21', kind: 'foto', storage_path: `${ORG}/deviations/d21/a20.jpg`, mime_type: 'image/jpeg' }));
+T.inspection_results.push(...[['Brannsentral', 'Er sentralen fri for feil?', 'ok'], ['Brannsentral', 'Er batteriene merket med dato?', null],
+  ['Talevarsling', 'Er talemeldingen tydelig i alle soner?', null], ['Talevarsling', 'Virker overvåkingen av høyttalerkursene?', null], ['Talevarsling', 'Er reservestrømmen til talevarslingen i orden?', 'ok'], ['Talevarsling', 'Er mikrofonen merket med bruksanvisning?', null],
+].map(([section, item_text, result], n) => c({ id: 'g' + n, inspection_id: 'k20', sort_order: n, section, item_text, measurement_type: 'none', result })));
 for (const [id, k] of [['fb', 'k4'], ['fl', 'k2']]) T.inspection_forms.push(c({ id, inspection_id: k, template_id: null, title: 'Liste ' + k, kind: 'table', sort_order: 1, include_in_report: true,
   definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }] }, data: { rows: [] } }));
 T.inspection_results.push(
@@ -93,7 +107,7 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 1, serviceWorkers: 'allow' });
+  const context = await browser.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: Number(process.env.E2E_SCALE || 1), serviceWorkers: 'allow' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -630,6 +644,46 @@ const server = http.createServer((req, res) => {
     if (T.inspection_results.find((r) => r.id === other.id).result !== null) throw new Error('det gamle sjekkpunktet ble ikke ubesvart'); if (x.inspection_id !== 'kfb' || x.installation_id !== 'i3' || x.inspection_result_id !== null || x.tenant_id !== null || x.work_order_id !== null || x.location !== 'Kjeller' || x.grade_code !== 'AG2') throw new Error('feil flytting: ' + JSON.stringify(x));
   });
 
+  // Åpne avvik fra før, inne i kontrollen: «Fortsatt åpent» eller «Utbedret»
+  await check('avvik_fra_for', async () => {
+    const gjennom = (t) => page.getByText(t).waitFor({ timeout: 5000 });
+    const kort = (t) => page.getByRole('button', { name: 'Åpne avvik ' + t }).locator('xpath=..');
+    await go('/m'); await go('/m/kontroll/k20'); await gjennom('Er de fortsatt åpne, eller utbedret?'); await shot('fra_for_1_kontroll');
+    await click(page.getByText('3 avvik fra før'), 'linjen med avvik fra før'); await gjennom('0 av 3 er gått gjennom.'); await wait(600); await shot('fra_for_2_liste');
+    const titler = await page.getByRole('button', { name: /^Åpne avvik / }).evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')));
+    if (!/Batteriene/.test(titler[0]) || !/Orienteringsplanen/.test(titler[2])) throw new Error('høyeste grad skal stå først: ' + titler);
+    const apent = kort('Detektor er dekket').getByRole('button', { name: 'Fortsatt åpent' });
+    await click(apent, 'Fortsatt åpent'); await gjennom('1 av 3 er gått gjennom.');
+    await click(apent, 'angre'); await gjennom('0 av 3 er gått gjennom.');
+    await click(apent, 'Fortsatt åpent'); await gjennom('1 av 3 er gått gjennom.');
+    await click(kort('Batteriene').getByRole('button', { name: 'Utbedret' }), 'Utbedret');
+    await dlg().getByLabel(/Kommentar ved lukking/).fill('Nye batterier montert.'); await shot('fra_for_3_utbedret');
+    await click(dlg().getByRole('button', { name: 'Lagre' }), 'Lagre'); await gjennom('2 av 3 er gått gjennom.'); await wait(3000); await shot('fra_for_4_besvart');
+    // Åpne avviket og tilbake: samme liste
+    await click(page.getByRole('button', { name: /^Åpne avvik Orienteringsplanen/ }), 'avviket'); await gjennom('Foreslått tiltak'); await page.goBack(); await gjennom('2 av 3 er gått gjennom.');
+    await page.goBack(); await gjennom('2 av 3 er gått gjennom'); await shot('fra_for_5_kontroll');
+    await menu('Fullfør kontrollen'); await dlg().getByText('1 avvik fra før er ikke gått gjennom.').waitFor({ timeout: 4000 }); await click(dlg().getByRole('button', { name: 'Avbryt' }), 'Avbryt');
+    for (let n = 0; n < 20 && T.deviations.find((d) => d.id === 'd21').status === 'apen'; n++) await wait(500);
+    const a = T.deviation_actions.filter((x) => x.deviation_id === 'd20' && x.deleted_at == null);
+    if (a.length !== 1 || a[0].new_status !== 'apen' || !/^Fortsatt åpent ved kontroll/.test(a[0].comment)) throw new Error('svaret kom ikke til serveren: ' + JSON.stringify(a));
+    if (T.deviations.find((d) => d.id === 'd21').status !== 'utbedret' || T.deviations.find((d) => d.id === 'd20').status !== 'apen') throw new Error('feil status på serveren');
+    if (T.deviations.some((d) => ['d20', 'd21', 'd22'].includes(d.id) && d.inspection_id !== 'k19')) throw new Error('avviket ble flyttet til ny kontroll');
+  });
+  // Ubesvarte i en gruppe settes til Ikke aktuelt samlet, med angre
+  await check('gruppe_ikke_aktuelt', async () => {
+    const svar = async () => (await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('internkontroll'); r.onsuccess = () => { const q = r.result.transaction('inspection_results').objectStore('inspection_results').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })))
+      .filter((r) => r.inspection_id === 'k20').sort((a, b) => a.sort_order - b.sort_order).map((r) => r.result ?? '-').join(' ');
+    const ring = (g) => page.getByText(g, { exact: true }).locator('xpath=../..').getByRole('button').first();
+    await go('/m'); await go('/m/kontroll/k20'); await page.getByText('Talevarsling', { exact: true }).scrollIntoViewIfNeeded(); await wait(400);
+    await click(ring('Talevarsling'), 'ringen på gruppen'); await dlg().getByText('3 ubesvarte punkter. Punkter som er besvart, endres ikke.').waitFor({ timeout: 4000 }); await shot('gruppe_1_valg');
+    await click(dlg().getByRole('button', { name: 'Sett ubesvarte til Ikke aktuelt' }), 'Ikke aktuelt'); await page.getByText('3 punkter satt til Ikke aktuelt').waitFor({ timeout: 4000 }); await shot('gruppe_2_satt');
+    if (await svar() !== 'ok - ia ia ok ia') throw new Error('feil svar: ' + await svar());
+    await click(btn('Angre'), 'Angre'); if (await svar() !== 'ok - - - ok -') throw new Error('angre virket ikke: ' + await svar());
+    // Hele sjekklisten kan ikke settes til Ikke aktuelt på en gang
+    await click(btn('Alle ubesvarte OK'), 'Alle ubesvarte OK'); await dlg().getByText('4 ubesvarte punkter').waitFor({ timeout: 4000 });
+    if (await dlg().getByRole('button', { name: /Ikke aktuelt/ }).count()) throw new Error('«Ikke aktuelt» skal ikke gis på hele sjekklisten');
+    await click(dlg().getByRole('button', { name: 'Avbryt' }), 'Avbryt');
+  });
   await check('gjenapne_beholder_dato', async () => {
     const k = () => T.inspections.find((x) => x.id === 'k0');
     const before = k().completed_at;

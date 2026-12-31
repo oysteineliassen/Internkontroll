@@ -11,6 +11,7 @@ import { onAutoStart, setCurrentUser } from '../offline/repo';
 import { claimDevice, clearDevice, type Leftover } from '../offline/sync';
 import { C } from './ui';
 import { HomePage } from './Home';
+import { PreviousDeviationsPage } from './PreviousDeviations';
 import { InspectionPage } from './Inspection';
 import { CheckpointPage } from './Checkpoint';
 import { MeasurementPage } from './Measurement';
@@ -79,6 +80,7 @@ export function MobileApp() {
       <Routes>
         <Route path="/m" element={<HomePage userId={userId} />} />
         <Route path="/m/kontroll/:id" element={<InspectionPage />} />
+        <Route path="/m/fra-for/:id" element={<PreviousDeviationsPage />} />
         <Route path="/m/punkt/:id" element={<CheckpointPage />} />
         <Route path="/m/legg-til/:id" element={<AddCheckpointPage />} />
         <Route path="/m/maling" element={<MeasurementPage />} />

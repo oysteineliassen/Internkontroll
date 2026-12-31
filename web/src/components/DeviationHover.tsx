@@ -1,6 +1,7 @@
 import { Box, Divider, Group, Paper, Portal, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent } from 'react';
+import { isStillOpen } from '../lib/previousDeviations';
 import { deviationDetails } from '../lib/deviationDetails';
 import { categoryInfo, controlNumber, devNumber, fmtDate, fmtMoney, isOverdue, orderNumber, statusLabel } from '../lib/labels';
 import { placeLabel, profileName, q, useProfiles } from '../lib/queries';
@@ -103,7 +104,7 @@ function Popup({ d, x, y, hint }: { d: Dev; x: number; y: number; hint?: string 
     ['Ansvarlig', who],
     ['Ordre', info?.order ? `${orderNumber(info.order)} ${info.order.title ?? ''}`.trim() : null],
     ['Prisoverslag', d.cost_estimate != null ? fmtMoney(d.cost_estimate) : null],
-    ['Siste utbedring', a ? `${fmtDate(a.performed_at)} (${profileName(profiles.data, a.performed_by)})${a.comment ? `: ${a.comment}` : ''}` : null],
+    [a && isStillOpen(a) ? 'Kontrollert igjen' : 'Siste utbedring', a ? `${fmtDate(a.performed_at)} (${profileName(profiles.data, a.performed_by)})${a.comment ? `: ${a.comment}` : ''}` : null],
   ];
   const k = info?.inspection;
   return (

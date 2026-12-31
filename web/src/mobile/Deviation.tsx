@@ -8,6 +8,7 @@ import { addPhoto, deleteDeviation, deletePhoto, type DraftPhoto, isLocked, type
 import { changedFields, deleteActionDraft, loadActionDraft, loadFieldDraft, saveActionPhotos, saveActionText, saveFieldDraft } from '../offline/drafts';
 import { useActionDraft, usePhotos, usePlace, useRow, useRows, useTable } from './data';
 import { C, DarkHeader, DraftNotice, Empty, PhotoStrip, Screen, useDraftPhotos, useFilePicker } from './ui';
+import { isStillOpen } from '../lib/previousDeviations';
 import { MoveDeviation } from './MoveDeviation';
 import { PlanMarkFlow } from './PlanPicker';
 import { DeviationTextField } from '../components/DeviationTextField';
@@ -186,7 +187,7 @@ function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
   return (
     <Box p={12} bg="white" style={{ borderRadius: 12 }}>
       <Text size="xs" c="dimmed">{fmtDateTime(a.performed_at)} · {who?.full_name || who?.email || 'Ukjent'}</Text>
-      {a.new_status && <Text size="sm" fw={600}>Status → {statusLabel(a.new_status)}</Text>}
+      {a.new_status && !isStillOpen(a) && <Text size="sm" fw={600}>Status → {statusLabel(a.new_status)}</Text>}
       {a.comment && <Text size="sm">{a.comment}</Text>}
       {photos.length > 0 && <PhotoStrip photos={photos} />}
     </Box>
@@ -194,7 +195,7 @@ function ActionCard({ a, who }: { a: Local<DeviationAction>; who?: Profile }) {
 }
 
 /** Utbedring og statusendring. Kommentarfeltet vises alltid, også når avviket lukkes (det kan stå tomt). */
-function ActionModal({ deviationId, resume, opened, onClose, status, initial, onSave }: {
+export function ActionModal({ deviationId, resume, opened, onClose, status, initial, onSave }: {
   deviationId: string; resume: boolean; opened: boolean; onClose: () => void; status: DeviationStatus; initial: DeviationStatus;
   onSave: (comment: string, status: DeviationStatus | null, photos: DraftPhoto[]) => Promise<void>;
 }) {

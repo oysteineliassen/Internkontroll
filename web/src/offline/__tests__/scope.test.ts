@@ -122,6 +122,19 @@ describe('Arbeidsmengde (appen)', () => {
     expect(await ids('customers')).toEqual(['c1']);
   });
 
+  it('avvik fra før som utbedres under min kontroll, blir liggende etter synk', async () => {
+    server.put('inspections', { id: 'pågår', status: 'utkast', installation_id: 'i', started_at: '2026-01-10T08:00:00Z', completed_at: null });
+    for (const d of ['nå', 'tidligere', 'annet anlegg']) server.put('deviations', { id: d, inspection_id: 'gammel', installation_id: d === 'annet anlegg' ? 'j' : 'i', status: 'apen', closed_at: null });
+    server.scopeValue = { inspections: ['pågår'], reference: [], deviations: ['nå', 'tidligere', 'annet anlegg'], orders: [], buildings: [] };
+    await engine.sync();
+    for (const [d, t] of [['nå', '2026-01-10T09:00:00Z'], ['tidligere', '2026-01-05T09:00:00Z'], ['annet anlegg', '2026-01-10T09:00:00Z']]) {
+      await db.t('deviations').update(d, { status: 'utbedret', closed_at: t });
+    }
+    server.scopeValue = { ...server.scopeValue, deviations: [] };
+    await engine.sync();
+    expect(await ids('deviations')).toEqual(['nå']);
+  });
+
   it('server uten arbeidsmengde (før migrasjon 21): henter alt som før', async () => {
     server.noScope = true;
     const r = await engine.sync();

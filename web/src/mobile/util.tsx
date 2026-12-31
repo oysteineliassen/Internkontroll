@@ -1,4 +1,4 @@
-import { Text } from '@mantine/core';
+import { Button, Group, Text } from '@mantine/core';
 import { describeCounts } from '../offline/syncLabels';
 import { notifications } from '@mantine/notifications';
 import type { SyncReport } from '../offline/engine';
@@ -8,6 +8,14 @@ export function notifyError(e: unknown) {
 }
 export function notifyOk(message: string) {
   notifications.show({ color: 'green', message, position: 'top-center', autoClose: 2500 });
+}
+/** Melding med «Angre», for noe som endrer mye på en gang. */
+export function notifyUndo(message: string, undo: () => Promise<unknown>) {
+  const id = notifications.show({
+    color: 'green', position: 'top-center', autoClose: 8000,
+    message: <Group justify="space-between" wrap="nowrap" gap={8}><Text size="sm">{message}</Text>
+      <Button size="compact-sm" variant="light" style={{ flex: 'none' }} onClick={() => { notifications.hide(id); undo().then(() => notifyOk('Angret')).catch(notifyError); }}>Angre</Button></Group>,
+  });
 }
 
 /** Kort melding etter synk. */

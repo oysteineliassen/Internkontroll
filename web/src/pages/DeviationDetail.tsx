@@ -24,6 +24,7 @@ import { useOrders } from './Orders';
 import { orderNumber } from '../lib/labels';
 import { TenantSelect } from '../components/TenantSelect';
 import { useTenants } from '../components/BuildingTenants';
+import { isStillOpen } from '../lib/previousDeviations';
 import { deviationTenantText, tenantFields, tenantValue } from '../lib/tenants';
 
 /** «Registrert hos Gammel AS» når leietakeren har byttet navn siden avviket ble registrert. */
@@ -229,7 +230,7 @@ export function DeviationDetail({ id, onClose }: { id: string; onClose?: () => v
             {(actions.data ?? []).length === 0 ? <Text c="dimmed" size="sm">Ingen registrerte utbedringer</Text> : (
               <Timeline bulletSize={14} lineWidth={2}>
                 {actions.data!.map((a) => (
-                  <Timeline.Item key={a.id} title={a.new_status ? `Status → ${statusLabel(a.new_status)}` : 'Utbedring/merknad'}>
+                  <Timeline.Item key={a.id} title={isStillOpen(a) ? 'Fortsatt åpent' : a.new_status ? `Status → ${statusLabel(a.new_status)}` : 'Utbedring/merknad'}>
                     <Text size="xs" c="dimmed">{fmtDateTime(a.performed_at)} · {profileName(profiles.data, a.performed_by)}</Text>
                     {a.comment && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{a.comment}</Text>}
                     {(photos.data?.after ?? []).some((p) => p.deviation_action_id === a.id) && (

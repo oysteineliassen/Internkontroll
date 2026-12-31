@@ -6,6 +6,7 @@ import { buildHistory, buildTrends } from '../lib/history';
 import { type AttachmentRow, localDb, SYNC_TABLES } from '../offline/localdb';
 import type { Local, LocalAttachment } from '../offline/repo';
 import { buildCarryover, priorInspections } from '../lib/carryover';
+import { previousDeviations } from '../lib/previousDeviations';
 
 const db = () => localDb();
 const alive = <T extends { deleted_at?: string | null }>(l: T[]) => l.filter((x) => x.deleted_at == null);
@@ -176,7 +177,17 @@ export const useCarryover = (inspectionId: string | null | undefined) =>
     return { ...c, performedByName: by ? by.full_name || by.email || null : null };
   }, [inspectionId]);
 
-export const usePlace =(installationId: string | null | undefined) => useLiveQuery(() => placeOf(installationId), [installationId]);
+/** Avvik fra før på anlegget, med svaret som er gitt i denne kontrollen (se lib/previousDeviations). */
+export const usePreviousDeviations = (inspectionId: string | null | undefined) =>
+  useLiveQuery(async () => {
+    const i = inspectionId ? ((await db().t('inspections').get(inspectionId)) as unknown as Local<Inspection> | undefined) : undefined;
+    if (!i) return [];
+    const devs = (await db().t('deviations').where('installation_id').equals(i.installation_id).toArray()) as unknown as Local<Deviation>[];
+    const actions = devs.length ? (await db().t('deviation_actions').where('deviation_id').anyOf(devs.map((d) => d.id)).toArray()) as unknown as DeviationAction[] : [];
+    return previousDeviations(i, devs, actions);
+  }, [inspectionId]);
+
+export const usePlace = (installationId: string | null | undefined) => useLiveQuery(() => placeOf(installationId), [installationId]);
 
 /** Ventende endringer og bilder (synk-merket). */
 export const usePending = () =>

@@ -9,6 +9,7 @@ import { coverage, detectorIdentity, sortDetectors } from '../detectors';
 import { Q_MARK_PATH } from './qmark';
 import { batteryCalc, fmtAh, lineKindFor, linesText, type MultiValue, parseCapacityAh, readMulti, withUnit } from '../multiValue';
 import { deviationDetails } from '../deviationDetails';
+import { isStillOpen } from '../previousDeviations';
 import type { ReportData, ReportDeviation, ReportForm, ReportPerson, ReportPhoto } from './types';
 import type { InspectionMeasurement } from '../types';
 
@@ -642,13 +643,18 @@ const PHOTO_W = 196;
  * Avvik: grad og nummer → tittel → plassering og opplysninger → tiltak → frist og ansvarlig, med bildet til høyre.
  * Hver opplysning står én gang, og felt som ikke er fylt ut, utelates. Status vises bare når avviket ikke lenger er åpent.
  */
+const stillOpen = (a: ReportDeviation['actions'][number]) => isStillOpen({ new_status: a.newStatus, comment: a.comment });
+const fixes = (dev: ReportDeviation) => dev.actions.filter((a) => !stillOpen(a));
+
 function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultId: string | null) => string | null }) {
   const cat = categoryInfo(dev);
   const color = CAT_COLOR[cat.value] ?? C.dim;
   const kind = dev.kind === 'observasjon' ? 'Observasjon' : dev.kind === 'anbefaling' ? 'Anbefaling' : 'Avvik';
   const code = codeOf(dev.inspection_result_id);
   const { rows, text } = deviationDetails(dev);
-  const lastAction = dev.actions[dev.actions.length - 1];
+  const lastAction = fixes(dev).at(-1);
+  // «Fortsatt åpent» ved en senere kontroll er ikke en utbedring, og får egen linje
+  const lastSeen = dev.status === 'apen' ? dev.actions.filter(stillOpen).at(-1) : undefined;
   const after = dev.actions.flatMap((a) => a.photos.map((p) => ({ ...p, caption: p.caption || `Etter utbedring ${d(a.performedAt) ?? ''}`.trim() })));
   // «Ved kontroll» trengs bare når det også er bilder tatt etter utbedring
   const photos: ReportPhoto[] = [...dev.photos.map((p) => ({ ...p, caption: p.caption || (after.length ? 'Ved kontroll' : '') })), ...after].slice(0, 6);
@@ -659,6 +665,7 @@ function DeviationCard({ dev, codeOf }: { dev: ReportDeviation; codeOf: (resultI
     ['Prisoverslag', dev.cost_estimate != null ? fmtMoney(dev.cost_estimate) : null],
     ['Status', dev.status !== 'apen' ? statusLabel(dev.status) + (dev.closed_at ? ` ${d(dev.closed_at)}` : '') : null],
     ['Siste utbedring', lastAction ? `${d(lastAction.performedAt)} (${lastAction.by})${lastAction.comment ? `: ${lastAction.comment.replace(/\n/g, ' ')}` : ''}` : null],
+    ['Kontrollert igjen', lastSeen ? `${d(lastSeen.performedAt)} (${lastSeen.by}): fortsatt åpent` : null],
   ] as [string, string | null][]).filter((r): r is Row => !!r[1]);
   const reference = [
     code || dev.fromCheckpoint ? `Kontrollpunkt ${[code, dev.fromCheckpoint].filter(Boolean).join(' ')}` : null,
@@ -757,7 +764,7 @@ function ClosedPage({ data, inline }: { data: ReportData; inline?: boolean }) {
         <Text style={{ flex: 1 }}>Hva er gjort</Text><Text style={{ width: 62 }}>Utbedret</Text><Text style={{ width: 80 }}>Av</Text>
       </View>
       {list.map((dev) => {
-        const last = dev.actions[dev.actions.length - 1];
+        const last = fixes(dev).at(-1);
         return (
           <View key={dev.id} style={s.tr} wrap={false}>
             <Text style={{ width: 36, paddingLeft: 4 }}>{nr(dev.number)}</Text>

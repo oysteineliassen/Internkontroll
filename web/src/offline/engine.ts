@@ -319,6 +319,11 @@ export class SyncEngine {
     for (const x of insp) if (keepLocal(x)) ins.add(x.id);
     for (const x of actions) if (keepLocal(x)) dev.add(x.deviation_id as string);
     for (const x of devs) if (keepLocal(x)) dev.add(x.id);
+    // Avvik fra før som ble utbedret under en av kontrollene mine, trengs i kontrollen og i rapporten
+    const mine = insp.filter((k) => active.has(k.id) && k.started_at);
+    const ms = (v: unknown) => Date.parse(String(v ?? ''));
+    for (const x of devs) if (x.status !== 'apen' && x.closed_at && mine.some((k) => k.installation_id === x.installation_id
+      && ms(x.closed_at) >= ms(k.started_at) && !(ms(x.closed_at) > ms(k.completed_at)))) dev.add(x.id);
     for (const a of atts) if (keepLocal(a)) {
       if (a.inspection_id) ins.add(a.inspection_id as string);
       if (a.deviation_id) dev.add(a.deviation_id as string);

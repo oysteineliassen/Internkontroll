@@ -3,6 +3,7 @@ import { completionTimes } from '../lib/completion';
 import { compressImage } from '../lib/images';
 import { markedPath, type Markup } from '../lib/markup';
 import { usesAg } from '../lib/labels';
+import { stillOpenText } from '../lib/previousDeviations';
 import { dataForNewInspection, definitionForCopy, emptyData, initialTemplates, includeInReportByDefault, fieldsOf, displayValue, hasNewTicks, rowSummary, rowLocation } from '../lib/forms';
 import type {
   CheckpointBankItem,
@@ -178,12 +179,20 @@ export const saveResult = (r: Local<InspectionResult>) => write(async (now) => {
   return saved;
 });
 
-/** «Alle ubesvarte OK». Endrer ikke punkter som er besvart. */
-export async function setUnansweredOk(list: Local<InspectionResult>[]): Promise<number> {
+/** Sett ubesvarte punkter til OK eller Ikke aktuelt. Endrer ikke punkter som er besvart. Gir punktene som ble endret. */
+export async function setUnanswered(list: Local<InspectionResult>[], result: 'ok' | 'ia'): Promise<string[]> {
   const open = list.filter((r) => r.result == null);
-  if (open.length) await write(async (now) => { for (const r of open) await save('inspection_results', { ...r, result: 'ok' }, now); await startIfPlanned(open[0].inspection_id, now); });
-  return open.length;
+  if (open.length) await write(async (now) => { for (const r of open) await save('inspection_results', { ...r, result }, now); await startIfPlanned(open[0].inspection_id, now); });
+  return open.map((r) => r.id);
 }
+
+/** Angre [setUnanswered]. Punkter som er endret til noe annet i mellomtiden, røres ikke. */
+export const undoUnanswered = (ids: string[], result: 'ok' | 'ia') => write(async (now) => {
+  for (const id of ids) {
+    const r = (await db().t('inspection_results').get(id)) as unknown as Local<InspectionResult> | undefined;
+    if (r?.result === result) await save('inspection_results', { ...r, result: null }, now);
+  }
+});
 
 // ---------------------------------------------------------------- avvik
 
@@ -364,7 +373,8 @@ export async function moveDeviation(d: Local<Deviation>, to: MoveTarget, takePho
 }
 
 /** Utbedring/handling, med eventuell statusendring og «etter»-bilder. */
-export async function registerAction(d: Local<Deviation>, comment: string, newStatus: DeviationStatus | null, photos: (File | DraftPhoto)[]) {
+export async function registerAction(d: Local<Deviation>, comment: string, newStatus: DeviationStatus | null, photos: (File | DraftPhoto)[],
+  /** Kontrollen avviket gås gjennom i. En planlagt kontroll starter. */ inspectionId?: string) {
   const userId = requireUserId();
   const actionId = newId();
   await write(async (now) => {
@@ -374,9 +384,17 @@ export async function registerAction(d: Local<Deviation>, comment: string, newSt
       comment: comment.trim() || null, new_status: newStatus, created_at: now,
     }, now);
     if (newStatus && newStatus !== current.status) await save('deviations', withStatusFields({ ...current, status: newStatus }, now), now);
+    await startIfPlanned(inspectionId, now);
   });
   for (const f of photos) await addDraftPhoto({ table: 'deviation_actions', id: actionId }, f);
 }
+
+/** Avvik fra før: fortsatt åpent ved denne kontrollen. Gjenåpner avviket hvis det ble satt til utbedret ved en feil. */
+export const confirmStillOpen = (d: Local<Deviation>, k: Inspection) => registerAction(d, stillOpenText(k), 'apen', [], k.id);
+export const undoStillOpen = (actionId: string) => write(async (now) => {
+  const a = await db().t('deviation_actions').get(actionId);
+  if (a) await save('deviation_actions', { ...a, deleted_at: now }, now);
+});
 
 // ---------------------------------------------------------------- bilder
 
