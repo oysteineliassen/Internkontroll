@@ -329,7 +329,8 @@ Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en k
   - Mørk topplinje med sted (forsidebilde, kunde/bygg, fag/anlegg).
   - Fanene Sjekkliste, Vedlegg og Målinger.
   - Fremdriften vises som «Besvart x / y», med tellere for avvik, observasjoner, anbefalinger og målinger.
-  - Grupperte sjekkpunkter med runde statusknapper. Trykk på knappen gir OK; trykk på gruppeknappen eller den doble haken setter alle ubesvarte til OK.
+  - Grupperte sjekkpunkter med runde statusknapper. Trykk på knappen gir OK. Gruppeknappen setter ubesvarte punkter i gruppen til OK eller Ikke aktuelt. Den doble haken setter alle ubesvarte i sjekklisten til OK. Begge kan angres.
+  - **Avvik fra før** (`lib/previousDeviations.ts`): linjen øverst i sjekklisten åpner avvikene fra tidligere kontroller på anlegget. «Fortsatt åpent» lagres som en rad i `deviation_actions` med `new_status = apen` og fast tekst, så det trengs ingen egen kolonne. «Utbedret» er vanlig utbedring. Svaret gjelder kontrollen når tidspunktet er etter at den startet. Rapporten bruker samme regel for hva som er fra før.
 - **Sjekkpunktside:** «12 / 19» med piler, svarene OK/Avvik/IA/Ikke kontrollert, kommentar, bilder, og fanene «Tiltak» og «Målinger». «…»-menyen har nytt avvik/anbefaling/observasjon, ny måling, «Importer fra sjekkpunkt», «Ikke aktuelt» og «Ikke kontrollert».
 - **Målinger:** Tabellen `inspection_measurements` har element, type, enhet, resultat og min/maks som tekst. En måling kan høre til et sjekkpunkt eller være generell. Målingene vises på kontrollsiden på nettet og i rapporten.
 - **Ikke kontrollert:** `inspection_results.result = 'ik'`.

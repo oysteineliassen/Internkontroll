@@ -369,7 +369,7 @@ function Checklist({ groups, locked, devByResult, measByResult, carry, onToggle,
   return <>{[...groups].map(([section, list]) => {
     const groupAnswered = list.filter((r) => r.result != null).length;
     const groupDevs = list.reduce((n, r) => n + (devByResult.get(r.id) ?? 0), 0);
-    const groupResult = list.some((r) => r.result === 'avvik') ? 'avvik' : list.length && list.every((r) => r.result != null) ? 'ok' : null;
+    const groupResult = list.some((r) => r.result === 'avvik') ? 'avvik' : !list.every((r) => r.result != null) ? null : list.every((r) => r.result === 'ia') ? 'ia' : 'ok';
     return (
       <Box key={section}>
         <GroupHeader title={section} collapsed={collapsed.includes(section)}
