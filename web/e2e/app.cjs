@@ -74,7 +74,7 @@ T.deviations.push(...[
 ].map(([id, number, title, location, action_text, severity]) => c({ id, installation_id: 'i4', inspection_id: 'k19', number, title, location, action_text, severity, kind: 'avvik', status: 'apen', closed_at: null, created_at: '2025-11-12T09:00:00Z' })));
 T.attachments.push(c({ id: 'a20', deviation_id: 'd21', kind: 'foto', storage_path: `${ORG}/deviations/d21/a20.jpg`, mime_type: 'image/jpeg' }));
 T.inspection_results.push(...[['Brannsentral', 'Er sentralen fri for feil?', 'ok'], ['Brannsentral', 'Er batteriene merket med dato?', null],
-  ['Talevarsling', 'Er talemeldingen tydelig i alle soner?', null], ['Talevarsling', 'Virker overvåkingen av høyttalerkursene?', null], ['Talevarsling', 'Er reservestrømmen til talevarslingen i orden?', 'ok'], ['Talevarsling', 'Er mikrofonen merket med bruksanvisning?', null],
+  ['Talevarsling', 'Er talemeldingen tydelig i alle soner?', null], ['Talevarsling', 'Virker overvåkingen av høyttalerkursene?', null], ['Talevarsling', 'Er reservestrømmen til talevarslingen i orden?', 'ok'], ['Talevarsling', 'Er mikrofonen merket med bruksanvisning?', null], ['Aspirasjon', 'Er filteret i aspirasjonsdetektoren rent?', null], ['Aspirasjon', 'Er luftstrømmen innenfor grensene?', null],
 ].map(([section, item_text, result], n) => c({ id: 'g' + n, inspection_id: 'k20', sort_order: n, section, item_text, measurement_type: 'none', result })));
 for (const [id, k] of [['fb', 'k4'], ['fl', 'k2']]) T.inspection_forms.push(c({ id, inspection_id: k, template_id: null, title: 'Liste ' + k, kind: 'table', sort_order: 1, include_in_report: true,
   definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }] }, data: { rows: [] } }));
@@ -677,8 +677,12 @@ const server = http.createServer((req, res) => {
     await go('/m'); await go('/m/kontroll/k20'); await page.getByText('Talevarsling', { exact: true }).scrollIntoViewIfNeeded(); await wait(400);
     await click(ring('Talevarsling'), 'ringen på gruppen'); await dlg().getByText('3 ubesvarte punkter. Punkter som er besvart, endres ikke.').waitFor({ timeout: 4000 }); await shot('gruppe_1_valg');
     await click(dlg().getByRole('button', { name: 'Sett ubesvarte til Ikke aktuelt' }), 'Ikke aktuelt'); await page.getByText('3 punkter satt til Ikke aktuelt').waitFor({ timeout: 4000 }); await shot('gruppe_2_satt');
-    if (await svar() !== 'ok - ia ia ok ia') throw new Error('feil svar: ' + await svar());
-    await click(btn('Angre'), 'Angre'); if (await svar() !== 'ok - - - ok -') throw new Error('angre virket ikke: ' + await svar());
+    if (await svar() !== 'ok - ia ia ok ia - -') throw new Error('feil svar: ' + await svar());
+    await click(btn('Angre'), 'Angre'); if (await svar() !== 'ok - - - ok - - -') throw new Error('angre virket ikke: ' + await svar());
+    // En gruppe med bare «Ikke aktuelt» får grå ring, ikke grønn
+    await click(ring('Aspirasjon'), 'ringen på Aspirasjon'); await click(dlg().getByRole('button', { name: 'Sett ubesvarte til Ikke aktuelt' }), 'Ikke aktuelt'); await wait(500);
+    if (await ring('Aspirasjon').getAttribute('aria-label') !== 'Ikke aktuelt') throw new Error('gruppen vises ikke som «Ikke aktuelt»');
+    await shot('gruppe_3_graa');
     // Hele sjekklisten kan ikke settes til Ikke aktuelt på en gang
     await click(btn('Alle ubesvarte OK'), 'Alle ubesvarte OK'); await dlg().getByText('4 ubesvarte punkter').waitFor({ timeout: 4000 });
     if (await dlg().getByRole('button', { name: /Ikke aktuelt/ }).count()) throw new Error('«Ikke aktuelt» skal ikke gis på hele sjekklisten');
