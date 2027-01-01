@@ -242,6 +242,8 @@ export interface Inspection extends Common {
   responsible_id: string | null;
   observer_id: string | null;
   hour_estimate: number | null;
+  /** Timer brukt, inkludert rapportering (migrasjon 61). Telles på performed_by i årsrapporten. */
+  hours_spent?: number | null;
   is_self_check: boolean;
   comment: string | null;
   declaration: string | null;

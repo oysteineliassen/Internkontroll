@@ -310,6 +310,11 @@ Vedlegg tilsvarer «Vedlegg» i Norik. De er skjemaer og lister som følger en k
   - **Bilder per rad** lagres som `attachments.inspection_form_id/form_row_id` (`kind = foto | ir`). Rapporten viser dem under tabellen, med IR først.
   - **Samtidig utfylling:** Vedlegget lagres som én rad med last-write-wins. Fyller noen ut samme vedlegg i appen og på nettsiden samtidig, vinner den siste endringen, og den andre logges som konflikt.
 
+### Årsrapport per tekniker (`/arsrapport`, migrasjon 61)
+- Teller fullførte kontroller på den som står som «Utføres av», i året kontrollen ble utført (`completed_at`). Regnes ut i `lib/yearReport.ts`. Admin ser alle, teknikere bare seg selv, forvaltere har ikke siden.
+- `inspections.hours_spent` er timer brukt, inkludert rapportering. Føres ved fullføring (app og nettside), under «Planlegging», med «Endre valgte» eller rett i listen på siden. Feltet sendes bare når det er endret (`hoursPatch`), så appen virker også før migrasjonen er kjørt.
+- Valget «Sertifikat» viser fagene sertifikatet gjelder for. Siden sier ikke om et krav er nådd, for kravene er ulike per sertifikat.
+
 ## 7. Videre trinn
 1. ~~**Web**~~ – levert i trinn 2 (se §6).
 2. ~~**Rapport-PDF**~~ – levert (se §6.1–6.3).

@@ -58,6 +58,7 @@ const insp2 = c({ ...insp, id: 'k2', number: 2612, status: 'planlagt', started_a
 // Kontrollen fra i fjor, og mange kontroller på én gang (slås på i testene)
 const K0 = { status: 'fullfort', completed_at: '2025-11-08T11:00:00Z', started_at: '2025-11-08T08:00:00Z' };
 let many = 0;
+let aar = null; // kontroller til årsrapporten
 const results = [
   c({ id: 'r1', inspection_id: 'k1', checklist_item_id: 'it1', sort_order: 10, section: 'Sentral', item_text: 'Brannalarmsentral uten feil', regulation_ref: 'NS 3960', measurement_type: 'none', measurement_unit: null, limit_min: null, limit_max: null, result: 'ok', measured_value: null, measured_text: null, comment: null }),
   c({ id: 'r2', inspection_id: 'k1', checklist_item_id: 'it2', sort_order: 20, section: 'Alarmorganer', item_text: 'Lydnivå', regulation_ref: 'NS 3960', measurement_type: 'number', measurement_unit: 'dB(A)', limit_min: 65, limit_max: null, result: null, measured_value: null, measured_text: null, comment: 'For lavt i kjeller' }),
@@ -120,6 +121,7 @@ function data(table, params) {
     case 'checklist_items': return params.get('select') === 'template_id' ? items.map((i) => ({ template_id: i.template_id })) : items;
     case 'inspections': {
       if (params.get('title')) return []; // import: ingen duplikat
+      if (aar) return aar;
       if (eq('id') === 'k0') return [{ ...insp, id: 'k0', number: 2500, ...K0, installations: place }]; // fullført i fjor
       if (many) return Array.from({ length: many }, (_, n) => ({ ...insp, id: 'm' + n, number: 5000 + n, installations: place }));
       if (eq('id') === 'k2') return [{ ...insp2, installations: place }]; // planlagt kontroll
@@ -452,6 +454,45 @@ const server = http.createServer((req, res) => {
     if (await dlg().getByRole('textbox', { name: 'Person' }).count()) throw new Error('tekniker skal ikke velge person');
   }, /PATCH profiles .*"certificates"/);
   profiles[0].role = 'admin'; profiles[1].certificates = fraTom; await page.reload(); await page.waitForTimeout(800);
+  // Årsrapport: kontroller og timer per tekniker, og timer ført rett i listen
+  const kontroll = (n, mnd, over) => ({ ...insp, id: 'aa' + n, number: 6000 + n, status: 'fullfort', planned_year: 2026, planned_month: mnd, title: 'Årskontroll', started_at: `2026-${String(mnd).padStart(2, '0')}-10T08:00:00Z`,
+    completed_at: `2026-${String(mnd).padStart(2, '0')}-10T12:00:00Z`, hours_spent: null, installations: place, ...over });
+  const elektro = { title: 'Elkontroll næring', installations: { ...place2, discipline: 'elektro' } };
+  aar = [kontroll(1, 2, { hours_spent: 6.5 }), kontroll(2, 4, { hours_spent: 12, ...elektro }), kontroll(3, 9, elektro), kontroll(4, 11, { hours_spent: 4 }),
+    kontroll(5, 5, { performed_by: 'p2', hours_spent: 8 }), kontroll(6, 6, { performed_by: null }), kontroll(7, 3, { completed_at: '2025-03-10T12:00:00Z', hours_spent: 99 })];
+  const velgAar = async () => { await page.getByRole('textbox', { name: 'År', exact: true }).click(); await page.getByRole('option', { name: '2026' }).click(); await page.waitForTimeout(300); };
+  await page.reload();
+  await flow('arsrapport', '/arsrapport', async () => {
+    await velgAar(); await page.getByText('1 fullført kontroll i 2026 mangler «Utføres av»').waitFor({ timeout: 3000 });
+    const rad = (await page.locator('tbody tr').first().innerText()).replace(/\s+/g, ' ');
+    if (rad !== 'Ola Admin 4 22,5 1') throw new Error('feil sum: ' + rad);
+    await flyttShot('arsrapport_alle'); await page.getByRole('button', { name: 'Ola Admin' }).click();
+    await page.getByText('4 kontroller · 22,5 timer', { exact: true }).waitFor({ timeout: 3000 }); await flyttShot('arsrapport_en');
+    const [fil] = await Promise.all([page.waitForEvent('download'), btn('Last ned Excel')()]);
+    // Uten UTF-8 i miljøet gir Chromium navnet «download» når det har Å i seg
+    if (!/^(Årsrapport 2026 - Ola Admin\.xlsx|download)$/.test(fil.suggestedFilename())) throw new Error('feil filnavn: ' + fil.suggestedFilename());
+    await page.getByRole('textbox', { name: 'Fag eller sertifikat' }).click(); await page.getByRole('option', { name: 'Brannalarm', exact: true }).click();
+    await page.getByText('2 kontroller · 10,5 timer', { exact: true }).waitFor({ timeout: 3000 });
+    await page.getByRole('textbox', { name: 'Fag eller sertifikat' }).click(); await page.getByRole('option', { name: 'Alle fag' }).click();
+    const felt = page.getByLabel(/^Timer på/).nth(2); await felt.fill('9,5'); await felt.press('Enter');
+    await page.getByText('4 kontroller · 32 timer', { exact: true }).waitFor({ timeout: 4000 });
+  }, /PATCH inspections .*"hours_spent":9.5/);
+  // Tekniker: bare egne tall, uten valg av person
+  profiles[0].role = 'tekniker'; await page.reload();
+  await flow('arsrapport_egen', '/', async () => {
+    await page.locator('header button').last().click(); await page.getByRole('menuitem', { name: 'Min årsrapport' }).click(); await page.waitForTimeout(700); await velgAar();
+    if (await page.getByRole('textbox', { name: 'Tekniker' }).count() || await page.getByText('mangler «Utføres av»').count()) throw new Error('tekniker ser andres tall');
+    await page.getByText('4 kontroller · 32 timer', { exact: true }).waitFor({ timeout: 3000 });
+    const felt = page.getByLabel(/^Timer på/).nth(2); await felt.fill(''); await felt.blur();
+  }, /PATCH inspections .*"hours_spent":null/);
+  // Før migrasjon 61: antallet vises, timene er låst
+  aar = aar.map(({ hours_spent, ...k }) => k); await page.reload();
+  await flow('arsrapport_uten_migrasjon', '/arsrapport', async () => {
+    await velgAar(); await page.getByText('Databasen mangler migrasjon 61').waitFor({ timeout: 3000 });
+    if (!(await page.getByLabel(/^Timer på/).first().isDisabled())) throw new Error('timer kan føres uten kolonnen');
+    reqs.push('ok');
+  }, /^ok$/);
+  aar = null; profiles[0].role = 'admin'; await page.reload(); await page.waitForTimeout(800);
   // Avvik-fanen på kontrollen: samme liste som under Avvik (kort/liste, filtre og popup)
   await flow('avvik_paa_kontroll', '/kontroller/k1?fane=avvik', async () => {
     const vis = (v) => page.locator('.mantine-SegmentedControl-label', { hasText: v }).last().click();

@@ -30,6 +30,7 @@ import { BankPage } from './pages/Bank';
 import { LuminairesPage } from './pages/Luminaires';
 import { DocumentsPage } from './pages/Documents';
 import { ImportPage } from './pages/Import';
+import { YearReportPage } from './pages/YearReport';
 
 const NAV = [
   { to: '/', label: 'Oversikt', exact: true, count: null },
@@ -147,6 +148,7 @@ function Shell({ isAdmin }: { isAdmin: boolean }) {
           <Route path="/maler/vedlegg/:id" element={<FormTemplateDetailPage />} />
           <Route path="/maler/:id" element={<TemplateDetailPage />} />
           <Route path="/sertifikater" element={forvalter ? <Navigate to="/" /> : <CertificatesPage />} />
+          <Route path="/arsrapport" element={forvalter ? <Navigate to="/" /> : <YearReportPage />} />
           <Route path="/brukere" element={isAdmin ? <UsersPage /> : <Navigate to="/" />} />
           <Route path="/firma" element={isAdmin ? <CompanyPage /> : <Navigate to="/" />} />
           <Route path="/import" element={isAdmin ? <ImportPage /> : <Navigate to="/" />} />

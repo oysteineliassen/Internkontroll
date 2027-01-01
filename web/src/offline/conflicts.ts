@@ -39,7 +39,7 @@ export const FIELD_LABEL: Record<string, string> = {
   include_in_report: 'Med i rapporten', grade_code: 'Grad', plan_marker: 'Merking på tegning', measured_values: 'Måleverdier',
   result_values: 'Måleverdier', interval_months: 'Intervall', postal: 'Postnr./sted', city: 'Sted', org_no: 'Org.nr.',
   manufacturer: 'Fabrikat', model: 'Modell', serial_no: 'Serienummer', installed_year: 'Installert', regulation_level: 'Forskrift/norm',
-  conclusion: 'Konklusjon', condition: 'Tilstand', purpose: 'Formål', declaration: 'Erklæring', hour_estimate: 'Timeestimat',
+  conclusion: 'Konklusjon', condition: 'Tilstand', purpose: 'Formål', declaration: 'Erklæring', hour_estimate: 'Timeestimat', hours_spent: 'Timer brukt',
   is_self_check: 'Egenkontroll', planned_year: 'Planlagt år', planned_month: 'Planlagt måned', started_at: 'Startet', completed_at: 'Fullført',
 };
 /** Ukjente felt vises med et lesbart navn (aldri tekniske navn som «definition»). */

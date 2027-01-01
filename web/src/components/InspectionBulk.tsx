@@ -15,11 +15,12 @@ import type { Building, Customer, Organization } from '../lib/types';
 import { downloadFile, toXlsx } from '../lib/sheet';
 import type { InspectionWithPlace } from '../pages/Inspections';
 import { CompleteManyModal } from './CompleteInspection';
+import { HoursInput } from './HoursInput';
 import { IntervalInput } from './IntervalInput';
 import { notifyError, notifyOk } from './Ui';
 
 /** Felt som kan endres på flere kontroller samtidig. Bare feltene som krysses av, endres. */
-type FieldKey = 'project_number' | 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate';
+type FieldKey = 'project_number' | 'title' | 'planned' | 'planned_date' | 'performed_by' | 'responsible_id' | 'observer_id' | 'interval_months' | 'hour_estimate' | 'hours_spent';
 const FIELDS: { key: FieldKey; label: string }[] = [
   { key: 'project_number', label: 'Prosjektnr.' },
   { key: 'title', label: 'Tittel' },
@@ -30,6 +31,7 @@ const FIELDS: { key: FieldKey; label: string }[] = [
   { key: 'observer_id', label: 'Observatør' },
   { key: 'interval_months', label: 'Intervall' },
   { key: 'hour_estimate', label: 'Timeestimat' },
+  { key: 'hours_spent', label: 'Timer brukt' },
 ];
 
 /** Handlingsmeny for valgte kontroller (egen utforming): endre flere, PDF, fullført, lås opp, Excel. */
@@ -185,7 +187,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
   const [v, setV] = useState({
     title: '', project_number: '', planned_year: now.year(), planned_month: now.month() + 1, planned_date: null as string | null,
     performed_by: null as string | null, responsible_id: null as string | null, observer_id: null as string | null,
-    interval_months: null as number | null, hour_estimate: null as number | null,
+    interval_months: null as number | null, hour_estimate: null as number | null, hours_spent: null as number | null,
   });
   const staff = (profiles.data ?? []).filter((p) => p.active && p.role !== 'forvalter').map((p) => ({ value: p.id, label: p.full_name || p.email || p.id }));
   const toggle = (k: FieldKey) => setOn((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
@@ -200,7 +202,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
       patch.planned_date = v.planned_date;
       if (v.planned_date) { patch.planned_year = dayjs(v.planned_date).year(); patch.planned_month = dayjs(v.planned_date).month() + 1; }
     }
-    for (const k of ['performed_by', 'responsible_id', 'observer_id', 'interval_months', 'hour_estimate'] as const) if (on.includes(k)) patch[k] = v[k];
+    for (const k of ['performed_by', 'responsible_id', 'observer_id', 'interval_months', 'hour_estimate', 'hours_spent'] as const) if (on.includes(k)) patch[k] = v[k];
     if (!Object.keys(patch).length) return notifyError('Kryss av minst ett felt som skal endres');
     setBusy(true);
     try {
@@ -232,6 +234,7 @@ function BulkEditModal({ opened, list, onClose, onDone }: { opened: boolean; lis
           value={v[k]} onChange={(x) => set(k, x)} comboboxProps={{ withinPortal: true }} />
       );
       case 'interval_months': return <IntervalInput value={v.interval_months} onChange={(x) => set('interval_months', x)} />;
+      case 'hours_spent': return <HoursInput aria-label="Timer brukt" placeholder="Timer per kontroll" value={v.hours_spent} onChange={(x) => set('hours_spent', x)} />;
       case 'hour_estimate': return (
         <NumberInput aria-label="Timeestimat" min={0} decimalScale={1} decimalSeparator="," value={v.hour_estimate ?? ''}
           onChange={(x) => set('hour_estimate', x === '' ? null : Number(x))} />

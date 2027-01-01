@@ -9,6 +9,7 @@ import { notifyOk, Loading } from '../components/Ui';
 import { useNavigate } from 'react-router-dom';
 import { IconArrowsRightLeft, IconCalendar, IconDots, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
+import { hoursPatch } from '../lib/completion';
 import { downloadInspectionReport } from '../lib/report/generate';
 import { InspectionForms } from '../components/Forms';
 import { TenantReportButton, reportYear } from '../components/TenantReport';
@@ -105,6 +106,7 @@ export function InspectionPage() {
     { key: 'responsible_id', label: 'Ansvarlig', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'observer_id', label: 'Observatør', type: 'select', options: staff, clearable: true, searchable: true },
     { key: 'hour_estimate', label: 'Timeestimat', type: 'number', decimal: true, min: 0 },
+    { key: 'hours_spent', label: 'Timer brukt', type: 'number', decimal: true, min: 0, description: 'Inkludert rapportering. Telles i årsrapporten.' },
     { key: 'is_self_check', label: 'Egenkontroll', type: 'checkbox' },
     { key: 'comment', label: 'Kommentar (til tekniker)', type: 'textarea' },
   ];
@@ -246,6 +248,7 @@ export function InspectionPage() {
             title: v.title, planned_month: v.planned_month ? Number(v.planned_month) : null, planned_year: v.planned_year,
             planned_date: v.planned_date, performed_by: v.performed_by, responsible_id: v.responsible_id, observer_id: v.observer_id,
             hour_estimate: v.hour_estimate, is_self_check: Boolean(v.is_self_check), comment: v.comment,
+            ...hoursPatch(k, v.hours_spent == null ? null : Number(v.hours_spent)),
             // Bare med når satt eller endret, så lagring virker også før migrasjon 17 er kjørt
             ...(v.project_number || k.project_number ? { project_number: v.project_number ? String(v.project_number).trim() : null } : {}),
             ...(v.interval_months || k.interval_months ? { interval_months: v.interval_months ? Math.min(120, Math.max(1, Math.round(Number(v.interval_months)))) : null } : {}),

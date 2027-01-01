@@ -1359,3 +1359,17 @@ select pg_temp.assert((select count(*) filter (where n = 1) = 8 and count(*) fil
   and (select count(*) from storage.objects where name like '%/59/%') = 8, '59: forvalter ser bare vedlegg og filer på eget bygg');
 select pg_temp.assert(pg_temp.fails($q$select public.ik_touch_order_rows('59000000-0000-4000-8000-0000000000d1')$q$), '59: intern funksjon er lukket');
 reset role; select pg_temp.login(null);
+
+-- 61: timer brukt på kontrollen -----------------------------------------------------------------------------
+reset role; select pg_temp.login(null);
+insert into public.inspections (id, org_id, installation_id, status, started_at, interval_months, performed_by, hour_estimate)
+  select '61000000-0000-4000-8000-000000000001', org_id, id, 'utkast', '2027-01-05T08:00:00Z', 12, '59000000-0000-4000-8000-000000000002', 4
+    from public.installations where id = '59000000-0000-4000-8000-0000000000a1';
+set role authenticated;
+select pg_temp.login('59000000-0000-4000-8000-000000000002');
+update public.inspections set status = 'fullfort', completed_at = '2027-01-05T12:00:00Z', hours_spent = 6.5, client_updated_at = now() where id = '61000000-0000-4000-8000-000000000001';
+select pg_temp.assert((select hours_spent = 6.5 from public.inspections where id = '61000000-0000-4000-8000-000000000001'), '61: tekniker fører timer på egen kontroll');
+select pg_temp.assert((select count(*) = 1 and bool_and(hours_spent is null and hour_estimate = 4) from public.inspections where previous_inspection_id = '61000000-0000-4000-8000-000000000001'),
+  '61: neste kontroll arver timeestimatet, men ikke timene');
+select pg_temp.assert(pg_temp.fails($q$update public.inspections set hours_spent = -1, client_updated_at = now() where id = '61000000-0000-4000-8000-000000000001'$q$), '61: negative timer avvises');
+reset role; select pg_temp.login(null);

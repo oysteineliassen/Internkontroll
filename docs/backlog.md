@@ -38,12 +38,11 @@ Funksjoner Norik har, og som vi ikke har. Sjekket mot koden. Ingenting er bestem
 6. **Favoritter blant sjekkpunkter**, så de mest brukte ligger øverst når man legger til punkter.
 
 ## Ideer fra gjennomgangen av iDOC (31.12.2026)
-Sett på nettsiden og i reklamefilmen deres. De to første er laget: avvik fra før inne i kontrollen, og «Ikke aktuelt» på resten av sjekklisten. Resten er ikke bestemt.
+Sett på nettsiden og i reklamefilmen deres. De to første er laget: avvik fra før inne i kontrollen, og «Ikke aktuelt» på resten av sjekklisten. Årsrapport per tekniker (kontroller og timer) er også laget. Resten er ikke bestemt.
 
 1. **Flere avviksforslag per sjekkpunkt**, så man velger i stedet for å skrive. I dag har hvert punkt ett forslag. Henger sammen med «+ Avvik» på en kategori (under).
 2. **«Varsle» på et alvorlig avvik:** knapp som åpner SMS eller e-post med ferdig tekst. Brukeren velger mottaker og sender selv.
-3. **Antall kontroller per tekniker per år**, til den årlige rapporteringen for personsertifikatet.
-4. **Godkjenning av lukkede avvik** når andre enn kontrolløren har utbedret.
+3. **Godkjenning av lukkede avvik** når andre enn kontrolløren har utbedret.
 
 ## Avvik direkte på en kategori i sjekklisten (vurderes, ikke bestemt)
 Notert 21.12.2026. Problemet: man må finne riktig spørsmål før man kan skrive avvik, og f.eks. en skadet detektor kan passe på flere punkter.

@@ -525,10 +525,12 @@ const server = http.createServer((req, res) => {
   await check('fullfor_kontroll', async () => {
     await go('/m/kontroll/k1'); await menu('Fullfør kontrollen');
     await dlg().locator('textarea').first().fill('Anlegget fungerer, ett avvik.');
+    await dlg().getByLabel('Timer brukt').fill('6,5'); await shot('timer_ved_fullforing');
     await click(dlg().getByRole('button', { name: /Fullfør/ }).last(), 'Fullfør');
     await click(btn('Senere'), 'Senere');
     await wait(5000); sent();
     if (T.inspections.find((k) => k.id === 'k1').status !== 'fullfort') throw new Error('kontrollen er ikke fullført på serveren');
+    if (T.inspections.find((k) => k.id === 'k1').hours_spent !== 6.5) throw new Error('timene kom ikke fram: ' + T.inspections.find((k) => k.id === 'k1').hours_spent);
   });
   await check('start_planlagt_kontroll', async () => {
     await go('/m/kontroll/k2'); await click(btn('Start kontroll').first(), 'Start kontroll');

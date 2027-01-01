@@ -1,13 +1,14 @@
 import { Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { completionTimes, suggestedDay } from '../lib/completion';
+import { completionTimes, hoursPatch, suggestedDay } from '../lib/completion';
 import { updateRow } from '../lib/db';
 import { controlNumber } from '../lib/labels';
 import { qIn } from '../lib/queries';
 import { supabase } from '../lib/supabase';
 import type { Inspection } from '../lib/types';
 import { CompletionDate, validDay } from './CompletionDate';
+import { HOURS_LABEL, HoursInput } from './HoursInput';
 import { notifyError, notifyOk } from './Ui';
 
 /** «Fullføre kontrollen?» på nettsiden: sier fra om det som mangler, og lar datoen rettes. */
@@ -15,12 +16,13 @@ export function CompleteInspectionModal({ k, unanswered, missingTenant, opened, 
   k: Inspection; unanswered: number; missingTenant: number; opened: boolean; onClose: () => void; onDone: () => void;
 }) {
   const [day, setDay] = useState(() => suggestedDay(k));
+  const [hours, setHours] = useState<number | null>(k.hours_spent ?? null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (opened) setDay(suggestedDay(k)); }, [opened, k.completed_at]);
+  useEffect(() => { if (opened) { setDay(suggestedDay(k)); setHours(k.hours_spent ?? null); } }, [opened, k.completed_at, k.hours_spent]);
   async function save() {
     setBusy(true);
     try {
-      await updateRow('inspections', k.id, { status: 'fullfort', ...completionTimes(k, day) });
+      await updateRow('inspections', k.id, { status: 'fullfort', ...completionTimes(k, day), ...hoursPatch(k, hours) });
       onDone(); onClose(); notifyOk('Kontrollen er fullført');
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   }
@@ -30,6 +32,7 @@ export function CompleteInspectionModal({ k, unanswered, missingTenant, opened, 
         {unanswered > 0 && <Text c="red.8" size="sm">{unanswered === 1 ? '1 punkt er' : `${unanswered} punkter er`} ikke besvart.</Text>}
         {missingTenant > 0 && <Text c="orange.8" size="sm">{missingTenant === 1 ? '1 avvik mangler' : `${missingTenant} avvik mangler`} leietaker eller fellesareal.</Text>}
         <CompletionDate k={k} day={day} onChange={setDay} />
+        <HoursInput {...HOURS_LABEL} value={hours} onChange={setHours} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Avbryt</Button>
           <Button loading={busy} disabled={!validDay(day)} onClick={save}>Fullfør</Button>

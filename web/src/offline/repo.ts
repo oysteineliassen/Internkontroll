@@ -1,4 +1,5 @@
 import { measurementLinesFor } from '../lib/measurements';
+import { hoursPatch } from '../lib/completion';
 import { completionTimes } from '../lib/completion';
 import { compressImage } from '../lib/images';
 import { markedPath, type Markup } from '../lib/markup';
@@ -153,8 +154,8 @@ export async function startInspection(installationId: string, templateId: string
 export const saveInspection = (i: Local<Inspection>) => write((now) => save('inspections', i, now));
 export const startPlanned = (i: Local<Inspection>) =>
   saveInspection({ ...i, status: 'utkast', started_at: nowIso(), performed_by: i.performed_by ?? requireUserId() });
-export const completeInspection = (i: Local<Inspection>, summary: string | null, day: string | null = null) =>
-  saveInspection({ ...i, status: 'fullfort', summary, ...completionTimes(i, day) });
+export const completeInspection = (i: Local<Inspection>, summary: string | null, day: string | null = null, hours: number | null = i.hours_spent ?? null) =>
+  saveInspection({ ...i, status: 'fullfort', summary, ...completionTimes(i, day), ...hoursPatch(i, hours) });
 /** Gjenåpning beholder completed_at: rapporten skal ha samme kontrolldato når kontrollen fullføres igjen. */
 export const reopenInspection = (i: Local<Inspection>) => saveInspection({ ...i, status: 'utkast' });
 

@@ -3,7 +3,7 @@ import {
 } from '@mantine/core';
 import { Spotlight, spotlight, type SpotlightActionGroupData } from '@mantine/spotlight';
 import {
-  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconDatabase, IconTool, IconLogout, IconPlus, IconSearch, IconUser, IconDeviceMobile, IconCertificate } from '@tabler/icons-react';
+  IconAlertTriangle, IconBuilding, IconBuildingFactory2, IconClipboardCheck, IconDatabase, IconTool, IconLogout, IconPlus, IconSearch, IconUser, IconDeviceMobile, IconReportAnalytics, IconCertificate } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -157,6 +157,7 @@ export function UserMenu() {
         <Menu.Label>{name} · {profile?.role}</Menu.Label>
         <Menu.Divider />
         {profile?.role !== 'forvalter' && <Menu.Item leftSection={<IconCertificate size={16} />} closeMenuOnClick onClick={() => nav('/sertifikater')}>{profile?.role === 'admin' ? 'Sertifikater' : 'Mine sertifikater'}</Menu.Item>}
+        {profile?.role !== 'forvalter' && <Menu.Item leftSection={<IconReportAnalytics size={16} />} closeMenuOnClick onClick={() => nav('/arsrapport')}>{profile?.role === 'admin' ? 'Årsrapport' : 'Min årsrapport'}</Menu.Item>}
         <Menu.Item leftSection={<IconDeviceMobile size={16} />} onClick={() => { window.location.hash = '#/m'; }}>Mobilappen (virker uten nett)</Menu.Item>
         <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => supabase.auth.signOut({ scope: 'local' })} closeMenuOnClick>Logg ut</Menu.Item>
       </Menu.Dropdown>

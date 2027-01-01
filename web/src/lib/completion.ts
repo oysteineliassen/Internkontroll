@@ -21,3 +21,6 @@ export function completionTimes(k: Times, day: string | null, now = new Date()):
   const started_at = k.started_at && !dayjs(k.started_at).isAfter(done) ? k.started_at : completed_at;
   return { completed_at, started_at };
 }
+
+/** Timer brukt. Tas bare med når tallet er endret, så lagring virker også før migrasjon 61 er kjørt. */
+export const hoursPatch = (k: { hours_spent?: number | null }, v: number | null): { hours_spent?: number | null } => (v === (k.hours_spent ?? null) ? {} : { hours_spent: v });

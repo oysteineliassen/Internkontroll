@@ -1,6 +1,6 @@
 import { ActionIcon, Button, Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
-  IconArrowRight, IconBuilding, IconTool, IconBuildingFactory2, IconCertificate, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconFileImport, IconSettings, IconUsers, IconX,
+  IconArrowRight, IconBuilding, IconTool, IconBuildingFactory2, IconReportAnalytics, IconCertificate, IconCalendarRepeat, IconBulb, IconDatabase, IconChecklist, IconLayoutGrid, IconPaperclip, IconFileImport, IconSettings, IconUsers, IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -16,7 +16,7 @@ import { useOrders } from '../pages/Orders';
 /** Farger fra logoen (som i rapporten og mobilappen). */
 export const BRAND = { navy: '#2B2D42', red: '#EB1846', dim: '#8D99AE', line: '#3F4260' };
 
-const useBuildingsAll = () =>
+export const useBuildingsAll = () =>
   useQuery({ queryKey: ['buildings', 'all'], queryFn: () => q<Building[]>(supabase.from('buildings').select('*').is('deleted_at', null).order('name')) });
 
 /** Ordre hører til et bygg (building_id). Ordre uten bygg vises bare under «Alle kunder». */
@@ -61,6 +61,7 @@ export function AdminMenu({ isAdmin }: { isAdmin: boolean }) {
     ...(isAdmin ? [
       { label: 'Brukere', icon: IconUsers, to: '/brukere' },
       { label: 'Sertifikater', icon: IconCertificate, to: '/sertifikater' },
+      { label: 'Årsrapport', icon: IconReportAnalytics, to: '/arsrapport' },
       { label: 'Firma og innstillinger', icon: IconSettings, to: '/firma' },
       { label: 'Importer', icon: IconFileImport, to: '/import' },
     ] : []),
