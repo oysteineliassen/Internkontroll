@@ -76,6 +76,18 @@ T.attachments.push(c({ id: 'a20', deviation_id: 'd21', kind: 'foto', storage_pat
 T.inspection_results.push(...[['Brannsentral', 'Er sentralen fri for feil?', 'ok'], ['Brannsentral', 'Er batteriene merket med dato?', null],
   ['Talevarsling', 'Er talemeldingen tydelig i alle soner?', null], ['Talevarsling', 'Virker overvåkingen av høyttalerkursene?', null], ['Talevarsling', 'Er reservestrømmen til talevarslingen i orden?', 'ok'], ['Talevarsling', 'Er mikrofonen merket med bruksanvisning?', null], ['Aspirasjon', 'Er filteret i aspirasjonsdetektoren rent?', null], ['Aspirasjon', 'Er luftstrømmen innenfor grensene?', null],
 ].map(([section, item_text, result], n) => c({ id: 'g' + n, inspection_id: 'k20', sort_order: n, section, item_text, measurement_type: 'none', result })));
+if (process.env.E2E_FORSLAG) {
+  const P = [
+    ['Detektorer', 'Er detektorene hele, rene og uten tildekking?', [
+      ['Tildekket', 'Detektor er tildekket', 'Fjern tildekkingen og funksjonstest detektoren.', 2], ['Skitten', 'Detektor er tilsmusset', 'Rens eller bytt detektoren.', 1],
+      ['Skadet', 'Detektor er skadet', 'Bytt detektoren.', 2], ['Løs', 'Detektor sitter løst i sokkelen', 'Fest detektoren og funksjonstest den.', 2],
+      ['Mangler', 'Detektor mangler i sokkelen', 'Monter detektor og funksjonstest den.', 3], ['Feil plassert', 'Detektor er plassert feil', 'Flytt detektoren etter prosjektering.', 2]]],
+    ['Brannsentral', 'Er sentralen fri for feil?', [['Sløyfefeil', 'Sentralen viser feil på sløyfe', 'Feilsøk sløyfen og rett feilen.', 3]]],
+  ];
+  P.forEach(([, text, o], n) => T.checklist_items.push(c({ id: 'cf' + n, template_id: 't1', sort_order: 50 + n, text, default_deviation_title: o[0][1], default_deviation_action: o[0][2], default_severity: o[0][3], measurement_type: 'none',
+    deviation_options: o.map(([label, title, action, severity]) => ({ label, title, action, severity })) })));
+  T.inspection_results.find((r) => r.id === 'g1').checklist_item_id = 'cf0'; Object.assign(T.inspection_results.find((r) => r.id === 'g1'), { section: 'Detektorer', item_text: P[0][1] });
+}
 for (const [id, k] of [['fb', 'k4'], ['fl', 'k2']]) T.inspection_forms.push(c({ id, inspection_id: k, template_id: null, title: 'Liste ' + k, kind: 'table', sort_order: 1, include_in_report: true,
   definition: { columns: [{ key: 'nr', label: 'Nr', type: 'text' }] }, data: { rows: [] } }));
 T.inspection_results.push(
@@ -697,6 +709,16 @@ const server = http.createServer((req, res) => {
     await click(resten, 'Resten'); await click(dlg().getByRole('button', { name: 'Resten er OK' }), 'OK'); await satt('4 punkter satt til OK');
     if (await svar() !== 'ok ok ok ok ok ok ia ia') throw new Error('feil svar for OK: ' + await svar());
     await page.getByRole('status').waitFor({ state: 'detached', timeout: 10000 });
+  });
+  if (process.env.E2E_FORSLAG) await check('avviksforslag', async () => {
+    await go('/m'); await go('/m/punkt/g1'); await wait(600); await shot('p3_1_punkt');
+    const chooser = page.waitForEvent('filechooser', { timeout: 6000 });
+    await click(btn(/^Avvik$/).first(), 'Avvik'); await (await chooser).setFiles({ name: 'bilde.png', mimeType: 'image/png', buffer: IMG });
+    await page.getByText('Marker bilde').waitFor({ timeout: 8000 }); await click(page.getByRole('button', { name: /Ferdig|Hopp over|Uten markering/ }).first(), 'Ferdig');
+    await dlg().getByText('Hva er galt?').waitFor({ timeout: 5000 }); await wait(900); await page.screenshot({ path: OUT + '/p3_2_valg.png' });
+    await click(dlg().getByRole('button', { name: 'Tildekket' }), 'Tildekket'); await wait(300); await page.screenshot({ path: OUT + '/p3_3_valgt.png' });
+    if (await dlg().getByLabel('Tittel').inputValue() !== 'Detektor er tildekket') throw new Error('tittelen ble ikke fylt ut');
+    await click(dlg().getByRole('button', { name: 'Lagre og neste' }), 'Lagre'); await go('/m/kontroll/k20'); await shot('p3_4_lagret');
   });
   await check('gjenapne_beholder_dato', async () => {
     const k = () => T.inspections.find((x) => x.id === 'k0');

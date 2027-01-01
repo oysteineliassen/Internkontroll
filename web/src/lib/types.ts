@@ -27,6 +27,9 @@ export interface Luminaire extends Common {
   active: boolean;
 }
 
+/** Avviksforslag: [label] står på knappen, resten fylles inn i avviket. */
+export interface DeviationOption { label: string; title: string; action: string | null; severity: number | null }
+
 export interface CheckpointBankItem extends Common {
   code: string | null;
   fag: BankFag;
@@ -40,6 +43,8 @@ export interface CheckpointBankItem extends Common {
   default_deviation_title: string | null;
   default_deviation_action: string | null;
   default_severity: number | null;
+  /** Flere avviksforslag på punktet (prøve, ikke i databasen ennå). Uten disse brukes det ene standardforslaget. */
+  deviation_options?: DeviationOption[] | null;
   measurement_type: MeasurementType;
   measurement_unit: string | null;
   limit_min: number | null;
@@ -197,6 +202,8 @@ export interface ChecklistItem extends Common {
   default_deviation_title: string | null;
   default_deviation_action: string | null;
   default_severity: number | null;
+  /** Flere avviksforslag på punktet (prøve, ikke i databasen ennå). Uten disse brukes det ene standardforslaget. */
+  deviation_options?: DeviationOption[] | null;
   measurement_type: MeasurementType;
   measurement_unit: string | null;
   limit_min: number | null;

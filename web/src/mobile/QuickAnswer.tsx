@@ -2,7 +2,7 @@ import { ActionIcon, Box, Button, Drawer, Group, Modal, NumberInput, Select, Sta
 import { IconCamera, IconCheck, IconCircleMinus, IconCopy, IconMapPin, IconPencil, IconQuestionMark, IconSearch, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoryInfo, choiceGroups, choiceOf, choicePatch, type GradeChoice, usesAg } from '../lib/labels';
-import type { ChecklistItem, CheckpointBankItem, Deviation, Inspection, InspectionResult, Installation } from '../lib/types';
+import type { ChecklistItem, CheckpointBankItem, Deviation, DeviationOption, Inspection, InspectionResult, Installation } from '../lib/types';
 import { PlanMarkFlow } from './PlanPicker';
 import { addDraftPhoto, addPhoto, createDeviationFrom, type Local } from '../offline/repo';
 import { deleteQuickDraft, type DraftPlan, type DraftText, loadQuickDraft, saveQuickImages, saveQuickText } from '../offline/drafts';
@@ -67,6 +67,7 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
     ? [{ value: 'AG3', label: 'AG3 Alvorlig' }, { value: 'AG2', label: 'AG2 Vesentlig' }, { value: 'AG1', label: 'AG1 Mindre' }]
     : [{ value: '3', label: '3 Haster' }, { value: '2', label: '2 Må utbedres' }, { value: '1', label: '1 Bør utbedres' }];
   const [title, setTitle] = useState('');
+  const [options, setOptions] = useState<DeviationOption[]>([]);
   const [grade, setGrade] = useState<GradeChoice>('annet');
   const [location, setLocation] = useState('');
   const [action, setAction] = useState('');
@@ -95,9 +96,12 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
       const place = await get<Installation>('installations', (await get<Inspection>('inspections', r.inspection_id))?.installation_id);
       const saved = await loadQuickDraft(r.id);
       if (off) return;
-      const sev = item?.default_severity ?? null;
+      const many = item?.deviation_options ?? [];
+      setOptions(many);
+      // Flere forslag: ingenting er valgt på forhånd, så feil forslag ikke blir med av vane
+      const sev = many.length ? null : item?.default_severity ?? null;
       defaults.current = {
-        title: item?.default_deviation_title ?? r.item_text, action: item?.default_deviation_action ?? '', location: '', comment: '', cost: null,
+        title: many.length ? '' : item?.default_deviation_title ?? r.item_text, action: many.length ? '' : item?.default_deviation_action ?? '', location: '', comment: '', cost: null,
         grade: sev ? ((usesAg(place?.discipline) ? `AG${sev}` : String(sev)) as GradeChoice) : 'annet',
       };
       failed.current = false;
@@ -157,7 +161,23 @@ export function QuickDeviationSheet({ r, opened, onClose, onSaved, onFullForm }:
             Kopier fra annet avvik
           </Button>
         )}
-        <Textarea label="Tittel" autosize minRows={2} maxRows={6} value={title} onChange={(e) => setTitle(e.currentTarget.value)} size="md" />
+        {options.length > 0 && (
+          <div>
+            <Text size="sm" fw={500} mb={6}>Hva er galt?</Text>
+            <Group gap={8}>
+              {options.map((o) => {
+                const on = title === o.title;
+                return (
+                  <UnstyledButton key={o.label} aria-pressed={on} onClick={() => { setTitle(o.title); setAction(o.action ?? ''); setGrade(o.severity ? ((ag ? `AG${o.severity}` : String(o.severity)) as GradeChoice) : 'annet'); }} px={14} py={10}
+                    style={{ borderRadius: 10, border: `2px solid ${on ? C.header : C.line}`, background: on ? C.header : 'white', color: on ? 'white' : undefined, fontWeight: 600, fontSize: 15 }}>
+                    {o.label}
+                  </UnstyledButton>
+                );
+              })}
+            </Group>
+          </div>
+        )}
+        <Textarea label="Tittel" placeholder={options.length ? 'Velg over, eller skriv selv' : undefined} autosize minRows={2} maxRows={6} value={title} onChange={(e) => setTitle(e.currentTarget.value)} size="md" />
         <div>
           <Text size="sm" fw={500} mb={4}>Grad</Text>
           <Group gap={6}>
